@@ -1,6 +1,19 @@
-import type { TransactionCompletion } from "@/app/libs/transaction-completion";
+import type { CompletionFields, TransactionCompletion } from "@/app/libs/transaction-completion";
 import type { AuctionGroup } from "@/app/libs/listing-capabilities";
 import type { PublicListing } from "@/app/libs/listing-codec";
+import type { Bid, Listing } from "@/app/types/database";
+
+/** A bid with its Listing, as the account bid summaries read it. */
+export type BidWithListing = Bid & { listing: Listing };
+
+/** A Sold Listing with its seller and buyer contacts, as the account shipments read it. */
+export type SoldListing = Pick<Listing, "id" | "status" | "result" | "userId" | "highestBidderId" | "year" | "make" | "model" | "location" | "coverImage" | "currentBid" | "startingBid" | "auctionEndsAt" | "updatedAt" | "createdAt"> & CompletionFields & {
+  user: { name: string | null; email: string | null };
+  highestBidder: { name: string | null; email: string | null } | null;
+};
+
+/** Which of a user's notifications to mark read: specific ones, or all up to a moment. */
+export type NotificationReadScope = { ids: string[] } | { before: Date };
 
 export type AuctionBid = {
   id: string;

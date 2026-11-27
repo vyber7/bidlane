@@ -1,6 +1,6 @@
 import { Long, ObjectId, type ClientSession, type Db } from "mongodb";
 import type { AcceptedBidResponse } from "@/app/types/auction-events";
-import { approvedFilter, upcomingFilter } from "@/app/libs/listing-review-rules";
+import { approvedFilter, upcomingFilter } from "../listing-visibility";
 import { decodeListing, listingProjection, type ListingField } from "@/app/libs/listing-codec";
 
 type AuctionDocument = {

@@ -1,11 +1,10 @@
 import getCurrentUser from "@/app/actions/getCurrentUser";
 import { getNativeRepositories } from "@/app/libs/native-repositories";
-import type { NotificationReadScope } from "@/prisma/native/notifications";
 import { getNotificationFeed } from "@/app/account/lib/notifications";
 import { ApiRequestError, apiErrorResponse, errorResponse, readJsonObject } from "@/app/libs/api-request";
 import { publishNotificationChanges } from "@/app/libs/notifications";
 import { logger } from "@/app/libs/logger";
-import type { NotificationSummary } from "@/app/types/account";
+import type { NotificationReadScope, NotificationSummary } from "@/app/types/account";
 
 const objectId = /^[a-f\d]{24}$/i;
 

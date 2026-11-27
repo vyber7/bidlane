@@ -14,8 +14,9 @@ import { isPublicListing } from "./listing-review-rules";
 import { listingCapabilities } from "./listing-capabilities";
 
 // The visibility rule and Approval requirement live in listing-review-rules,
-// which has no server dependencies so the database layer can use them too.
-export { approvedFilter, isApproved, isPublicListing, publicListingFilter } from "./listing-review-rules";
+// which has no server dependencies so client code can use them too. The same
+// rule as a database filter lives in the data layer (prisma/listing-visibility).
+export { isApproved, isPublicListing } from "./listing-review-rules";
 
 const refusals = {
   missing: "Listing not found.",

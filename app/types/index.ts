@@ -26,6 +26,15 @@ export type CommentWithAuthor = {
   user: { name: string | null } | null;
 };
 
+/** A recent bid on a public Listing, as the homepage shows it. */
+export type RecentBid = {
+  id: string;
+  amount: number;
+  bidderName: string | null;
+  listingId: string;
+  auctionTitle: string;
+};
+
 export type BidWithAuthor = Omit<Bid, "createdAt"> & {
   createdAt: Date | string;
   user: { name: string | null };

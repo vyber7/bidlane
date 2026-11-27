@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { formatPrice, formatDisplayName } from "@/app/utils/format";
-import type { RecentBid } from "@/prisma/reads/repositories";
+import type { RecentBid } from "@/app/types";
 
 export default function LatestBids({ bids }: { bids: RecentBid[] }) {
   return (
