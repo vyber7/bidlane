@@ -3,8 +3,8 @@
 import Image from "next/image";
 import NoReserveBadge from "./NoReserveBadge";
 import Link from "next/link";
-import type { PublicListing } from "@/app/libs/listing-codec";
-import { capitalize, formatPrice } from "@/app/utils/format";
+import type { PublicListing } from "@/domain/listing/listing-codec";
+import { capitalize, formatPrice } from "@/domain/utils/format";
 import { CldImage } from "next-cloudinary";
 
 interface SideListingBoxProps {

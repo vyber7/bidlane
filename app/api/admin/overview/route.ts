@@ -1,6 +1,6 @@
-import { getAdminOverview } from "@/app/libs/admin";
-import { apiErrorResponse, errorResponse } from "@/app/libs/api-request";
-import { logger } from "@/app/libs/logger";
+import { getAdminOverview } from "@/server/auth/admin";
+import { apiErrorResponse, errorResponse } from "@/server/platform/api-request";
+import { logger } from "@/server/platform/logger";
 
 export async function GET() {
   try {

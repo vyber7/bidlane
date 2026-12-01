@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { logger } from "./libs/logger";
+import { logger } from "@/server/platform/logger";
 
 export default function ErrorPage({
   error,

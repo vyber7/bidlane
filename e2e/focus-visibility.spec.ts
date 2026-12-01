@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { Long, MongoClient, ObjectId } from "mongodb";
 import { ensureNativeIndexes } from "../prisma/native/indexes.mjs";
 import { createNativeRepositories } from "../prisma/native/repositories";
-import { listingSchema } from "../app/schemas/listing";
+import { listingSchema } from "../domain/schemas/listing";
 
 const photo = "https://res.cloudinary.com/ci-cloud/image/upload/focus-fixture.jpg";
 const pixel = Buffer.from(

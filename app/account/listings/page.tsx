@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import ListingDrafts from "@/app/account/components/ListingDrafts";
-import { serializeDraft } from "@/app/libs/listing-submission";
+import { serializeDraft } from "@/server/listing/listing-submission";
 import ListingsDashboard from "@/app/account/components/ListingsDashboard";
-import { getAccountUser } from "@/app/account/lib/current-user";
-import { getNativeRepositories } from "@/app/libs/native-repositories";
-import { getReadRepositories } from "@/app/libs/read-repositories";
-import { toSellerListing } from "@/app/libs/listing-codec";
-import { reviewLabel } from "@/app/libs/listing-review";
+import { getAccountUser } from "@/server/queries/current-user";
+import { getNativeRepositories } from "@/server/platform/native-repositories";
+import { getReadRepositories } from "@/server/platform/read-repositories";
+import { toSellerListing } from "@/domain/listing/listing-codec";
+import { reviewLabel } from "@/domain/listing/listing-review-rules";
 
 const MyListings = async () => {
   const currentUser = await getAccountUser();

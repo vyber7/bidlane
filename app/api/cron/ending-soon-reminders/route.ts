@@ -1,6 +1,6 @@
-import { queueEndingSoonReminders } from "@/app/libs/ending-soon-reminders";
-import { errorResponse } from "@/app/libs/api-request";
-import { logger } from "@/app/libs/logger";
+import { queueEndingSoonReminders } from "@/server/auction/ending-soon-reminders";
+import { errorResponse } from "@/server/platform/api-request";
+import { logger } from "@/server/platform/logger";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;

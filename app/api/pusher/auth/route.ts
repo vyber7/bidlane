@@ -1,7 +1,7 @@
-import getCurrentUser from "@/app/actions/getCurrentUser";
-import { authorizeUserChannel } from "@/app/libs/realtime/server";
-import { apiErrorResponse, errorResponse, readBoundedBody } from "@/app/libs/api-request";
-import { logger } from "@/app/libs/logger";
+import getCurrentUser from "@/server/queries/getCurrentUser";
+import { authorizeUserChannel } from "@/server/realtime/server";
+import { apiErrorResponse, errorResponse, readBoundedBody } from "@/server/platform/api-request";
+import { logger } from "@/server/platform/logger";
 
 export async function POST(request: Request) {
   try {

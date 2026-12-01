@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
-import { getReadRepositories } from "./libs/read-repositories";
-import { siteUrl } from "./libs/site-url";
+import { getReadRepositories } from "@/server/platform/read-repositories";
+import { siteUrl } from "@/server/platform/site-url";
 
 // Listings change as they are approved, so read them per request rather than at build.
 export const dynamic = "force-dynamic";

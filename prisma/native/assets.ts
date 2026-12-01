@@ -1,5 +1,5 @@
 import { Long, ObjectId, type ClientSession, type Db } from "mongodb";
-import type { UploadKind } from "@/app/libs/upload-policy";
+import type { UploadKind } from "@/domain/uploads/upload-policy";
 
 type AssetDocument = {
   _id: string;

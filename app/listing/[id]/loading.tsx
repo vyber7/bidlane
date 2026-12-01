@@ -1,7 +1,7 @@
 import { LoadingStatus } from "@/app/components/Skeleton";
 import Link from "next/link";
 import { FiArrowLeft, FiMapPin } from "react-icons/fi";
-import { vehicleDisclosureFields, vehicleSpecificationFields } from "@/app/libs/vehicle-details";
+import { vehicleDisclosureFields, vehicleSpecificationFields } from "@/domain/listing/vehicle-details";
 
 // Mirrors app/listing/[id]/page.tsx so the listing doesn't shift when it streams in.
 // Static copy renders as-is; only listing data is a placeholder.

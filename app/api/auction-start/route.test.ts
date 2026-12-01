@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { StartOutcome } from "@/app/libs/auction-commands";
+import type { StartOutcome } from "@/server/auction/auction-commands";
 
 const mocks = vi.hoisted(() => ({ getCurrentUser: vi.fn(), startAuction: vi.fn() }));
 
-vi.mock("@/app/actions/getCurrentUser", () => ({ default: mocks.getCurrentUser }));
-vi.mock("@/app/libs/auction-commands", () => ({ startAuction: mocks.startAuction }));
+vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.getCurrentUser }));
+vi.mock("@/server/auction/auction-commands", () => ({ startAuction: mocks.startAuction }));
 
 import { POST } from "./route";
 

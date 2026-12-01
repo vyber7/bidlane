@@ -9,7 +9,7 @@ import {
   type CompletionStep,
   type TransactionCompletion,
   type TransactionRole,
-} from "@/app/libs/transaction-completion";
+} from "@/domain/listing/transaction-completion";
 
 type Props = {
   listingId: string;

@@ -7,7 +7,7 @@ vi.mock("axios", async (importOriginal) => {
   return { ...actual, default: { ...actual.default, post: mocks.post } };
 });
 import AuthorizedUploadButton from "./AuthorizedUploadButton";
-import { MAX_UPLOAD_BYTES } from "@/app/libs/upload-policy";
+import { MAX_UPLOAD_BYTES } from "@/domain/uploads/upload-policy";
 beforeEach(() => { vi.clearAllMocks(); mocks.post.mockResolvedValue({ data: { url: "registered-url" } }); });
 afterEach(cleanup);
 describe("authorized upload control", () => {

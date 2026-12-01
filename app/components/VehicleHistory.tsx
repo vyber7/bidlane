@@ -1,4 +1,4 @@
-import { vehicleDisclosureFields, type VehicleDetails } from "@/app/libs/vehicle-details";
+import { vehicleDisclosureFields, type VehicleDetails } from "@/domain/listing/vehicle-details";
 
 export default function VehicleHistory({ details, id, headingLevel = 2 }: {
   details: VehicleDetails;

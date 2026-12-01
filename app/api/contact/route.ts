@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { contactSchema } from "@/app/schemas/contact";
-import { apiErrorResponse, errorResponse, parseApiInput, readJsonObject } from "@/app/libs/api-request";
-import { contactRetryAfter } from "@/app/libs/contact-rate-limit";
-import { logger } from "@/app/libs/logger";
+import { contactSchema } from "@/domain/schemas/contact";
+import { apiErrorResponse, errorResponse, parseApiInput, readJsonObject } from "@/server/platform/api-request";
+import { contactRetryAfter } from "@/server/quotas/contact-rate-limit";
+import { logger } from "@/server/platform/logger";
 
 export async function POST(request: Request) {
   try {

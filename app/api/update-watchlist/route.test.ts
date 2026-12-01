@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The watch command's rules and real-time updates are tested in
-// app/libs/engagement-commands.test.ts. These cover parsing and HTTP mapping.
+// server/engagement/engagement-commands.test.ts. These cover parsing and HTTP mapping.
 const mocks = vi.hoisted(() => ({ getCurrentUser: vi.fn(), setWatch: vi.fn(), error: vi.fn() }));
-vi.mock("@/app/actions/getCurrentUser", () => ({ default: mocks.getCurrentUser }));
-vi.mock("@/app/libs/engagement-commands", () => ({ setWatch: mocks.setWatch }));
-vi.mock("@/app/libs/logger", () => ({ logger: { error: mocks.error } }));
+vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.getCurrentUser }));
+vi.mock("@/server/engagement/engagement-commands", () => ({ setWatch: mocks.setWatch }));
+vi.mock("@/server/platform/logger", () => ({ logger: { error: mocks.error } }));
 
 import { POST } from "./route";
 

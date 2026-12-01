@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ post: vi.fn(), patch: vi.fn() }));
 vi.mock("axios", async (importOriginal) => { const actual = await importOriginal<typeof import("axios")>(); return { ...actual, default: { ...actual.default, post: mocks.post, patch: mocks.patch } }; });
 import useListingDraft from "./useListingDraft";
-import { emptyDraftPayload, type DraftPayload, type ListingDraftDTO } from "@/app/schemas/listing-draft";
+import { emptyDraftPayload, type DraftPayload, type ListingDraftDTO } from "@/domain/schemas/listing-draft";
 const id = "abcdef0123456789abcdef01";
 const payload = (make: string): DraftPayload => ({ ...emptyDraftPayload, details: { ...emptyDraftPayload.details, make } });
 const dto = (payload: DraftPayload, revision = 1): ListingDraftDTO => ({ id, revision, payload, updatedAt: new Date().toISOString(), publishedListingId: null });

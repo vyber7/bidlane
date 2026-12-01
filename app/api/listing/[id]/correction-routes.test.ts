@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiRequestError } from "@/app/libs/api-request";
+import { ApiRequestError } from "@/server/platform/api-request";
 
 const mocks = vi.hoisted(() => ({ user: vi.fn(), correct: vi.fn(), logError: vi.fn() }));
-vi.mock("@/app/actions/getCurrentUser", () => ({ default: mocks.user }));
-vi.mock("@/app/libs/listing-correction", () => ({ correctListing: mocks.correct }));
-vi.mock("@/app/libs/logger", () => ({ logger: { error: mocks.logError, warn: vi.fn() } }));
+vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));
+vi.mock("@/server/listing/listing-correction", () => ({ correctListing: mocks.correct }));
+vi.mock("@/server/platform/logger", () => ({ logger: { error: mocks.logError, warn: vi.fn() } }));
 import { PATCH as details } from "./route";
 import { PATCH as records } from "./vehicle-details/route";
 import { POST as cover } from "./cover-image/route";

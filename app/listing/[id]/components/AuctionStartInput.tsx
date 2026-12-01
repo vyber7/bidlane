@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import type { AuctionStartFormValues } from "@/app/types/forms";
+import type { AuctionStartFormValues } from "@/domain/types/forms";
 import { FieldErrors, UseFormRegister } from "react-hook-form";
 
 interface AuctionStartInputProps {

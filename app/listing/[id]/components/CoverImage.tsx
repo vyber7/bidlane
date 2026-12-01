@@ -1,6 +1,6 @@
 "use client";
 
-import { getApiErrorMessage } from "@/app/utils/api-error";
+import { getApiErrorMessage } from "@/server/platform/api-error";
 
 import axios from "axios";
 import { CldImage } from "next-cloudinary";
@@ -9,7 +9,7 @@ import Image from "next/image";
 import { useState } from "react";
 import toast from "react-hot-toast";
 import { FaRegEdit } from "react-icons/fa";
-import { logger } from "@/app/libs/logger";
+import { logger } from "@/server/platform/logger";
 
 interface CoverImageProps {
   listingId: string;

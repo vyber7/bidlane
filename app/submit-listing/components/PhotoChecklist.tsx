@@ -1,5 +1,5 @@
 "use client";
-import { photoChecklistItems, type DraftPayload } from "@/app/schemas/listing-draft";
+import { photoChecklistItems, type DraftPayload } from "@/domain/schemas/listing-draft";
 export default function PhotoChecklist({ checked, onChange }: { checked: DraftPayload["photoChecklist"]; onChange: (value: DraftPayload["photoChecklist"]) => void }) {
   return <fieldset className="mb-5 rounded-xl border border-slate-200 bg-stone-50 p-5">
     <legend className="px-1 text-sm font-bold">Photo checklist</legend>

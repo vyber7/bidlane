@@ -6,14 +6,14 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { toast } from "react-hot-toast";
 import { useAuctionView } from "@/app/context/AuctionContext";
-import { getApiErrorMessage } from "@/app/utils/api-error";
-import { capitalize, formatPrice } from "@/app/utils/format";
-import type { AcceptedBidResponse } from "@/app/types/auction-events";
-import type { BidFormValues } from "@/app/types/forms";
-import { bidRequestSchema } from "@/app/schemas/auction";
-import { MAX_INTEGER, validationMessage } from "@/app/schemas/common";
+import { getApiErrorMessage } from "@/server/platform/api-error";
+import { capitalize, formatPrice } from "@/domain/utils/format";
+import type { AcceptedBidResponse } from "@/domain/types/auction-events";
+import type { BidFormValues } from "@/domain/types/forms";
+import { bidRequestSchema } from "@/domain/schemas/auction";
+import { MAX_INTEGER, validationMessage } from "@/domain/schemas/common";
 import Link from "next/link";
-import { EXTENSION_WINDOW_MS } from "@/app/libs/auction-lifecycle";
+import { EXTENSION_WINDOW_MS } from "@/domain/auction/auction-lifecycle";
 
 const extensionMinutes = EXTENSION_WINDOW_MS / 60_000;
 

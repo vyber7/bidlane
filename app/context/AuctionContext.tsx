@@ -1,11 +1,11 @@
 "use client";
 
-import type { PublicListing } from "@/app/libs/listing-codec";
+import type { PublicListing } from "@/domain/listing/listing-codec";
 import axios from "axios";
 import { createContext, useContext, useEffect } from "react";
 import useAuction from "@/app/hooks/useAuction";
-import { logger } from "@/app/libs/logger";
-import type { BidWithAuthor, CommentWithAuthor } from "@/app/types";
+import { logger } from "@/server/platform/logger";
+import type { BidWithAuthor, CommentWithAuthor } from "@/domain/types";
 
 const AuctionContext = createContext<ReturnType<typeof useAuction> | null>(null);
 

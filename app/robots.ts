@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { isIndexable, siteUrl } from "./libs/site-url";
+import { isIndexable, siteUrl } from "@/server/platform/site-url";
 
 export default function robots(): MetadataRoute.Robots {
   const base = siteUrl();

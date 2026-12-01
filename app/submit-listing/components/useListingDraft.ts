@@ -1,8 +1,8 @@
 "use client";
 import axios from "axios";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { DraftPayload, ListingDraftDTO } from "@/app/schemas/listing-draft";
-import { getApiErrorMessage } from "@/app/utils/api-error";
+import type { DraftPayload, ListingDraftDTO } from "@/domain/schemas/listing-draft";
+import { getApiErrorMessage } from "@/server/platform/api-error";
 
 function newDraftId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) => byte.toString(16).padStart(2, "0")).join("");

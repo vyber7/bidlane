@@ -5,10 +5,9 @@ import {
   type Db,
   type Document,
 } from "mongodb";
-import type { NotificationDraft } from "@/app/libs/notifications";
-import type { AccountNotification } from "@/app/types/account";
+import type { NotificationDraft } from "@/domain/notifications/notifications";
+import type { AccountNotification, NotificationReadScope } from "@/domain/types/account";
 
-export type NotificationReadScope = { ids: string[] } | { before: Date };
 const unread = { readAt: { $eq: null, $exists: true } };
 const date = (value: unknown): Date => {
   if (!(value instanceof Date) || !Number.isFinite(value.getTime()))

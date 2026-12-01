@@ -15,7 +15,7 @@ import {
   FiZap,
 } from "react-icons/fi";
 
-import { defaultInventoryTab, inventoryHref, inventoryTabs, readAuctionInventory, type InventoryTab } from "@/app/libs/auction-inventory";
+import { defaultInventoryTab, inventoryHref, inventoryTabs, readAuctionInventory, type InventoryTab } from "@/domain/auction/auction-inventory";
 import Avatar from "./Avatar";
 import NotificationBell from "./NotificationBell";
 

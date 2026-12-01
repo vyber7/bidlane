@@ -1,10 +1,10 @@
-import getCurrentUser from "@/app/actions/getCurrentUser";
+import getCurrentUser from "@/server/queries/getCurrentUser";
 import { NextResponse } from "next/server";
-import { logger } from "@/app/libs/logger";
-import type { CommentResponse } from "@/app/types/auction-events";
-import { apiErrorResponse, readJsonObject, errorResponse, parseApiInput } from "@/app/libs/api-request";
-import { commentRequestSchema } from "@/app/schemas/auction";
-import { postComment, type CommentRejection } from "@/app/libs/engagement-commands";
+import { logger } from "@/server/platform/logger";
+import type { CommentResponse } from "@/domain/types/auction-events";
+import { apiErrorResponse, readJsonObject, errorResponse, parseApiInput } from "@/server/platform/api-request";
+import { commentRequestSchema } from "@/domain/schemas/auction";
+import { postComment, type CommentRejection } from "@/server/engagement/engagement-commands";
 
 // POST /api/comments
 // Required fields in the body: comment, listingId

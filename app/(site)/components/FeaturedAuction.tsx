@@ -1,13 +1,13 @@
 "use client";
 
-import type { PublicListing } from "@/app/libs/listing-codec";
+import type { PublicListing } from "@/domain/listing/listing-codec";
 import Link from "next/link";
 import { CldImage } from "next-cloudinary";
 import { FiArrowUpRight, FiCamera } from "react-icons/fi";
 import useAuction from "@/app/hooks/useAuction";
 import WatchAuctionButton from "./WatchAuctionButton";
 import NoReserveBadge from "@/app/components/NoReserveBadge";
-import { formatAmount, formatPrice } from "@/app/utils/format";
+import { formatAmount, formatPrice } from "@/domain/utils/format";
 
 export default function FeaturedAuction({ listing: initialListing, currentUserId }: {
   listing: PublicListing;

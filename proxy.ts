@@ -1,4 +1,4 @@
-import { decodeSessionToken } from "./app/libs/session-token";
+import { decodeSessionToken } from "@/server/auth/session-token";
 import { withAuth } from "next-auth/middleware";
 
 const proxy = withAuth(

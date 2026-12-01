@@ -1,4 +1,4 @@
-import { capitalize } from "@/app/utils/format";
+import { capitalize } from "@/domain/utils/format";
 import { FiUser } from "react-icons/fi";
 
 const AccountHeader = ({ userName }: { userName: string | undefined }) => {

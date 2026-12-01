@@ -14,7 +14,7 @@ import ListingsDashboard from "@/app/account/components/ListingsDashboard";
 import ListingBox from "@/app/components/ListingBox";
 import FeaturedAuction from "@/app/(site)/components/FeaturedAuction";
 import { auctionNow, makeBid, makeComment, makePublicListing as makeListing } from "@/app/test/auction-fixtures";
-import { describeAuction } from "@/app/libs/auction-display";
+import { describeAuction } from "@/domain/auction/auction-display";
 
 const mocks = vi.hoisted(() => ({ post: vi.fn(), recordView: vi.fn<(...args: unknown[]) => Promise<unknown>>(() => Promise.resolve({ data: {} })), refresh: vi.fn(), search: "" }));
 vi.mock("axios", async (importOriginal) => {
@@ -29,7 +29,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("next-auth/react", () => ({ useSession: () => ({ data: { user: { name: "Buyer" } } }) }));
 vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() }, toast: { success: vi.fn(), error: vi.fn() } }));
-import { installFakeRealtime } from "@/app/libs/realtime/testing";
+import { installFakeRealtime } from "@/server/realtime/testing";
 
 let uninstallRealtime = () => {};
 beforeEach(() => { uninstallRealtime = installFakeRealtime().uninstall; });

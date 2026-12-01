@@ -3,7 +3,7 @@ import bcrypt from "bcrypt";
 import { MongoClient, ObjectId } from "mongodb";
 import { ensureNativeIndexes } from "../prisma/native/indexes.mjs";
 import { createNativeRepositories } from "../prisma/native/repositories";
-import type { AcceptedBidResponse } from "../app/types/auction-events";
+import type { AcceptedBidResponse } from "../domain/types/auction-events";
 
 const password = "Browser fixture password 24";
 const photo = "https://res.cloudinary.com/ci-cloud/image/upload/auction-fixture.jpg";

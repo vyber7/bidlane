@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import LocalTime from "@/app/components/LocalTime";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { getReviewQueue, reviewLabel, reviewLabels } from "@/app/libs/listing-review";
-import { ApiRequestError } from "@/app/libs/api-request";
+import { getReviewQueue } from "@/server/listing/listing-review";
+import { reviewLabel, reviewLabels } from "@/domain/listing/listing-review-rules";
+import { ApiRequestError } from "@/server/platform/api-request";
 
 export const dynamic = "force-dynamic";
 

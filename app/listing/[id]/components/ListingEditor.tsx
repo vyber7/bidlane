@@ -1,16 +1,16 @@
 "use client";
 
-import type { SellerListing } from "@/app/libs/listing-codec";
+import type { SellerListing } from "@/domain/listing/listing-codec";
 import axios from "axios";
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CldImage } from "next-cloudinary";
 import AuthorizedUploadButton from "@/app/components/AuthorizedUploadButton";
-import { listingSchema, MAX_LISTING_PHOTOS } from "@/app/schemas/listing";
-import { readVehicleRecords } from "@/app/schemas/vehicle-trust";
-import { vehicleDisclosureFields, vehicleSpecificationFields } from "@/app/libs/vehicle-details";
+import { listingSchema, MAX_LISTING_PHOTOS } from "@/domain/schemas/listing";
+import { readVehicleRecords } from "@/domain/schemas/vehicle-trust";
+import { vehicleDisclosureFields, vehicleSpecificationFields } from "@/domain/listing/vehicle-details";
 import RecordUploads from "@/app/submit-listing/components/RecordUploads";
-import { getApiErrorMessage } from "@/app/utils/api-error";
+import { getApiErrorMessage } from "@/server/platform/api-error";
 import useUnsavedChangesWarning from "@/app/hooks/useUnsavedChangesWarning";
 import useUndo from "@/app/hooks/useUndo";
 import UndoNotice from "@/app/components/UndoNotice";

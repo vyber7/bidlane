@@ -1,6 +1,6 @@
 "use client";
 
-import { formatPrice, formatCount } from "@/app/utils/format";
+import { formatPrice, formatCount } from "@/domain/utils/format";
 import Button from "@/app/components/Button";
 import NoReserveBadge from "@/app/components/NoReserveBadge";
 import { useAuctionView } from "@/app/context/AuctionContext";
@@ -14,8 +14,8 @@ import {
 import Link from "next/link";
 import { GoStar, GoStarFill } from "react-icons/go";
 import useWatchlist from "@/app/hooks/useWatchlist";
-import { transactionHref } from "@/app/libs/transaction-completion";
-import { transactionAccess } from "@/app/libs/listing-capabilities";
+import { transactionHref } from "@/domain/listing/transaction-completion";
+import { transactionAccess } from "@/domain/listing/listing-capabilities";
 
 const AuctionStatusBar: React.FC = () => {
   const { listing, bids, comments, remainingMs, timeLeft, viewerId, display, finalization } = useAuctionView();

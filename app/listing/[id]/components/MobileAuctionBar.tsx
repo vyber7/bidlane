@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useAuctionView } from "@/app/context/AuctionContext";
 import NoReserveBadge from "@/app/components/NoReserveBadge";
-import { formatPrice } from "@/app/utils/format";
+import { formatPrice } from "@/domain/utils/format";
 
 export default function MobileAuctionBar() {
   const { listing, timeLeft, display } = useAuctionView();

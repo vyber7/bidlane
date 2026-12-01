@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import axios from "axios";
 import { FiLoader } from "react-icons/fi";
 import useUnsavedChangesWarning from "@/app/hooks/useUnsavedChangesWarning";
-import { getApiErrorMessage } from "@/app/utils/api-error";
+import { getApiErrorMessage } from "@/server/platform/api-error";
 
 export default function EmailNotificationSettings({
   initialEnabled,

@@ -25,14 +25,14 @@ const state = vi.hoisted(() => ({
   trigger: vi.fn(),
   log: vi.fn(),
 }));
-vi.mock("@/app/libs/prismadb-v8", () => ({
+vi.mock("@/server/platform/prismadb-v8", () => ({
   getDatabaseV8: () => {
     if (!state.connection)
       throw new Error("Local auction database is not initialized");
     return state.connection;
   },
 }));
-vi.mock("@/app/libs/logger", () => ({
+vi.mock("@/server/platform/logger", () => ({
   logger: { error: state.log, warn: state.log },
 }));
 
@@ -40,19 +40,17 @@ import {
   placeBid,
   startAuction,
   type BidOutcome,
-} from "@/app/libs/auction-commands";
+} from "@/server/auction/auction-commands";
 import { POST as retryFinalization } from "@/app/api/auction-finalize/route";
 import {
   finalizeAuction,
   finalizeExpiredAuctions,
-} from "@/app/libs/auction-finalization";
-import { queueEndingSoonReminders } from "@/app/libs/ending-soon-reminders";
-import { withNativeTransaction } from "@/app/libs/native-repositories";
-import {
-  outbidNotifications,
-  saveNotifications,
-} from "@/app/libs/notifications";
-import { installServerTransport } from "@/app/libs/realtime/server";
+} from "@/server/auction/auction-finalization";
+import { queueEndingSoonReminders } from "@/server/auction/ending-soon-reminders";
+import { withNativeTransaction } from "@/server/platform/native-repositories";
+import { outbidNotifications } from "@/domain/notifications/notifications";
+import { saveNotifications } from "@/server/notifications/notifications";
+import { installServerTransport } from "@/server/realtime/server";
 
 // Real-time updates reach the spy through the event channel's transport,
 // with the same wire arguments Pusher receives.

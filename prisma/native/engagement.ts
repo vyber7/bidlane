@@ -11,8 +11,8 @@ import {
   publicListingFields,
   toPublicListing,
   type ListingField,
-} from "@/app/libs/listing-codec";
-import { publicListingFilter } from "@/app/libs/listing-review-rules";
+} from "@/domain/listing/listing-codec";
+import { publicListingFilter } from "../listing-visibility";
 import type { ReviewStatus } from "./listing-authoring";
 
 type ListingDocument = {

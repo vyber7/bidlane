@@ -1,6 +1,6 @@
 import Image from "next/image";
 import { FiUser } from "react-icons/fi";
-import type { FullUserType } from "../types";
+import type { FullUserType } from "@/domain/types";
 
 interface AvatarProps {
   user: FullUserType;

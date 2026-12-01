@@ -1,6 +1,6 @@
 // Shows how much of the Extension window is left before the Auction closes.
 "use client";
-import { EXTENSION_WINDOW_MS } from "@/app/libs/auction-lifecycle";
+import { EXTENSION_WINDOW_MS } from "@/domain/auction/auction-lifecycle";
 
 interface ProgressBarProps {
   remainingMs: number | null;

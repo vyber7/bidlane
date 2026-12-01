@@ -113,7 +113,7 @@ lookup also uses the native account repository.
 
 ## Authentication and account access
 
-`app/libs/auth-adapter.ts` implements the application's NextAuth v4 OAuth
+`server/auth/auth-adapter.ts` implements the application's NextAuth v4 OAuth
 adapter using native repositories. It supports user/profile lookups, OAuth
 creation, provider-subject lookup, linking and unlinking. It is scoped to the
 existing JWT session strategy; database sessions, passwordless verification
@@ -318,7 +318,7 @@ Mail calls are mocked; no test sends email.
 ## Typed application reads
 
 `prisma/reads/repositories.ts` uses the installed v8 chained API through the
-same `getDatabaseV8` pool. `app/libs/read-repositories.ts` provides these readers
+same `getDatabaseV8` pool. `server/platform/read-repositories.ts` provides these readers
 to home/detail pages, live/sold sidebars, seller profiles, account listings,
 bid summaries, shipments, and admin counts. Queries use `.where()`, `.select()`,
 `.orderBy()`, `.limit()`, `.offset()`, `.include()`, and `.all()`/`.first()`.
@@ -342,7 +342,7 @@ then batch only the seller/winner contact fields required for handoff. Public
 seller profiles expose verification as a boolean. Public and seller listing
 payloads retain their explicit field allowlists and owner/admin checks.
 Application model types now derive from the emitted v8 contract through
-`app/types/database.ts`; Prisma 6 filter/payload types are no longer used by
+`domain/types/database.ts`; Prisma 6 filter/payload types are no longer used by
 application callers.
 
 The remaining complete-listing PATCH now uses the native authoring repository,
@@ -616,7 +616,7 @@ coordinated application/schema rollout against the intended target.
 ## Client and transaction boundary
 
 Server code obtains the shared pool through `getDatabaseV8` from
-`app/libs/prismadb-v8.ts`. It lazily creates a client and reuses it through
+`server/platform/prismadb-v8.ts`. It lazily creates a client and reuses it through
 development reloads. The shared factory in `prisma/v8/client.ts` binds the typed
 ORM and native driver to the same named database and connection pool. It
 rejects URLs without a database name. Use `close()` for short-lived tools.
@@ -628,7 +628,7 @@ session)`. Every native operation must receive `{ session }` and execute
 sequentially. ORM queries inside that callback do **not** join its session.
 The driver may retry the callback, so publish Pusher events and send emails only
 after the transaction promise resolves. Application code uses
-`withNativeTransaction` from `app/libs/native-repositories.ts`, which binds
+`withNativeTransaction` from `server/platform/native-repositories.ts`, which binds
 every repository operation to that session automatically. Password-reset
 request queuing and redemption both use this boundary, including the native
 `User` credential update and its `updatedAt` timestamp.

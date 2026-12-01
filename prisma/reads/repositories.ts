@@ -6,12 +6,12 @@ import {
 } from "@prisma/orm-mongo/query-ast";
 import { ObjectId } from "mongodb";
 import type { DatabaseV8 } from "../v8/client";
-import type { Bid, Listing } from "@/app/types/database";
-import { decodeListing, type ListingField } from "@/app/libs/listing-codec";
-import type { BidWithListing } from "@/app/account/lib/bids";
-import type { SoldListing } from "@/app/account/lib/shipments";
-import { completionFields, soldAuction } from "@/app/libs/transaction-completion";
-import { publicListingFilter } from "@/app/libs/listing-review-rules";
+import type { Bid, Listing } from "@/domain/types/database";
+import { decodeListing, type ListingField } from "@/domain/listing/listing-codec";
+import type { BidWithListing, SoldListing } from "@/domain/types/account";
+import type { RecentBid } from "@/domain/types";
+import { completionFields, soldAuction } from "@/domain/listing/transaction-completion";
+import { publicListingFilter } from "../listing-visibility";
 
 const vehicleFields = [
   "year",
@@ -34,14 +34,6 @@ const bid = (row: Bid): Bid => ({
   listingId: row.listingId,
   userId: row.userId,
 });
-
-export interface RecentBid {
-  id: string;
-  amount: number;
-  bidderName: string | null;
-  listingId: string;
-  auctionTitle: string;
-}
 
 // These are nontransactional reads. Native session-bound writes stay in
 // prisma/native; ORM includes and queries cannot join a native transaction.

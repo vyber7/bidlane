@@ -2,8 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ObjectId, type Document } from "mongodb";
 import ConnectionString from "mongodb-connection-string-url";
 import { createDatabaseV8, type DatabaseV8 } from "../v8/client";
-import { isPublicListing, publicListingFilter } from "@/app/libs/listing-review";
-import { auctionPhase } from "@/app/libs/auction-lifecycle";
+import { isPublicListing } from "@/domain/listing/listing-review-rules";
+import { publicListingFilter } from "../listing-visibility";
+import { auctionPhase } from "@/domain/auction/auction-lifecycle";
 import { makeListing } from "@/app/test/auction-fixtures";
 
 const url = process.env.NATIVE_TEST_DATABASE_URL;

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ quota: vi.fn(), fetch: vi.fn() }));
-vi.mock("@/app/libs/contact-rate-limit", () => ({ contactRetryAfter: mocks.quota }));
-vi.mock("@/app/libs/logger", () => ({ logger: { warn: vi.fn() } }));
+vi.mock("@/server/quotas/contact-rate-limit", () => ({ contactRetryAfter: mocks.quota }));
+vi.mock("@/server/platform/logger", () => ({ logger: { warn: vi.fn() } }));
 import { POST } from "./route";
 
 const input = {

@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiRequestError } from "@/app/libs/api-request";
-import type { BidOutcome } from "@/app/libs/auction-commands";
+import { ApiRequestError } from "@/server/platform/api-request";
+import type { BidOutcome } from "@/server/auction/auction-commands";
 
 const mocks = vi.hoisted(() => ({ getCurrentUser: vi.fn(), placeBid: vi.fn() }));
 
-vi.mock("@/app/actions/getCurrentUser", () => ({ default: mocks.getCurrentUser }));
-vi.mock("@/app/libs/auction-commands", () => ({ placeBid: mocks.placeBid }));
+vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.getCurrentUser }));
+vi.mock("@/server/auction/auction-commands", () => ({ placeBid: mocks.placeBid }));
 
 import { POST } from "./route";
 

@@ -22,7 +22,7 @@ import {
   rehearsalUrl,
   seedRehearsal,
 } from "../../scripts/prisma-rehearsal.mjs";
-import { listingSchema } from "@/app/schemas/listing";
+import { listingSchema } from "@/domain/schemas/listing";
 
 const suppliedUrl = process.env.MIGRATION_TEST_DATABASE_URL;
 describe.skipIf(!suppliedUrl)(
