@@ -6,19 +6,19 @@ const mocks = vi.hoisted(() => ({
   first: vi.fn(), many: vi.fn(), unique: vi.fn(), create: vi.fn(), send: vi.fn(),
   claim: vi.fn(), jobs: vi.fn(), job: vi.fn(), finish: vi.fn(), reset: vi.fn(), bind: vi.fn(),
 }));
-vi.mock("./native-repositories", () => ({ getNativeRepositories: () => ({
+vi.mock("@/app/libs/native-repositories", () => ({ getNativeRepositories: () => ({
   users: { byEmail: mocks.unique, byId: mocks.unique, sessionIdentity: mocks.unique, emailMatches: mocks.many, passwordMatches: mocks.many, emailExists: mocks.first, create: mocks.create },
   recoveryEmails: { candidates: mocks.jobs, find: mocks.job, claim: mocks.claim, finish: mocks.finish, deleteCompletedBefore: vi.fn() },
   passwordResets: { find: mocks.reset, bind: mocks.bind, deleteBefore: vi.fn() },
 }), withNativeTransaction: vi.fn() }));
-vi.mock("./abuse-limits", () => ({ enforceAbuseLimit: vi.fn() }));
+vi.mock("@/app/libs/abuse-limits", () => ({ enforceAbuseLimit: vi.fn() }));
 vi.mock("bcrypt", () => ({ default: { hash: vi.fn(async () => "hash"), compare: vi.fn(async () => true) } }));
-vi.mock("./outbid-email", async (importOriginal) => ({ ...await importOriginal<typeof import("./outbid-email")>(), sendEmail: mocks.send }));
+vi.mock("@/server/notifications/outbid-email", async (importOriginal) => ({ ...await importOriginal<typeof import("@/server/notifications/outbid-email")>(), sendEmail: mocks.send }));
 
 import { POST } from "@/app/api/register/route";
 import { authOptions } from "./auth-config";
 import { resetHash, resetToken } from "./password-reset";
-import { sendRecoveryEmails } from "./recovery-email-delivery";
+import { sendRecoveryEmails } from "@/server/notifications/recovery-email-delivery";
 
 type StoredUser = { id: string; email: string; hashedPassword: string | null; sessionVersion: string; emailVerified: Date | null };
 const users = new Map<string, StoredUser>();

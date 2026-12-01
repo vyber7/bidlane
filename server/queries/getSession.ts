@@ -1,5 +1,5 @@
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/app/libs/auth-config";
+import { authOptions } from "@/server/auth/auth-config";
 
 export async function getSession() {
   const session = await getServerSession(authOptions);

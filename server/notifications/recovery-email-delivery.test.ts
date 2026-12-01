@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ claim: vi.fn(), jobs: vi.fn(), job: vi.fn(), update: vi.fn(), cleanup: vi.fn(), reset: vi.fn(), bind: vi.fn(), users: vi.fn(), send: vi.fn() }));
-vi.mock("./native-repositories", () => ({ getNativeRepositories: () => ({
+vi.mock("@/app/libs/native-repositories", () => ({ getNativeRepositories: () => ({
   users: { passwordMatches: mocks.users },
   recoveryEmails: { candidates: mocks.jobs, find: mocks.job, claim: mocks.claim, finish: mocks.update, deleteCompletedBefore: mocks.cleanup },
   passwordResets: { find: mocks.reset, bind: mocks.bind, deleteBefore: mocks.cleanup },
 }), withNativeTransaction: vi.fn() }));
 vi.mock("./outbid-email", async (importOriginal) => { const actual = await importOriginal<typeof import("./outbid-email")>(); return { ...actual, sendEmail: mocks.send }; });
-vi.mock("./logger", () => ({ logger: { warn: vi.fn() } }));
+vi.mock("@/app/libs/logger", () => ({ logger: { warn: vi.fn() } }));
 import { sendRecoveryEmails } from "./recovery-email-delivery";
-import { resetHash, resetToken } from "./password-reset";
+import { resetHash, resetToken } from "@/server/auth/password-reset";
 import { EmailProviderError } from "./outbid-email";
 const now = new Date("2026-11-03T12:00:00Z");
 let record: Record<string, unknown>;

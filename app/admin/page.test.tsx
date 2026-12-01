@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ overview: vi.fn(), redirect: vi.fn(), notFound: vi.fn() }));
-vi.mock("@/app/libs/admin", () => ({ getAdminOverview: mocks.overview }));
+vi.mock("@/server/auth/admin", () => ({ getAdminOverview: mocks.overview }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect, notFound: mocks.notFound }));
 import AdminPage from "./page";
 import { ApiRequestError } from "@/app/libs/api-request";

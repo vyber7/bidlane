@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ request: vi.fn(), reset: vi.fn() }));
-vi.mock("@/app/libs/password-reset", () => ({ requestPasswordReset: mocks.request, resetPassword: mocks.reset, RESET_REQUEST_MESSAGE: "If an eligible account exists, a reset link will be emailed." }));
+vi.mock("@/server/auth/password-reset", () => ({ requestPasswordReset: mocks.request, resetPassword: mocks.reset, RESET_REQUEST_MESSAGE: "If an eligible account exists, a reset link will be emailed." }));
 vi.mock("@/app/libs/logger", () => ({ logger: { warn: vi.fn() } }));
 import { POST as requestReset } from "../forgot-password/route";
 import { POST as reset } from "./route";

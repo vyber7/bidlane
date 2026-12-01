@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/app/libs/admin";
+import { requireAdmin } from "@/server/auth/admin";
 import { reviewListing } from "@/app/libs/listing-review";
 import { apiErrorResponse, errorResponse, parseApiInput, readJsonObject, requireListingId } from "@/app/libs/api-request";
 import { listingDecisionSchema } from "@/domain/schemas/listing-review";

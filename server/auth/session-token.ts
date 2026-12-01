@@ -1,6 +1,6 @@
 import { decode, type JWTDecodeParams } from "next-auth/jwt";
-import { getNativeRepositories } from "./native-repositories";
-import { logger } from "./logger";
+import { getNativeRepositories } from "@/app/libs/native-repositories";
+import { logger } from "@/app/libs/logger";
 
 // Used by both NextAuth and the authenticated-page proxy. Legacy JWTs have
 // version "" and remain valid until the account’s first password reset.

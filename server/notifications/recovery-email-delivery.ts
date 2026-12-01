@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { getNativeRepositories } from "./native-repositories";
+import { getNativeRepositories } from "@/app/libs/native-repositories";
 import { EmailProviderError, getEmailConfiguration, sendEmail } from "./outbid-email";
-import { resetHash, resetToken } from "./password-reset";
-import { logger } from "./logger";
+import { resetHash, resetToken } from "@/server/auth/password-reset";
+import { logger } from "@/app/libs/logger";
 
 export async function sendRecoveryEmails(batchSize = 20) {
   const config = getEmailConfiguration();

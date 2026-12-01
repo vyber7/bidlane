@@ -7,7 +7,7 @@ import { MongoServerError } from "mongodb";
 import { apiErrorResponse, errorResponse, parseApiInput, readJsonObject } from "@/app/libs/api-request";
 import { registrationSchema } from "@/domain/schemas/account";
 import { enforceAbuseLimit } from "@/app/libs/abuse-limits";
-import { assertEmailAvailable } from "@/app/libs/email-identity";
+import { assertEmailAvailable } from "@/server/auth/email-identity";
 
 export async function POST(request: Request) {
   try {

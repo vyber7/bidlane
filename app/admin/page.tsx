@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { getAdminOverview } from "@/app/libs/admin";
+import { getAdminOverview } from "@/server/auth/admin";
 import { ApiRequestError } from "@/app/libs/api-request";
 import { formatAmount } from "@/domain/utils/format";
 

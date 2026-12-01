@@ -1,5 +1,5 @@
 import { assertListingAssets } from "./uploaded-assets";
-import { requireVerifiedEmail } from "./verified-email";
+import { requireVerifiedEmail } from "@/server/auth/verified-email";
 import type { DraftRecord } from "@/prisma/native/drafts";
 import { authoringTransactionOptions, isDuplicateKey, isTransactionContention } from "@/prisma/native/transaction-errors";
 import type { z } from "@/domain/schemas/zod";

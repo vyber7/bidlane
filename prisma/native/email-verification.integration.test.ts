@@ -37,7 +37,7 @@ vi.mock("@/server/queries/getSession", () => ({
 vi.mock("@/app/libs/logger", () => ({ logger: { warn: vi.fn() } }));
 import { POST as requestVerification } from "@/app/api/account/verify-email/route";
 import { POST as confirm } from "@/app/api/verify-email/route";
-import { verificationHash } from "@/app/libs/email-verification";
+import { verificationHash } from "@/server/auth/email-verification";
 import * as provider from "@/app/libs/native-repositories";
 import { TransactionRetryLimitError } from "./transaction-errors";
 

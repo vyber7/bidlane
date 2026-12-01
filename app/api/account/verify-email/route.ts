@@ -1,6 +1,6 @@
 import getCurrentUser from "@/server/queries/getCurrentUser";
 import { apiErrorResponse, errorResponse } from "@/app/libs/api-request";
-import { requestEmailVerification } from "@/app/libs/email-verification";
+import { requestEmailVerification } from "@/server/auth/email-verification";
 import { logger } from "@/app/libs/logger";
 
 export async function POST() {

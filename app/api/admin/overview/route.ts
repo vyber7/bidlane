@@ -1,4 +1,4 @@
-import { getAdminOverview } from "@/app/libs/admin";
+import { getAdminOverview } from "@/server/auth/admin";
 import { apiErrorResponse, errorResponse } from "@/app/libs/api-request";
 import { logger } from "@/app/libs/logger";
 

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ send: vi.fn(), config: vi.fn() }));
-vi.mock("@/app/libs/recovery-email-delivery", () => ({ sendRecoveryEmails: mocks.send }));
-vi.mock("@/app/libs/outbid-email", () => ({ getEmailConfiguration: mocks.config }));
+vi.mock("@/server/notifications/recovery-email-delivery", () => ({ sendRecoveryEmails: mocks.send }));
+vi.mock("@/server/notifications/outbid-email", () => ({ getEmailConfiguration: mocks.config }));
 vi.mock("@/app/libs/logger", () => ({ logger: { warn: vi.fn() } }));
 import { GET } from "./route";
 const request = (secret = "cron-test") => new Request("http://localhost/api/cron/send-recovery-emails", { headers: { authorization: `Bearer ${secret}` } });

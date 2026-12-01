@@ -49,7 +49,7 @@ import {
 import { queueEndingSoonReminders } from "@/app/libs/ending-soon-reminders";
 import { withNativeTransaction } from "@/app/libs/native-repositories";
 import { outbidNotifications } from "@/domain/notifications/notifications";
-import { saveNotifications } from "@/app/libs/notifications";
+import { saveNotifications } from "@/server/notifications/notifications";
 import { installServerTransport } from "@/app/libs/realtime/server";
 
 // Real-time updates reach the spy through the event channel's transport,

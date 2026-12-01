@@ -1,5 +1,5 @@
 import { apiErrorResponse, errorResponse, parseApiInput, readJsonObject } from "@/app/libs/api-request";
-import { resetPassword } from "@/app/libs/password-reset";
+import { resetPassword } from "@/server/auth/password-reset";
 import { passwordResetSchema } from "@/domain/schemas/password-reset";
 import { logger } from "@/app/libs/logger";
 export async function POST(request: Request) {

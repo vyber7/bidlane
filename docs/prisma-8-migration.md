@@ -113,7 +113,7 @@ lookup also uses the native account repository.
 
 ## Authentication and account access
 
-`app/libs/auth-adapter.ts` implements the application's NextAuth v4 OAuth
+`server/auth/auth-adapter.ts` implements the application's NextAuth v4 OAuth
 adapter using native repositories. It supports user/profile lookups, OAuth
 creation, provider-subject lookup, linking and unlinking. It is scoped to the
 existing JWT session strategy; database sessions, passwordless verification

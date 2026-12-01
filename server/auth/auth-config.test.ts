@@ -4,10 +4,10 @@ import type { OAuthConfig } from "next-auth/providers/oauth";
 import { githubUserinfo } from "./github-userinfo";
 const mocks = vi.hoisted(() => ({ limit: vi.fn(), user: vi.fn(), users: vi.fn(), compare: vi.fn() }));
 vi.mock("@/app/libs/abuse-limits", () => ({ enforceAbuseLimit: mocks.limit }));
-vi.mock("./native-repositories", () => ({ getNativeRepositories: () => ({ users: { byEmail: mocks.user, sessionIdentity: mocks.user, emailMatches: mocks.users } }) }));
+vi.mock("@/app/libs/native-repositories", () => ({ getNativeRepositories: () => ({ users: { byEmail: mocks.user, sessionIdentity: mocks.user, emailMatches: mocks.users } }) }));
 vi.mock("bcrypt", () => ({ default: { compare: mocks.compare } }));
 import { authOptions } from "./auth-config";
-import { ApiRequestError } from "./api-request";
+import { ApiRequestError } from "@/app/libs/api-request";
 beforeEach(() => { vi.clearAllMocks(); mocks.limit.mockResolvedValue(undefined); mocks.compare.mockResolvedValue(true); mocks.users.mockResolvedValue([]); });
 describe("OAuth account linking", () => {
   it("disables email-only account linking while keeping GitHub email verification", () => {

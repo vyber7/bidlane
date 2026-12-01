@@ -7,7 +7,7 @@ import type { ReviewStatus } from "@/prisma/native/listing-authoring";
 import { authoringTransactionOptions, isTransactionContention } from "@/prisma/native/transaction-errors";
 import type { listingDecisionSchema } from "@/domain/schemas/listing-review";
 import { getNativeRepositories, withNativeTransaction } from "./native-repositories";
-import { requireAdmin } from "./admin";
+import { requireAdmin } from "@/server/auth/admin";
 import { ApiRequestError } from "./api-request";
 import { auctionPhase } from "@/domain/auction/auction-lifecycle";
 import { isPublicListing } from "@/domain/listing/listing-review-rules";

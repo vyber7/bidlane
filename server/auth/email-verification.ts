@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
-import { getNativeRepositories, withNativeTransaction } from "./native-repositories";
+import { getNativeRepositories, withNativeTransaction } from "@/app/libs/native-repositories";
 import { isDuplicateKey, verificationTransactionOptions } from "@/prisma/native/transaction-errors";
-import { ApiRequestError } from "./api-request";
-import { getEmailConfiguration } from "./outbid-email";
+import { ApiRequestError } from "@/app/libs/api-request";
+import { getEmailConfiguration } from "@/server/notifications/outbid-email";
 
 export const verificationHash = (token: string) => createHash("sha256").update(token).digest("hex");
 

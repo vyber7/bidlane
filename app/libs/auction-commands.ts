@@ -8,7 +8,7 @@ import {
   auctionLiveNotifications,
   outbidNotifications,
 } from "@/domain/notifications/notifications";
-import { saveNotifications } from "./notifications";
+import { saveNotifications } from "@/server/notifications/notifications";
 import { auctionPhase, extendedDeadline } from "@/domain/auction/auction-lifecycle";
 import { listingCapabilities } from "@/domain/listing/listing-capabilities";
 import { MAX_INTEGER } from "@/domain/schemas/common";

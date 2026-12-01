@@ -38,16 +38,16 @@ vi.mock("@/server/queries/getSession", () => ({
 vi.mock("@/app/libs/logger", () => ({
   logger: { error: vi.fn(), warn: vi.fn() },
 }));
-vi.mock("@/app/libs/outbid-email", async (original) => ({
-  ...(await original<typeof import("@/app/libs/outbid-email")>()),
+vi.mock("@/server/notifications/outbid-email", async (original) => ({
+  ...(await original<typeof import("@/server/notifications/outbid-email")>()),
   sendEmail: state.send,
   sendOutbidEmail: state.send,
 }));
 import { GET, PATCH } from "@/app/api/notifications/route";
 import { getNotificationFeed } from "@/server/queries/notifications";
-import { sendNotificationEmails } from "@/app/libs/notification-email-delivery";
+import { sendNotificationEmails } from "@/server/notifications/notification-email-delivery";
 import { buildOutbidEmail } from "@/domain/notifications/outbid-email";
-import { EmailProviderError } from "@/app/libs/outbid-email";
+import { EmailProviderError } from "@/server/notifications/outbid-email";
 import * as provider from "@/app/libs/native-repositories";
 import { makeListing } from "@/app/test/auction-fixtures";
 import { installServerTransport } from "@/app/libs/realtime/server";

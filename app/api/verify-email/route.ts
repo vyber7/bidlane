@@ -1,6 +1,6 @@
 import { z } from "@/domain/schemas/zod";
 import { apiErrorResponse, errorResponse, parseApiInput, readJsonObject } from "@/app/libs/api-request";
-import { confirmEmailVerification } from "@/app/libs/email-verification";
+import { confirmEmailVerification } from "@/server/auth/email-verification";
 import { logger } from "@/app/libs/logger";
 
 const schema = z.object({ token: z.string().regex(/^[a-f0-9]{64}$/, "Invalid verification link.") });

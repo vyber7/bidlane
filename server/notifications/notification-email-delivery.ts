@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { getNativeRepositories } from "./native-repositories";
+import { getNativeRepositories } from "@/app/libs/native-repositories";
 import type { NotificationEmailFinish } from "@/prisma/native/notification-emails";
-import { logger } from "./logger";
+import { logger } from "@/app/libs/logger";
 import { buildOutbidEmail, type OutbidEmailPayload } from "@/domain/notifications/outbid-email";
 import {
   EmailProviderError,

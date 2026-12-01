@@ -2,7 +2,7 @@ import getCurrentUser from "@/server/queries/getCurrentUser";
 import { getNativeRepositories } from "@/app/libs/native-repositories";
 import { getNotificationFeed } from "@/server/queries/notifications";
 import { ApiRequestError, apiErrorResponse, errorResponse, readJsonObject } from "@/app/libs/api-request";
-import { publishNotificationChanges } from "@/app/libs/notifications";
+import { publishNotificationChanges } from "@/server/notifications/notifications";
 import { logger } from "@/app/libs/logger";
 import type { NotificationReadScope, NotificationSummary } from "@/domain/types/account";
 

@@ -1,6 +1,6 @@
 import NextAuth from "next-auth";
 import { NextRequest } from "next/server";
-import { authOptions } from "@/app/libs/auth-config";
+import { authOptions } from "@/server/auth/auth-config";
 import { ApiRequestError, readBoundedBody } from "@/app/libs/api-request";
 
 const handler = NextAuth(authOptions);

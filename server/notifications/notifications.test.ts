@@ -6,8 +6,8 @@ import {
 } from "@/app/test/auction-fixtures";
 
 const mocks = vi.hoisted(() => ({ warn: vi.fn() }));
-vi.mock("./logger", () => ({ logger: { warn: mocks.warn } }));
-import { installFakeRealtime, type FakeRealtime } from "./realtime/testing";
+vi.mock("@/app/libs/logger", () => ({ logger: { warn: mocks.warn } }));
+import { installFakeRealtime, type FakeRealtime } from "@/app/libs/realtime/testing";
 import {
   auctionResultNotifications,
   outbidNotifications,

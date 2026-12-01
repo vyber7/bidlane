@@ -35,7 +35,7 @@ import {
   requestPasswordReset,
   resetHash,
   resetPassword,
-} from "@/app/libs/password-reset";
+} from "@/server/auth/password-reset";
 
 const url = process.env.NATIVE_TEST_DATABASE_URL;
 describe.skipIf(!url)(
