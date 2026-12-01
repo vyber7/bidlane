@@ -1,6 +1,6 @@
 import { getNativeRepositories } from "@/server/platform/native-repositories";
 import { ApiRequestError, parseApiInput } from "@/server/platform/api-request";
-import { normalizeEmail } from "@/server/platform/email";
+import { normalizeEmail } from "@/domain/utils/email";
 import { registrationSchema } from "@/domain/schemas/account";
 
 /** Include legacy mixed-case records without rewriting their session/proof bindings. */

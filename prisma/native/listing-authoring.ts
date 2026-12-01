@@ -7,7 +7,7 @@ import {
 } from "mongodb";
 import type { ValidatedListing } from "@/domain/schemas/listing";
 import { decodeListing, listingProjection, type ListingField, type ReviewStatus } from "@/domain/listing/listing-codec";
-import type { z } from "zod";
+import type { z } from "@/domain/schemas/zod";
 import type { listingDecisionSchema } from "@/domain/schemas/listing-review";
 
 export type { ReviewStatus };

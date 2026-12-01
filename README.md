@@ -328,33 +328,51 @@ The **How it works** page (`/faq`) explains the two-minute extension, bid minimu
 
 ## Project layout
 
+Code is split into four layers. Lint enforces the import directions; see [ADR 0001](docs/adr/0001-four-code-layers.md).
+
+| Layer  | Folder                | Holds                                                        | May import                         |
+| ------ | --------------------- | ------------------------------------------------------------ | ---------------------------------- |
+| domain | `domain/`             | Pure, client-safe rules, schemas and types                   | Only types from the Prisma contract |
+| data   | `prisma/`             | Prisma contract, client and repositories                     | domain                             |
+| server | `server/`             | Server-only I/O: commands, queries, auth, email, uploads     | domain, data                       |
+| app    | `app/`, `proxy.ts`    | Routes, pages, components, hooks, context                    | domain, server                     |
+
 ```text
 app/
 ├── (site)/          # Home page, auction browser, authentication components
 ├── account/         # Listings, bids and wins, profile, notifications, purchases and sales
+├── admin/           # Listing review and moderation
 ├── api/             # Route handlers and colocated tests
 ├── components/      # Shared interface components
 ├── context/         # Authentication, auction state, notification, and toast providers
 ├── hooks/           # Countdown, listing, watchlist, and Pusher hooks
 ├── listing/[id]/    # Auction detail page and interactions
-├── live/            # Live auctions
-├── future/          # Upcoming auctions
-├── past/            # Past auctions
 ├── submit-listing/  # Vehicle submission
-└── utils/           # Formatting helpers
-domain/              # Pure rules, schemas, types, formatting
+└── test/            # Test fixtures
+domain/
+├── auction/         # Auction lifecycle, phase, display, guidance and inventory
+├── listing/         # Listing codec, capabilities, Review rules, vehicle details, completion
+├── notifications/   # Notification shapes and outbid email content
+├── schemas/         # Validation schemas and the CSP-safe zod entry point
+├── types/           # Shared domain types and stored row types
+├── uploads/         # Upload policy
+└── utils/           # Formatting, serialization and email normalization
 server/
-├── auction/         # Auction commands, finalization, ending-soon reminders
+├── auction/         # Auction commands, Finalization, ending-soon reminders
 ├── auth/            # Auth config, sessions, email verification, password reset
 ├── engagement/      # Comments and watchlist commands
-├── listing/         # Submission, review, correction, seller profile
+├── listing/         # Submission, Review, Correction, seller profile
 ├── notifications/   # In-app notifications and email delivery
-├── platform/        # Database, repositories, email, logging, API helpers
+├── platform/        # Database client, repository entry points, logging, API helpers
 ├── queries/         # Page and route reads: auctions, bids, comments, current user, account data
 ├── quotas/          # Abuse, contact and upload rate limits
 ├── realtime/        # Pusher event catalog and transports
 └── uploads/         # Cloudinary image uploads
-prisma/v8/contract.ts # Canonical typed database contract
+prisma/
+├── native/          # Write repositories and transactions
+├── reads/           # Read repositories
+├── listing-visibility.ts # Public-Listing query filter
+└── v8/contract.ts   # Canonical typed database contract
 prisma.config.ts     # Offline Prisma 8 contract emission
 proxy.ts             # Authentication for account, submission, and user routes
 public/              # Static assets

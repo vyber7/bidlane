@@ -2,7 +2,7 @@ import type { Adapter, AdapterAccount, AdapterUser } from "next-auth/adapters";
 import type { AuthUser } from "@/prisma/native/auth";
 import { getNativeRepositories, withNativeTransaction } from "@/server/platform/native-repositories";
 import { assertEmailAvailable, findUsersByEmailIdentity } from "./email-identity";
-import { normalizeEmail } from "@/server/platform/email";
+import { normalizeEmail } from "@/domain/utils/email";
 
 function adapterUser(user: AuthUser): AdapterUser {
   if (!user.email) throw new Error("Account email is required");

@@ -1,0 +1,18 @@
+# Code is split into four layers with enforced import directions
+
+Non-route code had grown into one flat library folder, the Prisma repositories imported types from account pages, and route handlers reached into the repositories for transaction errors. We split the code into four layers, each with one import direction, and enforce the directions in lint (`no-restricted-imports` in `eslint.config.mjs`) so a wrong import fails CI with a message naming the right layer:
+
+| Layer  | Folder                                         | May import                                                     |
+| ------ | ---------------------------------------------- | -------------------------------------------------------------- |
+| domain | `domain/`                                      | nothing from other layers, except type-only Prisma contract imports |
+| data   | `prisma/`                                      | domain                                                         |
+| server | `server/`                                      | domain, data                                                   |
+| app    | `app/` and `proxy.ts`                          | domain, server                                                 |
+
+Domain code is pure and safe to import from client components. Server code does I/O and is grouped by area; page-facing reads live in `server/queries`. The app reaches data only through server queries, commands and the repository entry points in `server/platform`.
+
+## Consequences
+
+- **Contract exception.** Stored row types (`Listing`, `Bid`, `Notification` in `domain/types/database.ts`) are defined by the emitted Prisma contract, so domain may `import type` from `@/prisma/v8/contract.d`. Any runtime import of the contract, the client or a repository from domain is a lint error.
+- **Tests are exempt from the layer rules** (`*.test.ts(x)`), because integration tests drive routes and repositories together for setup. The Pusher and zod rules still apply to them.
+- When the data layer needs something the server layer owns, move it to domain if it is pure, or have the server layer pass it in. Do not import upwards.
