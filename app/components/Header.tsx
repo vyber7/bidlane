@@ -15,7 +15,13 @@ import {
   FiZap,
 } from "react-icons/fi";
 
-import { defaultInventoryTab, inventoryHref, inventoryTabs, readAuctionInventory, type InventoryTab } from "@/domain/auction/auction-inventory";
+import {
+  defaultInventoryTab,
+  inventoryHref,
+  inventoryTabs,
+  readAuctionInventory,
+  type InventoryTab,
+} from "@/domain/auction/auction-inventory";
 import Avatar from "./Avatar";
 import NotificationBell from "./NotificationBell";
 
@@ -25,11 +31,15 @@ const auctionLinkDisplay = {
   UPCOMING: { name: "Coming Soon", icon: FiClock },
   ENDED: { name: "Results", icon: FiCheckCircle },
 };
-const auctionLinks = inventoryTabs.map((tab) => ({ tab, href: inventoryHref(tab), ...auctionLinkDisplay[tab] }));
+const auctionLinks = inventoryTabs.map((tab) => ({
+  tab,
+  href: inventoryHref(tab),
+  ...auctionLinkDisplay[tab],
+}));
 
 const navLinks = [
-  { name: "How It Works", href: "/faq" },
   { name: "About", href: "/about" },
+  { name: "How It Works", href: "/faq" },
   { name: "Contact", href: "/contact" },
 ];
 
@@ -41,12 +51,18 @@ const profileLinks = [
   { name: "Purchases & Sales", href: "/account/shipments" },
 ];
 
-function Header({ auctionStatus = defaultInventoryTab }: { auctionStatus?: InventoryTab }) {
+function Header({
+  auctionStatus = defaultInventoryTab,
+}: {
+  auctionStatus?: InventoryTab;
+}) {
   const pathname = usePathname();
   const { data: session } = useSession();
   const user = session?.user;
   const id = useId();
-  const [openPanel, setOpenPanel] = useState<"auctions" | "account" | "mobile" | null>(null);
+  const [openPanel, setOpenPanel] = useState<
+    "auctions" | "account" | "mobile" | null
+  >(null);
   const auctionsOpen = openPanel === "auctions";
   const profileOpen = openPanel === "account";
   const mobileOpen = openPanel === "mobile";
@@ -65,12 +81,15 @@ function Header({ auctionStatus = defaultInventoryTab }: { auctionStatus?: Inven
     }
 
     document.addEventListener("pointerdown", closeOnOutsidePress);
-    return () => document.removeEventListener("pointerdown", closeOnOutsidePress);
+    return () =>
+      document.removeEventListener("pointerdown", closeOnOutsidePress);
   }, [openPanel]);
 
   const auctionsActive = pathname === "/";
-  const auctionLinkActive = (tab: InventoryTab) => auctionsActive && tab === auctionStatus;
-  const pageCurrent = (href: string) => (pathname === href ? "page" : undefined);
+  const auctionLinkActive = (tab: InventoryTab) =>
+    auctionsActive && tab === auctionStatus;
+  const pageCurrent = (href: string) =>
+    pathname === href ? "page" : undefined;
   const linkClass = (active: boolean) =>
     `rounded-lg px-3 py-2 text-sm font-semibold transition ${
       active
@@ -82,13 +101,18 @@ function Header({ auctionStatus = defaultInventoryTab }: { auctionStatus?: Inven
     <header
       ref={headerRef}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setOpenPanel(null);
+        if (!event.currentTarget.contains(event.relatedTarget))
+          setOpenPanel(null);
       }}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || !openPanel) return;
 
         event.preventDefault();
-        const trigger = { auctions: auctionsTrigger, account: profileTrigger, mobile: mobileTrigger }[openPanel];
+        const trigger = {
+          auctions: auctionsTrigger,
+          account: profileTrigger,
+          mobile: mobileTrigger,
+        }[openPanel];
         setOpenPanel(null);
         trigger.current?.focus();
       }}
@@ -106,7 +130,10 @@ function Header({ auctionStatus = defaultInventoryTab }: { auctionStatus?: Inven
           <span className="grid h-10 w-10 place-items-center rounded-xl bg-amber-400 text-lg font-black text-slate-950 shadow-lg shadow-amber-400/10">
             B
           </span>
-          <span translate="no" className="text-xl font-black tracking-tight text-slate-950">
+          <span
+            translate="no"
+            className="text-xl font-black tracking-tight text-slate-950"
+          >
             Bid<span className="text-amber-400">Lane</span>
           </span>
         </Link>
@@ -122,7 +149,10 @@ function Header({ auctionStatus = defaultInventoryTab }: { auctionStatus?: Inven
               className={`${linkClass(auctionsActive)} flex items-center gap-1`}
             >
               Auctions
-              <FiChevronDown aria-hidden="true" className={`transition-transform motion-reduce:transition-none ${auctionsOpen ? "rotate-180" : ""}`} />
+              <FiChevronDown
+                aria-hidden="true"
+                className={`transition-transform motion-reduce:transition-none ${auctionsOpen ? "rotate-180" : ""}`}
+              />
             </button>
             <div
               id={`${id}-auctions`}
@@ -141,7 +171,12 @@ function Header({ auctionStatus = defaultInventoryTab }: { auctionStatus?: Inven
                       : "text-slate-600 hover:bg-slate-50 hover:text-slate-950"
                   }`}
                 >
-                  <Icon aria-hidden="true" className={tab === "LIVE" ? "text-amber-500" : "text-slate-400"} />
+                  <Icon
+                    aria-hidden="true"
+                    className={
+                      tab === "LIVE" ? "text-amber-500" : "text-slate-400"
+                    }
+                  />
                   {name}
                 </Link>
               ))}
@@ -149,7 +184,12 @@ function Header({ auctionStatus = defaultInventoryTab }: { auctionStatus?: Inven
           </div>
 
           {navLinks.map(({ name, href }) => (
-            <Link href={href} key={href} aria-current={pageCurrent(href)} className={linkClass(pathname === href)}>
+            <Link
+              href={href}
+              key={href}
+              aria-current={pageCurrent(href)}
+              className={linkClass(pathname === href)}
+            >
               {name}
             </Link>
           ))}
@@ -177,7 +217,10 @@ function Header({ auctionStatus = defaultInventoryTab }: { auctionStatus?: Inven
                   className="flex items-center gap-2 rounded-full border border-slate-200 p-1.5 pr-2.5 transition hover:border-slate-400"
                 >
                   <Avatar user={user} />
-                  <FiChevronDown aria-hidden="true" className={`text-slate-500 transition-transform motion-reduce:transition-none ${profileOpen ? "rotate-180" : ""}`} />
+                  <FiChevronDown
+                    aria-hidden="true"
+                    className={`text-slate-500 transition-transform motion-reduce:transition-none ${profileOpen ? "rotate-180" : ""}`}
+                  />
                 </button>
                 <div
                   id={`${id}-account`}
@@ -185,8 +228,15 @@ function Header({ auctionStatus = defaultInventoryTab }: { auctionStatus?: Inven
                   className="absolute right-0 top-[calc(100%+0.65rem)] w-60 rounded-xl border border-slate-200 bg-white p-2 shadow-xl shadow-slate-900/10"
                 >
                   <div className="border-b border-slate-100 px-3 py-2">
-                    <p className="text-xs font-medium text-slate-600">Signed in as</p>
-                    <p translate="no" className="truncate text-sm font-semibold text-slate-800">{user.email}</p>
+                    <p className="text-xs font-medium text-slate-600">
+                      Signed in as
+                    </p>
+                    <p
+                      translate="no"
+                      className="truncate text-sm font-semibold text-slate-800"
+                    >
+                      {user.email}
+                    </p>
                   </div>
                   <div className="py-1">
                     {profileLinks.map(({ name, href }) => (
@@ -233,7 +283,11 @@ function Header({ auctionStatus = defaultInventoryTab }: { auctionStatus?: Inven
             onClick={() => setOpenPanel(mobileOpen ? null : "mobile")}
             className="rounded-lg border border-slate-200 p-2 text-xl text-slate-700 hover:bg-slate-100 lg:hidden"
           >
-            {mobileOpen ? <FiX aria-hidden="true" /> : <FiMenu aria-hidden="true" />}
+            {mobileOpen ? (
+              <FiX aria-hidden="true" />
+            ) : (
+              <FiMenu aria-hidden="true" />
+            )}
           </button>
         </div>
       </nav>
@@ -249,43 +303,85 @@ function Header({ auctionStatus = defaultInventoryTab }: { auctionStatus?: Inven
             <Avatar user={user} />
             <div className="min-w-0">
               <p className="text-xs text-slate-600">Your account</p>
-              <p translate="no" className="truncate text-sm font-semibold text-slate-800">{user.email}</p>
+              <p
+                translate="no"
+                className="truncate text-sm font-semibold text-slate-800"
+              >
+                {user.email}
+              </p>
             </div>
           </div>
         )}
 
         <div className="grid gap-1">
-          <p className="px-3 pb-1 pt-3 text-[11px] font-bold uppercase tracking-[0.16em] text-slate-600">Auctions</p>
+          <p className="px-3 pb-1 pt-3 text-[11px] font-bold uppercase tracking-[0.16em] text-slate-600">
+            Auctions
+          </p>
           {auctionLinks.map(({ tab, name, href, icon: Icon }) => (
-            <Link href={href} key={href} aria-current={auctionLinkActive(tab) ? "location" : undefined} onNavigate={() => setOpenPanel(null)} className={`${linkClass(auctionLinkActive(tab))} flex items-center gap-3`}>
-              <Icon aria-hidden="true" className={tab === "LIVE" ? "text-amber-500" : "text-slate-400"} />
+            <Link
+              href={href}
+              key={href}
+              aria-current={auctionLinkActive(tab) ? "location" : undefined}
+              onNavigate={() => setOpenPanel(null)}
+              className={`${linkClass(auctionLinkActive(tab))} flex items-center gap-3`}
+            >
+              <Icon
+                aria-hidden="true"
+                className={tab === "LIVE" ? "text-amber-500" : "text-slate-400"}
+              />
               {name}
             </Link>
           ))}
           {navLinks.map(({ name, href }) => (
-            <Link href={href} key={href} aria-current={pageCurrent(href)} className={linkClass(pathname === href)}>{name}</Link>
+            <Link
+              href={href}
+              key={href}
+              aria-current={pageCurrent(href)}
+              className={linkClass(pathname === href)}
+            >
+              {name}
+            </Link>
           ))}
         </div>
 
         {user && (
           <div className="mt-3 grid gap-1 border-t border-slate-200 pt-3">
-            <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-[0.16em] text-slate-600">Account</p>
+            <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-[0.16em] text-slate-600">
+              Account
+            </p>
             {profileLinks.map(({ name, href }) => (
-              <Link href={href} key={href} aria-current={pageCurrent(href)} className={linkClass(pathname === href)}>{name}</Link>
+              <Link
+                href={href}
+                key={href}
+                aria-current={pageCurrent(href)}
+                className={linkClass(pathname === href)}
+              >
+                {name}
+              </Link>
             ))}
           </div>
         )}
 
         <div className="mt-4 grid grid-cols-2 gap-2 border-t border-slate-200 pt-4">
-          <Link href="/submit-listing" className="rounded-xl bg-slate-950 px-4 py-3 text-center text-sm font-bold text-white transition hover:bg-amber-400 hover:text-slate-950">
+          <Link
+            href="/submit-listing"
+            className="rounded-xl bg-slate-950 px-4 py-3 text-center text-sm font-bold text-white transition hover:bg-amber-400 hover:text-slate-950"
+          >
             Sell Your Car
           </Link>
           {user ? (
-            <button type="button" onClick={() => void signOut()} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-bold text-slate-700 transition hover:bg-red-50 hover:text-red-700">
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-bold text-slate-700 transition hover:bg-red-50 hover:text-red-700"
+            >
               Sign Out
             </button>
           ) : (
-            <Link href="/signin" className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-bold text-slate-700 hover:bg-slate-100">
+            <Link
+              href="/signin"
+              className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-bold text-slate-700 hover:bg-slate-100"
+            >
               <FiUser aria-hidden="true" /> Sign In
             </Link>
           )}

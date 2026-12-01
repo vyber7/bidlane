@@ -12,7 +12,7 @@ const auctionLinks = [
   { label: "Live Auctions", href: "/?status=live#auctions", icon: FiZap },
   { label: "No Reserve", href: "/?status=no_reserve#auctions", icon: FiTag },
   { label: "Coming Soon", href: "/?status=upcoming#auctions", icon: FiClock },
-  { label: "Auction Results", href: "/?status=ended#auctions", icon: FiCheckCircle },
+  { label: "Results", href: "/?status=ended#auctions", icon: FiCheckCircle },
 ];
 
 const companyLinks = [
@@ -38,13 +38,17 @@ const Footer = () => {
               <span className="grid h-10 w-10 place-items-center rounded-xl bg-amber-400 text-lg font-black text-slate-950 shadow-lg shadow-amber-400/10">
                 B
               </span>
-              <span translate="no" className="text-xl font-black tracking-tight">
+              <span
+                translate="no"
+                className="text-xl font-black tracking-tight"
+              >
                 Bid<span className="text-amber-400">Lane</span>
               </span>
             </Link>
             <p className="mt-5 text-sm leading-6 text-slate-400 sm:text-base">
               A better lane to exceptional cars. Discover enthusiast vehicles,
-              bid with confidence, and follow every auction through the final call.
+              bid with confidence, and follow every auction through the final
+              call.
             </p>
             <div className="mt-6 flex items-center gap-2 text-sm font-semibold text-slate-300">
               <FiShield className="text-amber-400" aria-hidden="true" />
@@ -53,7 +57,10 @@ const Footer = () => {
           </div>
 
           <nav aria-labelledby="footer-auctions-heading">
-            <h2 id="footer-auctions-heading" className="text-xs font-bold uppercase tracking-[0.18em] text-amber-400">
+            <h2
+              id="footer-auctions-heading"
+              className="text-xs font-bold uppercase tracking-[0.18em] text-amber-400"
+            >
               Auctions
             </h2>
             <ul className="mt-5 space-y-3.5">
@@ -81,7 +88,10 @@ const Footer = () => {
           </nav>
 
           <nav aria-labelledby="footer-company-heading">
-            <h2 id="footer-company-heading" className="text-xs font-bold uppercase tracking-[0.18em] text-amber-400">
+            <h2
+              id="footer-company-heading"
+              className="text-xs font-bold uppercase tracking-[0.18em] text-amber-400"
+            >
               Company
             </h2>
             <ul className="mt-5 space-y-3.5">
@@ -108,12 +118,20 @@ const Footer = () => {
         </div>
 
         <div className="flex flex-col gap-4 pt-7 text-xs text-slate-400 sm:flex-row sm:items-center sm:justify-between">
-          <p suppressHydrationWarning>&copy; {new Date().getFullYear()} BidLane. All rights reserved.</p>
+          <p suppressHydrationWarning>
+            &copy; {new Date().getFullYear()} BidLane. All rights reserved.
+          </p>
           <div className="flex items-center gap-5">
-            <Link href="/terms" className="transition hover:text-slate-300 focus-visible:outline-amber-400">
+            <Link
+              href="/terms"
+              className="transition hover:text-slate-300 focus-visible:outline-amber-400"
+            >
               Terms of Service
             </Link>
-            <Link href="/privacy" className="transition hover:text-slate-300 focus-visible:outline-amber-400">
+            <Link
+              href="/privacy"
+              className="transition hover:text-slate-300 focus-visible:outline-amber-400"
+            >
               Privacy Policy
             </Link>
           </div>
