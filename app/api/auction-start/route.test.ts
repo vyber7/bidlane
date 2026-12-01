@@ -3,7 +3,7 @@ import type { StartOutcome } from "@/app/libs/auction-commands";
 
 const mocks = vi.hoisted(() => ({ getCurrentUser: vi.fn(), startAuction: vi.fn() }));
 
-vi.mock("@/app/actions/getCurrentUser", () => ({ default: mocks.getCurrentUser }));
+vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.getCurrentUser }));
 vi.mock("@/app/libs/auction-commands", () => ({ startAuction: mocks.startAuction }));
 
 import { POST } from "./route";

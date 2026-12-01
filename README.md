@@ -332,7 +332,6 @@ The **How it works** page (`/faq`) explains the two-minute extension, bid minimu
 app/
 ├── (site)/          # Home page, auction browser, authentication components
 ├── account/         # Listings, bids and wins, profile, notifications, purchases and sales
-├── actions/         # Server-side data access helpers
 ├── api/             # Route handlers and colocated tests
 ├── components/      # Shared interface components
 ├── context/         # Authentication, auction state, notification, and toast providers
@@ -344,6 +343,8 @@ app/
 ├── past/            # Past auctions
 ├── submit-listing/  # Vehicle submission
 └── utils/           # Formatting helpers
+server/
+└── queries/         # Page and route reads: auctions, bids, comments, current user, account data
 prisma/v8/contract.ts # Canonical typed database contract
 prisma.config.ts     # Offline Prisma 8 contract emission
 proxy.ts             # Authentication for account, submission, and user routes

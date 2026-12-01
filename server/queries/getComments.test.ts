@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ list: vi.fn() }));
 
-vi.mock("../libs/native-repositories", () => ({ getNativeRepositories: () => ({ comments: { list: mocks.list } }) }));
-vi.mock("../libs/logger", () => ({ logger: { error: vi.fn() } }));
+vi.mock("@/app/libs/native-repositories", () => ({ getNativeRepositories: () => ({ comments: { list: mocks.list } }) }));
+vi.mock("@/app/libs/logger", () => ({ logger: { error: vi.fn() } }));
 
 import getComments from "./getComments";
 

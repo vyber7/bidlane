@@ -1,4 +1,4 @@
-import getCurrentUser from "@/app/actions/getCurrentUser";
+import getCurrentUser from "@/server/queries/getCurrentUser";
 import { authorizeUserChannel } from "@/app/libs/realtime/server";
 import { apiErrorResponse, errorResponse, readBoundedBody } from "@/app/libs/api-request";
 import { logger } from "@/app/libs/logger";

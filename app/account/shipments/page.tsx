@@ -1,7 +1,7 @@
 import ShipmentsDashboard from "@/app/account/components/ShipmentsDashboard";
-import { getAccountUser } from "@/app/account/lib/current-user";
+import { getAccountUser } from "@/server/queries/current-user";
 import { getReadRepositories } from "@/app/libs/read-repositories";
-import { buildShipments } from "@/app/account/lib/shipments";
+import { buildShipments } from "@/server/queries/shipments";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {

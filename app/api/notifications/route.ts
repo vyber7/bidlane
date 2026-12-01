@@ -1,6 +1,6 @@
-import getCurrentUser from "@/app/actions/getCurrentUser";
+import getCurrentUser from "@/server/queries/getCurrentUser";
 import { getNativeRepositories } from "@/app/libs/native-repositories";
-import { getNotificationFeed } from "@/app/account/lib/notifications";
+import { getNotificationFeed } from "@/server/queries/notifications";
 import { ApiRequestError, apiErrorResponse, errorResponse, readJsonObject } from "@/app/libs/api-request";
 import { publishNotificationChanges } from "@/app/libs/notifications";
 import { logger } from "@/app/libs/logger";

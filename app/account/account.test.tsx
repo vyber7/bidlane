@@ -20,7 +20,7 @@ vi.mock("@/app/libs/native-repositories", () => ({
   getNativeRepositories: () => { throw new Error("Unexpected native database access in this test"); },
   withNativeTransaction: () => { throw new Error("Unexpected native transaction in this test"); },
 }));
-vi.mock("./lib/current-user", () => ({ getAccountUser: mocks.getAccountUser }));
+vi.mock("@/server/queries/current-user", () => ({ getAccountUser: mocks.getAccountUser }));
 vi.mock("@/app/libs/read-repositories", () => ({ getReadRepositories: mocks.reads }));
 vi.mock("next/navigation", () => ({ usePathname: () => mocks.pathname }));
 vi.mock("./components/ProfileEditor", () => ({ default: () => null }));

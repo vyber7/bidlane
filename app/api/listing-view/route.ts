@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { logger } from "@/app/libs/logger";
-import getCurrentUser from "@/app/actions/getCurrentUser";
+import getCurrentUser from "@/server/queries/getCurrentUser";
 import { recordView, type ViewRejection } from "@/app/libs/engagement-commands";
 import {
   apiErrorResponse,

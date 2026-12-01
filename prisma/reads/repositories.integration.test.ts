@@ -34,7 +34,7 @@ vi.mock("@/app/libs/prismadb-v8", () => ({
     return state.connection;
   },
 }));
-vi.mock("@/app/actions/getSession", () => ({
+vi.mock("@/server/queries/getSession", () => ({
   getSession: async () => sessions.getStore() ?? null,
 }));
 vi.mock("@/app/libs/logger", () => ({
@@ -45,10 +45,10 @@ import { makeListing } from "@/app/test/auction-fixtures";
 import { canViewListing } from "@/app/libs/listing-review";
 import { toPublicListing, toSellerListing } from "@/domain/listing/listing-codec";
 import { getSellerProfile } from "@/app/libs/seller-profile";
-import getBids from "@/app/actions/getBids";
-import getSoldAuctions from "@/app/actions/getSoldAuctions";
-import { buildBidSummaries } from "@/app/account/lib/bids";
-import { buildShipments } from "@/app/account/lib/shipments";
+import getBids from "@/server/queries/getBids";
+import getSoldAuctions from "@/server/queries/getSoldAuctions";
+import { buildBidSummaries } from "@/server/queries/bids";
+import { buildShipments } from "@/server/queries/shipments";
 import { transactionCompletion } from "@/domain/listing/transaction-completion";
 import { GET as overview } from "@/app/api/admin/overview/route";
 import { PATCH as edit } from "@/app/api/listing/[id]/route";

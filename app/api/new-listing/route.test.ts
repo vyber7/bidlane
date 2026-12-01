@@ -6,7 +6,7 @@ vi.mock("@/app/libs/native-repositories", () => ({
   getNativeRepositories: () => { throw new Error("Unexpected native database access in this test"); },
   withNativeTransaction: () => { throw new Error("Unexpected native transaction in this test"); },
 }));
-vi.mock("@/app/actions/getCurrentUser", () => ({ default: mocks.user }));
+vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));
 vi.mock("@/app/libs/listing-submission", () => ({ submitDraft: mocks.submit }));
 vi.mock("@/app/libs/logger", () => ({ logger: { error: vi.fn() } }));
 import { POST } from "./route";

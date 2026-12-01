@@ -32,7 +32,7 @@ vi.mock("@/app/libs/prismadb-v8", () => ({
     return state.connection;
   },
 }));
-vi.mock("@/app/actions/getSession", () => ({
+vi.mock("@/server/queries/getSession", () => ({
   getSession: async () => sessions.getStore() ?? null,
 }));
 vi.mock("@/app/libs/logger", () => ({

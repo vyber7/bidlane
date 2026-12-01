@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import AccountHeader from "./components/AccountHeader";
 import AccountLinks from "./components/AccountLinks";
-import { getAccountUser } from "./lib/current-user";
+import { getAccountUser } from "@/server/queries/current-user";
 
 export const dynamic = "force-dynamic";
 

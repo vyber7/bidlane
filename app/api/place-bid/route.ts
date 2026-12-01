@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import getCurrentUser from "@/app/actions/getCurrentUser";
+import getCurrentUser from "@/server/queries/getCurrentUser";
 import { apiErrorResponse, readJsonObject, errorResponse, parseApiInput } from "@/app/libs/api-request";
 import { logger } from "@/app/libs/logger";
 import { bidIdempotencyKeySchema, bidRequestSchema } from "@/domain/schemas/auction";

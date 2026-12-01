@@ -1,5 +1,5 @@
 import { z } from "@/domain/schemas/zod";
-import getCurrentUser from "@/app/actions/getCurrentUser";
+import getCurrentUser from "@/server/queries/getCurrentUser";
 import { getNativeRepositories } from "@/app/libs/native-repositories";
 import { listingCapabilities } from "@/domain/listing/listing-capabilities";
 import { correctionRefusals } from "@/app/libs/listing-correction";

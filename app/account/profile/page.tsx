@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import EmailVerification from "@/app/account/components/EmailVerification";
 import ProfileEditor from "@/app/account/components/ProfileEditor";
-import { getAccountUser } from "@/app/account/lib/current-user";
+import { getAccountUser } from "@/server/queries/current-user";
 
 const Profile = async () => {
   const currentUser = await getAccountUser();
