@@ -19,7 +19,7 @@ import {
 } from "../native/repositories";
 import { ensureNativeIndexes } from "../native/indexes.mjs";
 import type { AuthUser } from "../native/auth";
-import type { Listing } from "@/app/types/database";
+import type { Listing } from "@/domain/types/database";
 
 const state = vi.hoisted(() => ({
   connection: undefined as DatabaseV8 | undefined,

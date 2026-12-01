@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { useSession } from "next-auth/react";
 import { userChannel } from "@/app/libs/realtime/catalog";
 import { useRealtimeEvent, useRealtimeReady } from "@/app/libs/realtime/client";
-import type { NotificationSummary } from "@/app/types/account";
+import type { NotificationSummary } from "@/domain/types/account";
 
 type NotificationState = {
   summary: NotificationSummary | null;

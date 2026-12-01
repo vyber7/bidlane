@@ -3,8 +3,8 @@ import axios from "axios";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import RecordUploads from "@/app/submit-listing/components/RecordUploads";
-import { readVehicleRecords } from "@/app/schemas/vehicle-trust";
-import { getApiErrorMessage } from "@/app/utils/api-error";
+import { readVehicleRecords } from "@/domain/schemas/vehicle-trust";
+import { getApiErrorMessage } from "@/server/platform/api-error";
 import useUnsavedChangesWarning from "@/app/hooks/useUnsavedChangesWarning";
 
 export default function VehicleTrustEditor({ id, initialVin, initialRecords }: { id: string; initialVin?: string | null; initialRecords: unknown }) {

@@ -4,7 +4,7 @@ import axios from "axios";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "react-hot-toast";
 import { logger } from "@/app/libs/logger";
-import { getApiErrorMessage } from "@/app/utils/api-error";
+import { getApiErrorMessage } from "@/server/platform/api-error";
 
 // Automatic Finalization requests in flight, keyed by Listing and deadline.
 // Every view of the same Closing Auction shares one request; once it settles

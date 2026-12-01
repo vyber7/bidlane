@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { contactSchema } from "@/app/schemas/contact";
+import { contactSchema } from "@/domain/schemas/contact";
 import { apiErrorResponse, errorResponse, parseApiInput, readJsonObject } from "@/app/libs/api-request";
 import { contactRetryAfter } from "@/app/libs/contact-rate-limit";
 import { logger } from "@/app/libs/logger";

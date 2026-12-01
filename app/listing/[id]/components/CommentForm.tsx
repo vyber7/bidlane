@@ -1,6 +1,6 @@
 "use client";
 
-import { getApiErrorMessage } from "@/app/utils/api-error";
+import { getApiErrorMessage } from "@/server/platform/api-error";
 
 import axios from "axios";
 import { useForm, type SubmitHandler } from "react-hook-form";
@@ -8,10 +8,10 @@ import { useId, useRef, useState } from "react";
 import { FiLoader } from "react-icons/fi";
 import { logger } from "@/app/libs/logger";
 import { useAuctionView } from "@/app/context/AuctionContext";
-import type { CommentResponse } from "@/app/types/auction-events";
-import type { CommentFormValues } from "@/app/types/forms";
-import { commentRequestSchema, MAX_COMMENT_LENGTH } from "@/app/schemas/auction";
-import { validationMessage } from "@/app/schemas/common";
+import type { CommentResponse } from "@/domain/types/auction-events";
+import type { CommentFormValues } from "@/domain/types/forms";
+import { commentRequestSchema, MAX_COMMENT_LENGTH } from "@/domain/schemas/auction";
+import { validationMessage } from "@/domain/schemas/common";
 import useUnsavedChangesWarning from "@/app/hooks/useUnsavedChangesWarning";
 
 export default function CommentForm({ listingId }: { listingId: string }) {

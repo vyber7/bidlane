@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { formatPrice, formatDisplayName } from "@/app/utils/format";
-import type { RecentBid } from "@/app/types";
+import { formatPrice, formatDisplayName } from "@/domain/utils/format";
+import type { RecentBid } from "@/domain/types";
 
 export default function LatestBids({ bids }: { bids: RecentBid[] }) {
   return (

@@ -1,6 +1,6 @@
 "use client";
 
-import { getApiErrorMessage } from "@/app/utils/api-error";
+import { getApiErrorMessage } from "@/server/platform/api-error";
 
 import { useForm, useWatch } from "react-hook-form";
 import axios from "axios";
@@ -10,18 +10,18 @@ import { CldImage } from "next-cloudinary";
 import AuthorizedUploadButton from "@/app/components/AuthorizedUploadButton";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { listingSchema, MAX_LISTING_NUMBER, MAX_LISTING_PHOTOS } from "@/app/schemas/listing";
+import { listingSchema, MAX_LISTING_NUMBER, MAX_LISTING_PHOTOS } from "@/domain/schemas/listing";
 import { MAX_UPLOAD_SIZE_LABEL } from "@/app/libs/upload-policy";
-import { formatAmount, formatPrice } from "@/app/utils/format";
-import { validationMessage } from "@/app/schemas/common";
-import type { ListingDetailsFormValues } from "@/app/types/forms";
+import { formatAmount, formatPrice } from "@/domain/utils/format";
+import { validationMessage } from "@/domain/schemas/common";
+import type { ListingDetailsFormValues } from "@/domain/types/forms";
 import { MAX_VEHICLE_DISCLOSURE_LENGTH, vehicleDisclosureFields, vehicleSpecificationFields } from "@/app/libs/vehicle-details";
 import RecordUploads from "./RecordUploads";
 import VehicleRecords from "@/app/components/VehicleRecords";
-import type { VehicleRecord } from "@/app/schemas/vehicle-trust";
+import type { VehicleRecord } from "@/domain/schemas/vehicle-trust";
 import useListingDraft from "./useListingDraft";
 import PhotoChecklist from "./PhotoChecklist";
-import { initialListingDetails, type DraftPayload, type ListingDraftDTO } from "@/app/schemas/listing-draft";
+import { initialListingDetails, type DraftPayload, type ListingDraftDTO } from "@/domain/schemas/listing-draft";
 import VehicleHistory from "@/app/components/VehicleHistory";
 import useUndo from "@/app/hooks/useUndo";
 import UndoNotice from "@/app/components/UndoNotice";

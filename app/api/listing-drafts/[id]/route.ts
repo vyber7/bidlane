@@ -1,10 +1,10 @@
-import { z } from "@/app/schemas/zod";
+import { z } from "@/domain/schemas/zod";
 import getCurrentUser from "@/app/actions/getCurrentUser";
 import { getNativeRepositories } from "@/app/libs/native-repositories";
 import { apiErrorResponse, errorResponse, parseApiInput, readJsonObject } from "@/app/libs/api-request";
 import { deleteDraft, serializeDraft, updateDraft } from "@/app/libs/listing-submission";
-import { draftRevisionSchema, updateDraftSchema } from "@/app/schemas/listing-draft";
-import { listingIdSchema } from "@/app/schemas/common";
+import { draftRevisionSchema, updateDraftSchema } from "@/domain/schemas/listing-draft";
+import { listingIdSchema } from "@/domain/schemas/common";
 import { logger } from "@/app/libs/logger";
 type Context = { params: Promise<{ id: string }> };
 export async function GET(_request: Request, { params }: Context) {

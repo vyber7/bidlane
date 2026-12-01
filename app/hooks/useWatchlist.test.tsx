@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { WatchlistUpdateEvent } from "@/app/types/auction-events";
+import type { WatchlistUpdateEvent } from "@/domain/types/auction-events";
 
 const mocks = vi.hoisted(() => ({ post: vi.fn() }));
 vi.mock("axios", async (importOriginal) => {

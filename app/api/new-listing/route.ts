@@ -1,5 +1,5 @@
 import { submitDraft } from "@/app/libs/listing-submission";
-import { submitDraftSchema } from "@/app/schemas/listing-draft";
+import { submitDraftSchema } from "@/domain/schemas/listing-draft";
 import getCurrentUser from "@/app/actions/getCurrentUser";
 import { NextResponse } from "next/server";
 import { logger } from "@/app/libs/logger";

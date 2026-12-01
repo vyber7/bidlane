@@ -6,7 +6,7 @@ vi.mock("@/app/libs/listing-submission", () => ({ createDraft: mocks.create, upd
 vi.mock("@/app/libs/logger", () => ({ logger: { warn: vi.fn() } }));
 import { POST } from "../route";
 import { GET, PATCH, DELETE } from "./route";
-import { emptyDraftPayload } from "@/app/schemas/listing-draft";
+import { emptyDraftPayload } from "@/domain/schemas/listing-draft";
 const id = "abcdef0123456789abcdef01";
 const context = { params: Promise.resolve({ id }) };
 const input = { id, saveKey: "78f24991-f096-4e39-9a61-0eb03d28f1b6", revision: 1, payload: emptyDraftPayload };

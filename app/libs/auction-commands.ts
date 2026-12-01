@@ -11,8 +11,8 @@ import {
 } from "./notifications";
 import { auctionPhase, extendedDeadline } from "./auction-lifecycle";
 import { listingCapabilities } from "./listing-capabilities";
-import { MAX_INTEGER } from "@/app/schemas/common";
-import type { AcceptedBidResponse } from "@/app/types/auction-events";
+import { MAX_INTEGER } from "@/domain/schemas/common";
+import type { AcceptedBidResponse } from "@/domain/types/auction-events";
 
 // Auction commands: each one owns its transaction, retries, idempotency and
 // the events it publishes after commit, and returns a typed outcome. Routes

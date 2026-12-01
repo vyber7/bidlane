@@ -1,6 +1,6 @@
 "use client";
 
-import { getApiErrorMessage } from "@/app/utils/api-error";
+import { getApiErrorMessage } from "@/server/platform/api-error";
 
 import { CldImage } from "next-cloudinary";
 import { useEffect, useRef, useState } from "react";
@@ -11,8 +11,8 @@ import axios from "axios";
 import toast from "react-hot-toast";
 import clsx from "clsx";
 import { logger } from "@/app/libs/logger";
-import { MAX_LISTING_PHOTOS } from "@/app/schemas/listing";
-import { formatCount } from "@/app/utils/format";
+import { MAX_LISTING_PHOTOS } from "@/domain/schemas/listing";
+import { formatCount } from "@/domain/utils/format";
 
 interface GalleryProps {
   listingId: string;

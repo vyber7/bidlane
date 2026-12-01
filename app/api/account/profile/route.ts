@@ -4,7 +4,7 @@ import getCurrentUser from "@/app/actions/getCurrentUser";
 import { getNativeRepositories } from "@/app/libs/native-repositories";
 import { logger } from "@/app/libs/logger";
 import { apiErrorResponse, errorResponse, parseApiInput, readJsonObject } from "@/app/libs/api-request";
-import { profileSchema } from "@/app/schemas/account";
+import { profileSchema } from "@/domain/schemas/account";
 
 export async function PATCH(request: Request) {
   let userId: string | undefined;

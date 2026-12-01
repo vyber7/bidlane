@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ShipmentTransaction } from "@/app/types/account";
+import type { ShipmentTransaction } from "@/domain/types/account";
 import { transactionCompletion } from "@/app/libs/transaction-completion";
 import ShipmentsDashboard from "./ShipmentsDashboard";
 

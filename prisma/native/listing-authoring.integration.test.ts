@@ -53,8 +53,8 @@ import {
 import {
   emptyDraftPayload,
   type DraftPayload,
-} from "@/app/schemas/listing-draft";
-import { listingSchema } from "@/app/schemas/listing";
+} from "@/domain/schemas/listing-draft";
+import { listingSchema } from "@/domain/schemas/listing";
 import { POST as submit } from "@/app/api/new-listing/route";
 import { POST as review } from "@/app/api/admin/listings/[id]/review/route";
 import { PATCH as records } from "@/app/api/listing/[id]/vehicle-details/route";

@@ -5,10 +5,10 @@ import {
   type Db,
   type Document,
 } from "mongodb";
-import type { ValidatedListing } from "@/app/schemas/listing";
+import type { ValidatedListing } from "@/domain/schemas/listing";
 import { decodeListing, listingProjection, type ListingField, type ReviewStatus } from "@/app/libs/listing-codec";
 import type { z } from "zod";
-import type { listingDecisionSchema } from "@/app/schemas/listing-review";
+import type { listingDecisionSchema } from "@/domain/schemas/listing-review";
 
 export type { ReviewStatus };
 type Decision = z.output<typeof listingDecisionSchema>;

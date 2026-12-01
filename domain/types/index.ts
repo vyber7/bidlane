@@ -1,4 +1,4 @@
-import type { Bid } from "@/app/types/database";
+import type { Bid } from "@/domain/types/database";
 
 export type CurrentUser = {
   id: string;

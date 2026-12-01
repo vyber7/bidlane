@@ -7,7 +7,7 @@ import { FiArrowUpRight, FiCamera } from "react-icons/fi";
 import useAuction from "@/app/hooks/useAuction";
 import WatchAuctionButton from "./WatchAuctionButton";
 import NoReserveBadge from "@/app/components/NoReserveBadge";
-import { formatAmount, formatPrice } from "@/app/utils/format";
+import { formatAmount, formatPrice } from "@/domain/utils/format";
 
 export default function FeaturedAuction({ listing: initialListing, currentUserId }: {
   listing: PublicListing;

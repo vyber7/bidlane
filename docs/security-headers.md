@@ -18,5 +18,5 @@ To enforce the policy:
 
 - `script-src 'unsafe-inline'`: Next.js inlines hydration data as scripts. Removing it needs a per-request nonce, which renders every page dynamically, or the experimental `sri` option.
 - `style-src 'unsafe-inline'`: React `style` props and toasts set inline styles.
-- zod runs with `jitless: true` (`app/schemas/zod.ts`). Otherwise its `new Function` probe reports a violation on every page with a form. Lint requires importing `z` from that module.
+- zod runs with `jitless: true` (`domain/schemas/zod.ts`). Otherwise its `new Function` probe reports a violation on every page with a form. Lint requires importing `z` from that module.
 - The Vercel toolbar origins are allowed on preview deployments only.

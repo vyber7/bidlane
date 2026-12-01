@@ -25,7 +25,7 @@ import VehicleHistory from "@/app/components/VehicleHistory";
 import { vehicleSpecificationFields } from "@/app/libs/vehicle-details";
 import { transactionHref } from "@/app/libs/transaction-completion";
 import { listingCapabilities, type CapabilityListing, type Viewer } from "@/app/libs/listing-capabilities";
-import { formatAmount } from "@/app/utils/format";
+import { formatAmount } from "@/domain/utils/format";
 import { hiddenListingMetadata, listingMetadata, listingTitle } from "@/app/libs/listing-metadata";
 import { cache } from "react";
 

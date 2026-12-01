@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { auctionNow, makeListing } from "@/app/test/auction-fixtures";
 import { buildBidSummaries } from "./bids";
-import type { BidWithListing } from "@/app/types/account";
+import type { BidWithListing } from "@/domain/types/account";
 import { buildShipments } from "./shipments";
 
 function bid(listing = makeListing(), overrides: Partial<BidWithListing> = {}): BidWithListing {

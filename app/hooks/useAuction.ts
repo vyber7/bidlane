@@ -3,8 +3,8 @@
 import type { PublicListing } from "@/app/libs/listing-codec";
 import { auctionPhase, auctionStatusOrder, type AuctionPhase } from "@/app/libs/auction-lifecycle";
 import { useState } from "react";
-import type { BidWithAuthor, CommentWithAuthor } from "@/app/types";
-import type { AcceptedBidResponse } from "@/app/types/auction-events";
+import type { BidWithAuthor, CommentWithAuthor } from "@/domain/types";
+import type { AcceptedBidResponse } from "@/domain/types/auction-events";
 import useCountDown from "./useCountDown";
 import { listingChannel } from "@/app/libs/realtime/catalog";
 import { useRealtimeEvent, useRealtimeReady } from "@/app/libs/realtime/client";

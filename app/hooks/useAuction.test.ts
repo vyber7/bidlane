@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook } from "@testing-library/react";
-import type { BidWithAuthor, CommentWithAuthor } from "@/app/types";
+import type { BidWithAuthor, CommentWithAuthor } from "@/domain/types";
 import { auctionNow, makeBid, makeComment, makePublicListing as makeListing } from "@/app/test/auction-fixtures";
 
 const mocks = vi.hoisted(() => ({ refresh: vi.fn(), post: vi.fn(), toastError: vi.fn() }));

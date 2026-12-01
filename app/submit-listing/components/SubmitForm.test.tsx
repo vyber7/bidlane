@@ -136,7 +136,7 @@ describe("draft resume and exit", () => {
     expect(mocks.push).toHaveBeenCalledWith("/account/listings");
   });
   it("restores saved photos, records, checklist, step, and unfinished inputs", async () => {
-    const { emptyDraftPayload } = await import("@/app/schemas/listing-draft");
+    const { emptyDraftPayload } = await import("@/domain/schemas/listing-draft");
     const initialDraft = {
       id: "abcdef0123456789abcdef01", revision: 4, updatedAt: new Date().toISOString(), publishedListingId: null,
       payload: { ...emptyDraftPayload, details: { ...emptyDraftPayload.details, make: "Porsche", year: "2020", knownFlaws: "Still writing this" }, images: ["https://res.cloudinary.com/demo/image/upload/car.jpg"], vehicleRecords: [{ label: "Receipt", url: "https://res.cloudinary.com/demo/image/upload/receipt.pdf" }], photoChecklist: ["exterior" as const], step: 2 },
@@ -152,7 +152,7 @@ describe("draft resume and exit", () => {
   });
 
   it("lets the seller undo removing a photo", async () => {
-    const { emptyDraftPayload } = await import("@/app/schemas/listing-draft");
+    const { emptyDraftPayload } = await import("@/domain/schemas/listing-draft");
     const photos = ["https://res.cloudinary.com/demo/image/upload/a.jpg", "https://res.cloudinary.com/demo/image/upload/b.jpg"];
     render(<SubmitForm emailVerified initialDraft={{
       id: "abcdef0123456789abcdef01", revision: 4, updatedAt: new Date().toISOString(), publishedListingId: null,

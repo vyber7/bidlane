@@ -18,7 +18,7 @@ import {
 } from "./repositories";
 import { ensureNativeIndexes } from "./indexes.mjs";
 import type { AuthUser } from "./auth";
-import type { Listing } from "@/app/types/database";
+import type { Listing } from "@/domain/types/database";
 
 const state = vi.hoisted(() => ({
   connection: undefined as DatabaseV8 | undefined,
@@ -45,7 +45,7 @@ import { POST as watch } from "@/app/api/update-watchlist/route";
 import getComments from "@/app/actions/getComments";
 import * as provider from "@/app/libs/native-repositories";
 import { makeListing } from "@/app/test/auction-fixtures";
-import { listingSchema } from "@/app/schemas/listing";
+import { listingSchema } from "@/domain/schemas/listing";
 import { toPublicListing } from "@/app/libs/listing-codec";
 import { TransactionRetryLimitError } from "./transaction-errors";
 import { installServerTransport } from "@/app/libs/realtime/server";

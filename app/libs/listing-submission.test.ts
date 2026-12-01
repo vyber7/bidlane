@@ -6,7 +6,7 @@ vi.mock("./native-repositories", () => ({
 }));
 import { TransactionRetryLimitError } from "@/prisma/native/transaction-errors";
 import { createDraft, updateDraft, deleteDraft, submitDraft } from "./listing-submission";
-import { emptyDraftPayload } from "@/app/schemas/listing-draft";
+import { emptyDraftPayload } from "@/domain/schemas/listing-draft";
 const id = "abcdef0123456789abcdef01", key = "78f24991-f096-4e39-9a61-0eb03d28f1b6";
 const payload = { ...emptyDraftPayload, details: { ...emptyDraftPayload.details, make: "Porsche" } };
 const saved = { id, userId: "seller", payload, revision: 2, lastSaveKey: key, publishedListingId: null, deletedAt: null, createdAt: new Date(), updatedAt: new Date() };

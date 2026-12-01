@@ -4,7 +4,7 @@ import { getNotificationFeed } from "@/app/account/lib/notifications";
 import { ApiRequestError, apiErrorResponse, errorResponse, readJsonObject } from "@/app/libs/api-request";
 import { publishNotificationChanges } from "@/app/libs/notifications";
 import { logger } from "@/app/libs/logger";
-import type { NotificationReadScope, NotificationSummary } from "@/app/types/account";
+import type { NotificationReadScope, NotificationSummary } from "@/domain/types/account";
 
 const objectId = /^[a-f\d]{24}$/i;
 

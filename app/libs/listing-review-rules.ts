@@ -4,7 +4,7 @@
 // filter lives in the data layer (prisma/listing-visibility), built from the
 // status vocabulary below. Approval itself is decided in listing-capabilities.
 
-import type { Listing } from "@/app/types/database";
+import type { Listing } from "@/domain/types/database";
 import type { ReviewStatus } from "./listing-codec";
 import { isApproved } from "./listing-capabilities";
 

@@ -2,8 +2,8 @@
 
 import { FormEvent, useRef, useState } from "react";
 import axios from "axios";
-import { getApiErrorMessage } from "@/app/utils/api-error";
-import { contactLimits, contactTopics } from "@/app/schemas/contact";
+import { getApiErrorMessage } from "@/server/platform/api-error";
+import { contactLimits, contactTopics } from "@/domain/schemas/contact";
 import { FiArrowUpRight, FiSend } from "react-icons/fi";
 import useUnsavedChangesWarning from "@/app/hooks/useUnsavedChangesWarning";
 

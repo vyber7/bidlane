@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AccountNotification, NotificationFeed } from "@/app/types/account";
+import type { AccountNotification, NotificationFeed } from "@/domain/types/account";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), refresh: vi.fn(), version: 0 }));
 vi.mock("axios", async (importOriginal) => {

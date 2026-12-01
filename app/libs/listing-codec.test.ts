@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Long, ObjectId } from "mongodb";
 import { decodeListing, publicListingSnapshot, toPublicListing, toSellerListing } from "./listing-codec";
 import { makeListing } from "@/app/test/auction-fixtures";
-import { deserializeListing, serializeListing } from "@/app/utils/listing-serialization";
+import { deserializeListing, serializeListing } from "@/domain/utils/listing-serialization";
 import { completionFields } from "./transaction-completion";
 
 const sellerId = new ObjectId();

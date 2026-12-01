@@ -1,6 +1,6 @@
 "use client";
 
-import { formatPrice, formatCount } from "@/app/utils/format";
+import { formatPrice, formatCount } from "@/domain/utils/format";
 import Button from "@/app/components/Button";
 import NoReserveBadge from "@/app/components/NoReserveBadge";
 import { useAuctionView } from "@/app/context/AuctionContext";

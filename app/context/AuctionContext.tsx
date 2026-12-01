@@ -5,7 +5,7 @@ import axios from "axios";
 import { createContext, useContext, useEffect } from "react";
 import useAuction from "@/app/hooks/useAuction";
 import { logger } from "@/app/libs/logger";
-import type { BidWithAuthor, CommentWithAuthor } from "@/app/types";
+import type { BidWithAuthor, CommentWithAuthor } from "@/domain/types";
 
 const AuctionContext = createContext<ReturnType<typeof useAuction> | null>(null);
 

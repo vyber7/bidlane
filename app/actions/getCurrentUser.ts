@@ -1,7 +1,7 @@
 import { getNativeRepositories } from "../libs/native-repositories";
 import { getSession } from "./getSession";
 import { logger } from "../libs/logger";
-import type { CurrentUser } from "../types";
+import type { CurrentUser } from "@/domain/types";
 
 const getCurrentUser = async (): Promise<CurrentUser | null> => {
   try {

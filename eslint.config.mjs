@@ -13,7 +13,7 @@ export default defineConfig([
     },
   },
   {
-    files: ["app/**/*.{js,jsx,mjs,ts,tsx}"],
+    files: ["{app,domain,server}/**/*.{js,jsx,mjs,ts,tsx}"],
     ignores: ["app/libs/realtime/pusher-*-transport.ts"],
     rules: {
       // Real-time updates go through the event channel in app/libs/realtime.
@@ -21,14 +21,14 @@ export default defineConfig([
       "no-restricted-imports": ["error", {
         paths: [{
           name: "zod",
-          message: "Import z from @/app/schemas/zod, which turns off zod's eval probe for our Content Security Policy.",
+          message: "Import z from @/domain/schemas/zod, which turns off zod's eval probe for our Content Security Policy.",
         }],
         patterns: [{
           group: ["pusher", "pusher/*", "pusher-js", "pusher-js/*"],
           message: "Publish with app/libs/realtime/server or subscribe with app/libs/realtime/client instead.",
         }, {
           group: ["zod/*"],
-          message: "Import z from @/app/schemas/zod, which turns off zod's eval probe for our Content Security Policy.",
+          message: "Import z from @/domain/schemas/zod, which turns off zod's eval probe for our Content Security Policy.",
         }],
       }],
     },

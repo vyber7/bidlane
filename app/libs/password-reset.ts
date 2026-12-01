@@ -3,7 +3,7 @@ import bcrypt from "bcrypt";
 import { getNativeRepositories, withNativeTransaction } from "./native-repositories";
 import { ApiRequestError } from "./api-request";
 import { getEmailConfiguration } from "./outbid-email";
-import { normalizeEmail } from "@/app/utils/email";
+import { normalizeEmail } from "@/server/platform/email";
 
 export const RESET_REQUEST_MESSAGE = "If an eligible account exists, you’ll receive a password reset email shortly. If you use Google or GitHub, continue with that sign-in method.";
 export const resetHash = (value: string) => createHash("sha256").update(value).digest("hex");

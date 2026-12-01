@@ -2,11 +2,11 @@ import { assertListingAssets } from "./uploaded-assets";
 import { requireVerifiedEmail } from "./verified-email";
 import type { DraftRecord } from "@/prisma/native/drafts";
 import { authoringTransactionOptions, isDuplicateKey, isTransactionContention } from "@/prisma/native/transaction-errors";
-import type { z } from "@/app/schemas/zod";
+import type { z } from "@/domain/schemas/zod";
 import { getNativeRepositories, withNativeTransaction } from "./native-repositories";
 import { ApiRequestError, parseApiInput } from "./api-request";
-import { listingSchema } from "@/app/schemas/listing";
-import { emptyDraftPayload, draftPayloadSchema, type createDraftSchema, type updateDraftSchema, type ListingDraftDTO } from "@/app/schemas/listing-draft";
+import { listingSchema } from "@/domain/schemas/listing";
+import { emptyDraftPayload, draftPayloadSchema, type createDraftSchema, type updateDraftSchema, type ListingDraftDTO } from "@/domain/schemas/listing-draft";
 
 export function serializeDraft(draft: DraftRecord): ListingDraftDTO {
   if (draft.deletedAt) throw notFound();

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { listingChannel, userChannel, type RealtimeEvent } from "./catalog";
 import type { useRealtimeEvent } from "./client";
-import type { BidEvent } from "@/app/types/auction-events";
+import type { BidEvent } from "@/domain/types/auction-events";
 
 // These assertions are compile-time: `tsc --noEmit` fails if a mismatch below
 // stops being an error. The runtime test only keeps vitest from reporting an

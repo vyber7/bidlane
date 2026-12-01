@@ -1,6 +1,6 @@
-import type { ApiErrorPayload } from "@/app/types/api";
-import type { z } from "@/app/schemas/zod";
-import { listingIdSchema, safeIntegerSchema } from "@/app/schemas/common";
+import type { ApiErrorPayload } from "@/domain/types/api";
+import type { z } from "@/domain/schemas/zod";
+import { listingIdSchema, safeIntegerSchema } from "@/domain/schemas/common";
 
 export class ApiRequestError extends Error {
   constructor(

@@ -1,4 +1,4 @@
-import { readVehicleRecords } from "@/app/schemas/vehicle-trust";
+import { readVehicleRecords } from "@/domain/schemas/vehicle-trust";
 export default function VehicleRecords({ records, headingLevel = 2 }: { records: unknown; headingLevel?: 2 | 4 }) {
   const Heading = headingLevel === 4 ? "h4" : "h2";
   const items = readVehicleRecords(records);

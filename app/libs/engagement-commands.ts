@@ -7,8 +7,8 @@ import { commentNotifications, saveNotifications } from "./notifications";
 import { logger } from "./logger";
 import { listingChannel, userChannel } from "./realtime/catalog";
 import { notificationsChanged, publish } from "./realtime/server";
-import { serializeListing } from "@/app/utils/listing-serialization";
-import type { CommentEvent } from "@/app/types/auction-events";
+import { serializeListing } from "@/domain/utils/listing-serialization";
+import type { CommentEvent } from "@/domain/types/auction-events";
 
 // Engagement commands follow the auction commands' shape: each one owns its
 // transaction and the real-time updates it sends after commit, and returns a
