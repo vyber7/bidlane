@@ -4,7 +4,7 @@ import Image from "next/image";
 import { FiUser } from "react-icons/fi";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getSellerProfile } from "@/app/libs/seller-profile";
+import { getSellerProfile } from "@/server/listing/seller-profile";
 import { auctionPrice } from "@/domain/auction/auction-lifecycle";
 import { formatPrice, formatCount } from "@/app/utils/format";
 

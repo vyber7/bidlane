@@ -9,7 +9,7 @@ import {
   requireSafeInteger,
 } from "@/app/libs/api-request";
 import { logger } from "@/app/libs/logger";
-import { startAuction, type StartRejection } from "@/app/libs/auction-commands";
+import { startAuction, type StartRejection } from "@/server/auction/auction-commands";
 import { z } from "@/app/schemas/zod";
 
 const explicitEndTime = z.union([z.iso.datetime({ offset: true }), z.number()]);

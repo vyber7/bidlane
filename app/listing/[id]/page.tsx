@@ -19,7 +19,7 @@ import Link from "next/link";
 import { FiArrowLeft, FiMapPin } from "react-icons/fi";
 import VehicleRecords from "@/app/components/VehicleRecords";
 import ListingEditor from "./components/ListingEditor";
-import { canViewListing, isApproved, isPublicListing, reviewLabel } from "@/app/libs/listing-review";
+import { canViewListing, isApproved, isPublicListing, reviewLabel } from "@/server/listing/listing-review";
 import { toPublicListing, toSellerListing } from "@/domain/listing/listing-codec";
 import VehicleHistory from "@/app/components/VehicleHistory";
 import { vehicleSpecificationFields } from "@/domain/listing/vehicle-details";

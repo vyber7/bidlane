@@ -1,5 +1,5 @@
 import { requireAdmin } from "@/app/libs/admin";
-import { reviewListing } from "@/app/libs/listing-review";
+import { reviewListing } from "@/server/listing/listing-review";
 import { apiErrorResponse, errorResponse, parseApiInput, readJsonObject, requireListingId } from "@/app/libs/api-request";
 import { listingDecisionSchema } from "@/app/schemas/listing-review";
 import { logger } from "@/app/libs/logger";

@@ -2,7 +2,7 @@ import { z } from "@/app/schemas/zod";
 import getCurrentUser from "@/app/actions/getCurrentUser";
 import { getNativeRepositories } from "@/app/libs/native-repositories";
 import { listingCapabilities } from "@/domain/listing/listing-capabilities";
-import { correctionRefusals } from "@/app/libs/listing-correction";
+import { correctionRefusals } from "@/server/listing/listing-correction";
 import { ApiRequestError, apiErrorResponse, errorResponse, parseApiInput, requireListingId } from "@/app/libs/api-request";
 import { MAX_UPLOAD_BODY_BYTES, MAX_UPLOAD_BYTES, MAX_UPLOAD_SIZE_LABEL, UPLOAD_KINDS } from "@/domain/uploads/upload-policy";
 import { uploadRetryAfter } from "@/app/libs/upload-rate-limit";

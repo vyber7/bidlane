@@ -6,7 +6,7 @@ vi.mock("@/app/libs/native-repositories", () => ({
   withNativeTransaction: () => { mocks.database(); throw new Error("Unexpected native transaction in this test"); },
 }));
 vi.mock("@/app/actions/getCurrentUser", () => ({ default: mocks.currentUser }));
-vi.mock("@/app/libs/auction-finalization", () => ({ finalizeAuction: mocks.finalize }));
+vi.mock("@/server/auction/auction-finalization", () => ({ finalizeAuction: mocks.finalize }));
 vi.mock("@/app/libs/logger", () => ({ logger: { error: vi.fn(), warn: vi.fn() } }));
 vi.mock("bcrypt", () => ({ default: { hash: mocks.hash } }));
 

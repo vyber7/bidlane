@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ finalizeExpiredAuctions: vi.fn() }));
 
-vi.mock("@/app/libs/auction-finalization", () => ({
+vi.mock("@/server/auction/auction-finalization", () => ({
   finalizeExpiredAuctions: mocks.finalizeExpiredAuctions,
 }));
 

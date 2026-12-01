@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { logger } from "@/app/libs/logger";
 import type { WatchlistResponse } from "@/app/types/auction-events";
 import { ApiRequestError, apiErrorResponse, errorResponse, readJsonObject, requireListingId } from "@/app/libs/api-request";
-import { setWatch, type WatchRejection } from "@/app/libs/engagement-commands";
+import { setWatch, type WatchRejection } from "@/server/engagement/engagement-commands";
 
 const rejections = {
   "not-found": [404, "Listing not found"],

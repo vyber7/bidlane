@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ queue: vi.fn() }));
-vi.mock("@/app/libs/ending-soon-reminders", () => ({ queueEndingSoonReminders: mocks.queue }));
+vi.mock("@/server/auction/ending-soon-reminders", () => ({ queueEndingSoonReminders: mocks.queue }));
 vi.mock("@/app/libs/logger", () => ({ logger: { error: vi.fn() } }));
 import { GET } from "./route";
 const request = (secret = "cron-test") => new Request("http://localhost/api/cron/ending-soon-reminders", { headers: { authorization: `Bearer ${secret}` } });

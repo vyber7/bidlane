@@ -20,17 +20,17 @@ const mocks = vi.hoisted(() => ({
   ownedAssets: vi.fn(),
   warn: vi.fn(),
 }));
-vi.mock("./native-repositories", () => ({
+vi.mock("@/app/libs/native-repositories", () => ({
   withNativeTransaction: mocks.transaction,
   getNativeRepositories: () => ({ engagement: { find: mocks.find, watchSnapshot: mocks.watchSnapshot } }),
 }));
-vi.mock("./abuse-limits", () => ({ enforceAbuseLimit: mocks.limit }));
-vi.mock("./uploaded-assets", () => ({ assertOwnedAssets: mocks.ownedAssets }));
-vi.mock("./logger", () => ({ logger: { warn: mocks.warn } }));
+vi.mock("@/app/libs/abuse-limits", () => ({ enforceAbuseLimit: mocks.limit }));
+vi.mock("@/app/libs/uploaded-assets", () => ({ assertOwnedAssets: mocks.ownedAssets }));
+vi.mock("@/app/libs/logger", () => ({ logger: { warn: mocks.warn } }));
 
-import { ApiRequestError } from "./api-request";
+import { ApiRequestError } from "@/app/libs/api-request";
 import { toPublicListing } from "@/domain/listing/listing-codec";
-import { installFakeRealtime, type FakeRealtime } from "./realtime/testing";
+import { installFakeRealtime, type FakeRealtime } from "@/app/libs/realtime/testing";
 import { postComment, recordView, setWatch } from "./engagement-commands";
 
 const listing = makeListing({ status: "LIVE" });

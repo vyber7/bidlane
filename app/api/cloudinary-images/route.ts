@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import getCurrentUser from "@/app/actions/getCurrentUser";
 import { getNativeRepositories } from "@/app/libs/native-repositories";
 import { logger } from "@/app/libs/logger";
-import { canViewListing } from "@/app/libs/listing-review";
+import { canViewListing } from "@/server/listing/listing-review";
 import {
   ApiRequestError,
   apiErrorResponse,

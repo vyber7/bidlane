@@ -17,7 +17,7 @@ vi.mock("@/app/libs/logger", () => ({
   logger: { warn: mocks.loggerWarn, error: mocks.loggerError },
 }));
 
-import { installFakeRealtime, type FakeRealtime } from "./realtime/testing";
+import { installFakeRealtime, type FakeRealtime } from "@/app/libs/realtime/testing";
 import {
   finalizeAuction,
   finalizeExpiredAuctions,

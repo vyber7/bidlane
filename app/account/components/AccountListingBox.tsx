@@ -4,7 +4,7 @@ import Link from "next/link";
 import { GoTrash } from "react-icons/go";
 import Image from "next/image";
 import type { PublicListing, SellerListing } from "@/domain/listing/listing-codec";
-import type { ReviewLabel } from "@/app/libs/listing-review";
+import type { ReviewLabel } from "@/server/listing/listing-review";
 import { formatAmount, formatPrice } from "@/app/utils/format";
 import clsx from "clsx";
 import { FiArrowUpRight, FiClock, FiEye, FiMapPin } from "react-icons/fi";

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ findUser: vi.fn(), count: vi.fn(), active: vi.fn(), sales: vi.fn() }));
-vi.mock("./read-repositories", () => ({ getReadRepositories: () => ({ sellers: { find: mocks.findUser, salesCount: mocks.count, active: mocks.active, sales: mocks.sales } }) }));
+vi.mock("@/app/libs/read-repositories", () => ({ getReadRepositories: () => ({ sellers: { find: mocks.findUser, salesCount: mocks.count, active: mocks.active, sales: mocks.sales } }) }));
 import { getSellerProfile } from "./seller-profile";
 beforeEach(() => {
   vi.clearAllMocks(); mocks.findUser.mockResolvedValue({ id: "seller", name: "Seller", image: null, createdAt: new Date(), emailVerified: true });

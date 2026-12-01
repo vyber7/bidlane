@@ -40,13 +40,13 @@ import {
   placeBid,
   startAuction,
   type BidOutcome,
-} from "@/app/libs/auction-commands";
+} from "@/server/auction/auction-commands";
 import { POST as retryFinalization } from "@/app/api/auction-finalize/route";
 import {
   finalizeAuction,
   finalizeExpiredAuctions,
-} from "@/app/libs/auction-finalization";
-import { queueEndingSoonReminders } from "@/app/libs/ending-soon-reminders";
+} from "@/server/auction/auction-finalization";
+import { queueEndingSoonReminders } from "@/server/auction/ending-soon-reminders";
 import { withNativeTransaction } from "@/app/libs/native-repositories";
 import { outbidNotifications } from "@/domain/notifications/notifications";
 import { saveNotifications } from "@/app/libs/notifications";

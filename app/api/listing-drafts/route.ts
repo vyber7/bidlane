@@ -1,6 +1,6 @@
 import getCurrentUser from "@/app/actions/getCurrentUser";
 import { apiErrorResponse, errorResponse, parseApiInput, readJsonObject } from "@/app/libs/api-request";
-import { createDraft } from "@/app/libs/listing-submission";
+import { createDraft } from "@/server/listing/listing-submission";
 import { createDraftSchema } from "@/app/schemas/listing-draft";
 import { logger } from "@/app/libs/logger";
 export async function POST(request: Request) {

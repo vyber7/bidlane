@@ -1,5 +1,5 @@
 import { Bone, Line, LoadingStatus } from "@/app/components/Skeleton";
-import { reviewLabels } from "@/app/libs/listing-review";
+import { reviewLabels } from "@/server/listing/listing-review";
 
 // Mirrors app/admin/listings/page.tsx. The active filter comes from ?review=,
 // which loading.tsx can't read, so no filter is highlighted.

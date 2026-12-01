@@ -2,12 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { auctionNow, makeListing } from "@/app/test/auction-fixtures";
 
 const mocks = vi.hoisted(() => ({ findMany: vi.fn(), claim: vi.fn(), upsert: vi.fn() }));
-vi.mock("./native-repositories", () => ({
+vi.mock("@/app/libs/native-repositories", () => ({
   getNativeRepositories: () => ({ auctions: { reminderCandidates: mocks.findMany } }),
   withNativeTransaction: async (fn: (tx: unknown) => unknown) => fn({ auctions: { claimReminder: mocks.claim }, notifications: { insertOnce: mocks.upsert } }),
 }));
-vi.mock("./logger", () => ({ logger: { error: vi.fn(), warn: vi.fn() } }));
-import { installFakeRealtime, type FakeRealtime } from "./realtime/testing";
+vi.mock("@/app/libs/logger", () => ({ logger: { error: vi.fn(), warn: vi.fn() } }));
+import { installFakeRealtime, type FakeRealtime } from "@/app/libs/realtime/testing";
 import { queueEndingSoonReminders } from "./ending-soon-reminders";
 
 let realtime: FakeRealtime;

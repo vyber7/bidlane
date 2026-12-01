@@ -3,7 +3,7 @@ import getCurrentUser from "@/app/actions/getCurrentUser";
 import { apiErrorResponse, readJsonObject, errorResponse, parseApiInput } from "@/app/libs/api-request";
 import { logger } from "@/app/libs/logger";
 import { bidIdempotencyKeySchema, bidRequestSchema } from "@/app/schemas/auction";
-import { placeBid, type BidRejection } from "@/app/libs/auction-commands";
+import { placeBid, type BidRejection } from "@/server/auction/auction-commands";
 
 const rejections = {
   "key-reused": [409, "Idempotency-Key was already used for a different bid"],

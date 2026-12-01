@@ -4,7 +4,7 @@ import { logger } from "@/app/libs/logger";
 import type { CommentResponse } from "@/app/types/auction-events";
 import { apiErrorResponse, readJsonObject, errorResponse, parseApiInput } from "@/app/libs/api-request";
 import { commentRequestSchema } from "@/app/schemas/auction";
-import { postComment, type CommentRejection } from "@/app/libs/engagement-commands";
+import { postComment, type CommentRejection } from "@/server/engagement/engagement-commands";
 
 // POST /api/comments
 // Required fields in the body: comment, listingId

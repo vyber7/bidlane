@@ -1,4 +1,4 @@
-import { queueEndingSoonReminders } from "@/app/libs/ending-soon-reminders";
+import { queueEndingSoonReminders } from "@/server/auction/ending-soon-reminders";
 import { errorResponse } from "@/app/libs/api-request";
 import { logger } from "@/app/libs/logger";
 

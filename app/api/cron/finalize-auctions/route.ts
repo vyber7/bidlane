@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { finalizeExpiredAuctions } from "@/app/libs/auction-finalization";
+import { finalizeExpiredAuctions } from "@/server/auction/auction-finalization";
 import { logger } from "@/app/libs/logger";
 import { errorResponse } from "@/app/libs/api-request";
 

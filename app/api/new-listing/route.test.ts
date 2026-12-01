@@ -7,7 +7,7 @@ vi.mock("@/app/libs/native-repositories", () => ({
   withNativeTransaction: () => { throw new Error("Unexpected native transaction in this test"); },
 }));
 vi.mock("@/app/actions/getCurrentUser", () => ({ default: mocks.user }));
-vi.mock("@/app/libs/listing-submission", () => ({ submitDraft: mocks.submit }));
+vi.mock("@/server/listing/listing-submission", () => ({ submitDraft: mocks.submit }));
 vi.mock("@/app/libs/logger", () => ({ logger: { error: vi.fn() } }));
 import { POST } from "./route";
 const draftId = "abcdef0123456789abcdef01";

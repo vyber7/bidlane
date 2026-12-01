@@ -1,4 +1,4 @@
-import { getReadRepositories } from "./read-repositories";
+import { getReadRepositories } from "@/app/libs/read-repositories";
 
 export async function getSellerProfile(id: string, page = 1) {
   const { sellers } = getReadRepositories();

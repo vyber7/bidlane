@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
 const mocks = vi.hoisted(() => ({ profile: vi.fn(), notFound: vi.fn() }));
-vi.mock("@/app/libs/seller-profile", () => ({ getSellerProfile: mocks.profile }));
+vi.mock("@/server/listing/seller-profile", () => ({ getSellerProfile: mocks.profile }));
 vi.mock("next/navigation", () => ({ notFound: mocks.notFound }));
 import SellerPage from "./page";
 

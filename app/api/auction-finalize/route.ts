@@ -6,7 +6,7 @@ import {
   errorResponse,
   requireListingId,
 } from "@/app/libs/api-request";
-import { finalizeAuction } from "@/app/libs/auction-finalization";
+import { finalizeAuction } from "@/server/auction/auction-finalization";
 import { logger } from "@/app/libs/logger";
 
 export async function POST(req: Request) {
