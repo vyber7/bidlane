@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ user: vi.fn(), userCount: vi.fn(), listingCount: vi.fn() }));
-vi.mock("@/app/actions/getCurrentUser", () => ({ default: mocks.user }));
+vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));
 vi.mock("@/server/platform/read-repositories", () => ({ getReadRepositories: () => ({ listings: { count: mocks.listingCount } }) }));
 vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({ users: { count: mocks.userCount } }) }));
 vi.mock("@/server/platform/logger", () => ({ logger: { error: vi.fn() } }));

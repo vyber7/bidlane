@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import getCurrentUser from "@/app/actions/getCurrentUser";
+import getCurrentUser from "@/server/queries/getCurrentUser";
 import { apiErrorResponse, readJsonObject, errorResponse, parseApiInput } from "@/server/platform/api-request";
 import { logger } from "@/server/platform/logger";
-import { bidIdempotencyKeySchema, bidRequestSchema } from "@/app/schemas/auction";
+import { bidIdempotencyKeySchema, bidRequestSchema } from "@/domain/schemas/auction";
 import { placeBid, type BidRejection } from "@/app/libs/auction-commands";
 
 const rejections = {

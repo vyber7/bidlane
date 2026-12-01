@@ -3,8 +3,8 @@ import axios from "axios";
 import Link from "next/link";
 import { signOut } from "next-auth/react";
 import { useEffect, useId, useRef, useState } from "react";
-import { passwordResetSchema } from "@/app/schemas/password-reset";
-import { MAX_PASSWORD_BYTES, MIN_PASSWORD_LENGTH, PASSWORD_REQUIREMENTS, newPasswordSchema } from "@/app/schemas/password";
+import { passwordResetSchema } from "@/domain/schemas/password-reset";
+import { MAX_PASSWORD_BYTES, MIN_PASSWORD_LENGTH, PASSWORD_REQUIREMENTS, newPasswordSchema } from "@/domain/schemas/password";
 
 type FieldErrors = { password?: string; confirmPassword?: string };
 
@@ -18,7 +18,7 @@ function passwordErrors(password: string, confirmPassword: string): FieldErrors 
 }
 
 const inputClass = "mt-2 block w-full rounded-xl border border-slate-300 px-4 py-3 hover:border-slate-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-500 aria-[invalid=true]:border-rose-600";
-import { getApiErrorMessage } from "@/app/utils/api-error";
+import { getApiErrorMessage } from "@/server/platform/api-error";
 
 export default function ResetPasswordForm() {
   const [token, setToken] = useState<string | null>(null);

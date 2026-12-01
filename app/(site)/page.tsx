@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getReadRepositories } from "@/server/platform/read-repositories";
-import getCurrentUser from "../actions/getCurrentUser";
+import getCurrentUser from "@/server/queries/getCurrentUser";
 import Link from "next/link";
 import { FiArrowRight } from "react-icons/fi";
 import AuctionBrowser from "./components/AuctionBrowser";

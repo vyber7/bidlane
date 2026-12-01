@@ -1,7 +1,7 @@
-import { z } from "@/app/schemas/zod";
+import { z } from "@/domain/schemas/zod";
 import { requiredTextSchema } from "./common";
 import { newPasswordSchema, passwordInputSchema } from "./password";
-import { normalizeEmail } from "@/app/utils/email";
+import { normalizeEmail } from "@/server/platform/email";
 
 const registrationRequired = "Name, email, and password are required";
 

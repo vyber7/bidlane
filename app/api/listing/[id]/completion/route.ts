@@ -1,9 +1,9 @@
-import getCurrentUser from "@/app/actions/getCurrentUser";
+import getCurrentUser from "@/server/queries/getCurrentUser";
 import { apiErrorResponse, errorResponse, parseApiInput, readJsonObject, requireListingId } from "@/server/platform/api-request";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
 import { logger } from "@/server/platform/logger";
 import { completionSteps } from "@/domain/listing/transaction-completion";
-import { z } from "@/app/schemas/zod";
+import { z } from "@/domain/schemas/zod";
 
 type Context = { params: Promise<{ id: string }> };
 const confirmationSchema = z.object({

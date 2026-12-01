@@ -1,7 +1,7 @@
-import type { z } from "@/app/schemas/zod";
-import type { registrationSchema } from "@/app/schemas/account";
-import type { bidRequestSchema, commentRequestSchema } from "@/app/schemas/auction";
-import type { listingSchema } from "@/app/schemas/listing";
+import type { z } from "@/domain/schemas/zod";
+import type { registrationSchema } from "@/domain/schemas/account";
+import type { bidRequestSchema, commentRequestSchema } from "@/domain/schemas/auction";
+import type { listingSchema } from "@/domain/schemas/listing";
 
 export type AuthFormValues = z.input<typeof registrationSchema>;
 

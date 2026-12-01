@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makePublicListing, makeSellerListing } from "@/app/test/auction-fixtures";
 import { installFakeRealtime, type FakeRealtime } from "@/server/realtime/testing";
-import { serializeListing } from "@/app/utils/listing-serialization";
+import { serializeListing } from "@/domain/utils/listing-serialization";
 import ListingsDashboard from "./ListingsDashboard";
 
 const mocks = vi.hoisted(() => ({ post: vi.fn(), router: { refresh: () => {} } }));

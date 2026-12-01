@@ -3,7 +3,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import axios from "axios";
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_SIZE_LABEL, uploadAccept, type UploadKind } from "@/domain/uploads/upload-policy";
-import { getApiErrorMessage } from "@/app/utils/api-error";
+import { getApiErrorMessage } from "@/server/platform/api-error";
 
 export default function AuthorizedUploadButton({ kind, listingId, maxFiles = 1, disabled, className, children, onUpload, onUploadingChange }: {
   kind: UploadKind;

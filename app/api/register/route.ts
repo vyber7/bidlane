@@ -5,7 +5,7 @@ import { NextResponse } from "next/server";
 import { logger } from "@/server/platform/logger";
 import { MongoServerError } from "mongodb";
 import { apiErrorResponse, errorResponse, parseApiInput, readJsonObject } from "@/server/platform/api-request";
-import { registrationSchema } from "@/app/schemas/account";
+import { registrationSchema } from "@/domain/schemas/account";
 import { enforceAbuseLimit } from "@/server/quotas/abuse-limits";
 import { assertEmailAvailable } from "@/app/libs/email-identity";
 

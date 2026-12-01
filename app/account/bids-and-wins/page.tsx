@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import BidsAndWinsDashboard from "@/app/account/components/BidsAndWinsDashboard";
-import { getAccountUser } from "@/app/account/lib/current-user";
+import { getAccountUser } from "@/server/queries/current-user";
 import { getReadRepositories } from "@/server/platform/read-repositories";
-import { buildBidSummaries } from "@/app/account/lib/bids";
+import { buildBidSummaries } from "@/server/queries/bids";
 
 const BidsAndWins = async () => {
   const currentUser = await getAccountUser();

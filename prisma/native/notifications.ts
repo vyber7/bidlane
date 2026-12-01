@@ -6,7 +6,7 @@ import {
   type Document,
 } from "mongodb";
 import type { NotificationDraft } from "@/domain/notifications/notifications";
-import type { AccountNotification, NotificationReadScope } from "@/app/types/account";
+import type { AccountNotification, NotificationReadScope } from "@/domain/types/account";
 
 const unread = { readAt: { $eq: null, $exists: true } };
 const date = (value: unknown): Date => {

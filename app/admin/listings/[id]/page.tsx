@@ -10,7 +10,7 @@ import VehicleRecords from "@/app/components/VehicleRecords";
 import Gallery from "@/app/listing/[id]/components/Gallery";
 import CoverImage from "@/app/listing/[id]/components/CoverImage";
 import ReviewForm from "./ReviewForm";
-import { formatAmount, formatPrice } from "@/app/utils/format";
+import { formatAmount, formatPrice } from "@/domain/utils/format";
 import type { AuctionPhase } from "@/domain/auction/auction-lifecycle";
 
 const phaseLabels: Record<AuctionPhase["phase"], string> = {

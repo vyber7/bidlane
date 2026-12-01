@@ -31,7 +31,7 @@ vi.mock("@/server/platform/prismadb-v8", () => ({
     return state.connection;
   },
 }));
-vi.mock("@/app/actions/getSession", () => ({
+vi.mock("@/server/queries/getSession", () => ({
   getSession: async () => sessions.getStore() ?? null,
 }));
 vi.mock("@/server/platform/logger", () => ({ logger: { warn: vi.fn() } }));

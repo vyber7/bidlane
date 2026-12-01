@@ -1,4 +1,4 @@
-import type { ShipmentTransaction, SoldListing } from "@/app/types/account";
+import type { ShipmentTransaction, SoldListing } from "@/domain/types/account";
 import { transactionCompletion } from "@/domain/listing/transaction-completion";
 import { transactionAccess } from "@/domain/listing/listing-capabilities";
 

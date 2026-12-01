@@ -7,7 +7,7 @@ import type {
   WatcherCountEvent,
   WatchingUpdateEvent,
   WatchlistUpdateEvent,
-} from "@/app/types/auction-events";
+} from "@/domain/types/auction-events";
 
 /**
  * Every real-time update Bidlane sends, by channel kind. The keys are the wire

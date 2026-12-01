@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
 import { useNotifications } from "@/app/context/NotificationContext";
-import { getApiErrorMessage } from "@/app/utils/api-error";
+import { getApiErrorMessage } from "@/server/platform/api-error";
 import {
   FiArrowUpRight,
   FiBell,
@@ -17,8 +17,8 @@ import {
   FiMessageSquare,
   FiTrendingUp,
 } from "react-icons/fi";
-import type { AccountNotification, NotificationFeed } from "@/app/types/account";
-import { formatAmount, formatCount } from "@/app/utils/format";
+import type { AccountNotification, NotificationFeed } from "@/domain/types/account";
+import { formatAmount, formatCount } from "@/domain/utils/format";
 import { updateAccountUrl } from "./AccountTabs";
 
 type View = "all" | "unread";

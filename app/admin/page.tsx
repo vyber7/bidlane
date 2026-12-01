@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getAdminOverview } from "@/app/libs/admin";
 import { ApiRequestError } from "@/server/platform/api-request";
-import { formatAmount } from "@/app/utils/format";
+import { formatAmount } from "@/domain/utils/format";
 
 export const dynamic = "force-dynamic";
 

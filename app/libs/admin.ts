@@ -1,4 +1,4 @@
-import getCurrentUser from "@/app/actions/getCurrentUser";
+import getCurrentUser from "@/server/queries/getCurrentUser";
 import { ApiRequestError } from "@/server/platform/api-request";
 import { getReadRepositories } from "@/server/platform/read-repositories";
 import { getNativeRepositories } from "@/server/platform/native-repositories";

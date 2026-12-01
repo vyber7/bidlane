@@ -1,7 +1,7 @@
 import { requireAdmin } from "@/app/libs/admin";
 import { reviewListing } from "@/app/libs/listing-review";
 import { apiErrorResponse, errorResponse, parseApiInput, readJsonObject, requireListingId } from "@/server/platform/api-request";
-import { listingDecisionSchema } from "@/app/schemas/listing-review";
+import { listingDecisionSchema } from "@/domain/schemas/listing-review";
 import { logger } from "@/server/platform/logger";
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {

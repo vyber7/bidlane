@@ -18,7 +18,7 @@ import {
 } from "./repositories";
 import { ensureNativeIndexes } from "./indexes.mjs";
 import type { AuthUser } from "./auth";
-import type { Listing } from "@/app/types/database";
+import type { Listing } from "@/domain/types/database";
 
 const state = vi.hoisted(() => ({
   connection: undefined as DatabaseV8 | undefined,
@@ -32,7 +32,7 @@ vi.mock("@/server/platform/prismadb-v8", () => ({
     return state.connection;
   },
 }));
-vi.mock("@/app/actions/getSession", () => ({
+vi.mock("@/server/queries/getSession", () => ({
   getSession: async () => sessions.getStore() ?? null,
 }));
 vi.mock("@/server/platform/logger", () => ({
@@ -42,10 +42,10 @@ vi.mock("@/server/platform/logger", () => ({
 import { POST as comment } from "@/app/api/comments/route";
 import { POST as view } from "@/app/api/listing-view/route";
 import { POST as watch } from "@/app/api/update-watchlist/route";
-import getComments from "@/app/actions/getComments";
+import getComments from "@/server/queries/getComments";
 import * as provider from "@/server/platform/native-repositories";
 import { makeListing } from "@/app/test/auction-fixtures";
-import { listingSchema } from "@/app/schemas/listing";
+import { listingSchema } from "@/domain/schemas/listing";
 import { toPublicListing } from "@/domain/listing/listing-codec";
 import { TransactionRetryLimitError } from "./transaction-errors";
 import { installServerTransport } from "@/server/realtime/server";

@@ -1,11 +1,11 @@
 // The Review module: Review decisions, the review queue, Review labels and
 // the rule for who can see a Listing before Approval.
 
-import type { z } from "@/app/schemas/zod";
-import type { Listing } from "@/app/types/database";
+import type { z } from "@/domain/schemas/zod";
+import type { Listing } from "@/domain/types/database";
 import type { ReviewStatus } from "@/prisma/native/listing-authoring";
 import { authoringTransactionOptions, isTransactionContention } from "@/prisma/native/transaction-errors";
-import type { listingDecisionSchema } from "@/app/schemas/listing-review";
+import type { listingDecisionSchema } from "@/domain/schemas/listing-review";
 import { getNativeRepositories, withNativeTransaction } from "@/server/platform/native-repositories";
 import { requireAdmin } from "./admin";
 import { ApiRequestError } from "@/server/platform/api-request";

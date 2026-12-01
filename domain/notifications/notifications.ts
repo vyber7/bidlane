@@ -1,5 +1,5 @@
-import type { Listing } from "@/app/types/database";
-import type { AccountNotification } from "@/app/types/account";
+import type { Listing } from "@/domain/types/database";
+import type { AccountNotification } from "@/domain/types/account";
 import { soldAuction, transactionHref } from "@/domain/listing/transaction-completion";
 import { transactionAccess } from "@/domain/listing/listing-capabilities";
 

@@ -1,7 +1,7 @@
 import { getNativeRepositories } from "@/server/platform/native-repositories";
 import { ApiRequestError, parseApiInput } from "@/server/platform/api-request";
-import { normalizeEmail } from "@/app/utils/email";
-import { registrationSchema } from "@/app/schemas/account";
+import { normalizeEmail } from "@/server/platform/email";
+import { registrationSchema } from "@/domain/schemas/account";
 
 /** Include legacy mixed-case records without rewriting their session/proof bindings. */
 export function findUsersByEmailIdentity(email: string) {

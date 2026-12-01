@@ -1,6 +1,6 @@
 "use client";
 
-import { getApiErrorMessage } from "@/app/utils/api-error";
+import { getApiErrorMessage } from "@/server/platform/api-error";
 
 import axios from "axios";
 import { CldImage } from "next-cloudinary";

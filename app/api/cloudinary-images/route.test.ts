@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({ listingAuthoring: { find: mocks.findUnique } }) }));
-vi.mock("@/app/actions/getCurrentUser", () => ({
+vi.mock("@/server/queries/getCurrentUser", () => ({
   default: mocks.getCurrentUser,
 }));
 vi.mock("@/server/platform/logger", () => ({

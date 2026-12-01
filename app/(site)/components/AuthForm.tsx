@@ -1,6 +1,6 @@
 "use client";
 
-import { getApiErrorMessage } from "@/app/utils/api-error";
+import { getApiErrorMessage } from "@/server/platform/api-error";
 
 import axios from "axios";
 import Link from "next/link";
@@ -12,10 +12,10 @@ import { FiArrowRight, FiEye, FiEyeOff, FiLoader } from "react-icons/fi";
 import { toast } from "react-hot-toast";
 import { signIn, useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import type { AuthFormValues } from "@/app/types/forms";
-import { loginCredentialsSchema, registrationSchema } from "@/app/schemas/account";
-import { MAX_PASSWORD_BYTES, MIN_PASSWORD_LENGTH, PASSWORD_REQUIREMENTS } from "@/app/schemas/password";
-import { validationMessage } from "@/app/schemas/common";
+import type { AuthFormValues } from "@/domain/types/forms";
+import { loginCredentialsSchema, registrationSchema } from "@/domain/schemas/account";
+import { MAX_PASSWORD_BYTES, MIN_PASSWORD_LENGTH, PASSWORD_REQUIREMENTS } from "@/domain/schemas/password";
+import { validationMessage } from "@/domain/schemas/common";
 
 type Variant = "LOGIN" | "REGISTER";
 

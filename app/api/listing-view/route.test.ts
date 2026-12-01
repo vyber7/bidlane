@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   transaction: vi.fn(),
 }));
 
-vi.mock("@/app/actions/getCurrentUser", () => ({
+vi.mock("@/server/queries/getCurrentUser", () => ({
   default: mocks.getCurrentUser,
 }));
 vi.mock("@/server/platform/native-repositories", () => ({

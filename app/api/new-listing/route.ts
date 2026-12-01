@@ -1,6 +1,6 @@
 import { submitDraft } from "@/app/libs/listing-submission";
-import { submitDraftSchema } from "@/app/schemas/listing-draft";
-import getCurrentUser from "@/app/actions/getCurrentUser";
+import { submitDraftSchema } from "@/domain/schemas/listing-draft";
+import getCurrentUser from "@/server/queries/getCurrentUser";
 import { NextResponse } from "next/server";
 import { logger } from "@/server/platform/logger";
 import { apiErrorResponse, errorResponse, parseApiInput, readJsonObject } from "@/server/platform/api-request";

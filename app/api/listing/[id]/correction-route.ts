@@ -1,4 +1,4 @@
-import getCurrentUser from "@/app/actions/getCurrentUser";
+import getCurrentUser from "@/server/queries/getCurrentUser";
 import { apiErrorResponse, errorResponse, readJsonObject, requireListingId } from "@/server/platform/api-request";
 import { logger } from "@/server/platform/logger";
 import { correctListing, type Correction, type CorrectionResult } from "@/app/libs/listing-correction";

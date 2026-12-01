@@ -1,7 +1,7 @@
 "use client";
 
 import LocalTime from "@/app/components/LocalTime";
-import { getApiErrorMessage } from "@/app/utils/api-error";
+import { getApiErrorMessage } from "@/server/platform/api-error";
 
 import axios from "axios";
 import Image from "next/image";
@@ -23,7 +23,7 @@ import {
   FiX,
 } from "react-icons/fi";
 import { logger } from "@/server/platform/logger";
-import { profileSchema } from "@/app/schemas/account";
+import { profileSchema } from "@/domain/schemas/account";
 
 type ProfileUser = {
   name: string;

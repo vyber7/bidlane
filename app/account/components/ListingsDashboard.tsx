@@ -16,15 +16,15 @@ import {
 } from "react-icons/fi";
 import { userChannel } from "@/server/realtime/catalog";
 import { useRealtimeEvent } from "@/server/realtime/client";
-import { deserializeListing } from "@/app/utils/listing-serialization";
+import { deserializeListing } from "@/domain/utils/listing-serialization";
 import type { AuctionGroup } from "@/domain/listing/listing-capabilities";
 import useTrackedAuctions, { type TrackedAuction } from "./useTrackedAuctions";
 import AccountListingBox, { type AccountListing } from "./AccountListingBox";
 import AccountTabs, { updateAccountUrl } from "./AccountTabs";
 import useUndo from "@/app/hooks/useUndo";
 import UndoNotice from "@/app/components/UndoNotice";
-import { getApiErrorMessage } from "@/app/utils/api-error";
-import type { WatchlistResponse } from "@/app/types/auction-events";
+import { getApiErrorMessage } from "@/server/platform/api-error";
+import type { WatchlistResponse } from "@/domain/types/auction-events";
 
 /** How long a local Watchlist change outranks contradicting Real-time updates. */
 const WATCH_INTENT_MS = 30_000;

@@ -1,5 +1,5 @@
 import { publicListingSnapshot, type PublicListing } from "@/domain/listing/listing-codec";
-import type { ListingEvent } from "@/app/types/auction-events";
+import type { ListingEvent } from "@/domain/types/auction-events";
 
 export function serializeListing(listing: PublicListing): ListingEvent {
   return {

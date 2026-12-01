@@ -4,7 +4,7 @@ import type { BidOutcome } from "@/app/libs/auction-commands";
 
 const mocks = vi.hoisted(() => ({ getCurrentUser: vi.fn(), placeBid: vi.fn() }));
 
-vi.mock("@/app/actions/getCurrentUser", () => ({ default: mocks.getCurrentUser }));
+vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.getCurrentUser }));
 vi.mock("@/app/libs/auction-commands", () => ({ placeBid: mocks.placeBid }));
 
 import { POST } from "./route";

@@ -1,4 +1,4 @@
-import type { AuctionBid, BidWithListing } from "@/app/types/account";
+import type { AuctionBid, BidWithListing } from "@/domain/types/account";
 import { transactionHref } from "@/domain/listing/transaction-completion";
 import { listingGroup, transactionAccess, type AuctionGroup } from "@/domain/listing/listing-capabilities";
 import { toPublicListing, type PublicListing } from "@/domain/listing/listing-codec";

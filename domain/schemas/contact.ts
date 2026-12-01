@@ -1,4 +1,4 @@
-import { z } from "@/app/schemas/zod";
+import { z } from "@/domain/schemas/zod";
 
 export const contactTopics = [
   "Selling a vehicle",

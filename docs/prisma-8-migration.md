@@ -342,7 +342,7 @@ then batch only the seller/winner contact fields required for handoff. Public
 seller profiles expose verification as a boolean. Public and seller listing
 payloads retain their explicit field allowlists and owner/admin checks.
 Application model types now derive from the emitted v8 contract through
-`app/types/database.ts`; Prisma 6 filter/payload types are no longer used by
+`domain/types/database.ts`; Prisma 6 filter/payload types are no longer used by
 application callers.
 
 The remaining complete-listing PATCH now uses the native authoring repository,

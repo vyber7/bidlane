@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import getCurrentUser from "@/app/actions/getCurrentUser";
+import getCurrentUser from "@/server/queries/getCurrentUser";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
 import { logger } from "@/server/platform/logger";
 import { canViewListing } from "@/app/libs/listing-review";

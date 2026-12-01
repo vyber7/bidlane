@@ -1,4 +1,4 @@
-import getCurrentUser from "@/app/actions/getCurrentUser";
+import getCurrentUser from "@/server/queries/getCurrentUser";
 import { apiErrorResponse, errorResponse } from "@/server/platform/api-request";
 import { requestEmailVerification } from "@/app/libs/email-verification";
 import { logger } from "@/server/platform/logger";

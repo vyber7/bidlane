@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import ListingDrafts from "@/app/account/components/ListingDrafts";
 import { serializeDraft } from "@/app/libs/listing-submission";
 import ListingsDashboard from "@/app/account/components/ListingsDashboard";
-import { getAccountUser } from "@/app/account/lib/current-user";
+import { getAccountUser } from "@/server/queries/current-user";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
 import { getReadRepositories } from "@/server/platform/read-repositories";
 import { toSellerListing } from "@/domain/listing/listing-codec";

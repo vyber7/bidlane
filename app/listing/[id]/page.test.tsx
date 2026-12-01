@@ -6,10 +6,10 @@ import Link from "next/link";
 
 const mocks = vi.hoisted(() => ({ listing: vi.fn(), user: vi.fn(), comments: vi.fn(), bids: vi.fn(), live: vi.fn(), seller: vi.fn(), editor: vi.fn() }));
 vi.mock("@/server/platform/read-repositories", () => ({ getReadRepositories: () => ({ listings: { find: mocks.listing }, sellers: { identity: mocks.seller } }) }));
-vi.mock("@/app/actions/getCurrentUser", () => ({ default: mocks.user }));
-vi.mock("@/app/actions/getComments", () => ({ default: mocks.comments }));
-vi.mock("@/app/actions/getBids", () => ({ default: mocks.bids }));
-vi.mock("@/app/actions/getLiveAuctions", () => ({ default: mocks.live }));
+vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));
+vi.mock("@/server/queries/getComments", () => ({ default: mocks.comments }));
+vi.mock("@/server/queries/getBids", () => ({ default: mocks.bids }));
+vi.mock("@/server/queries/getLiveAuctions", () => ({ default: mocks.live }));
 vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("not-found"); } }));
 vi.mock("./components/Comments", () => ({ default: () => <section id="comments">Comments</section> }));
 vi.mock("./components/AuctionStatusBar", () => ({ default: () => <div>Public auction actions</div> }));

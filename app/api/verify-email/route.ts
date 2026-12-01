@@ -1,4 +1,4 @@
-import { z } from "@/app/schemas/zod";
+import { z } from "@/domain/schemas/zod";
 import { apiErrorResponse, errorResponse, parseApiInput, readJsonObject } from "@/server/platform/api-request";
 import { confirmEmailVerification } from "@/app/libs/email-verification";
 import { logger } from "@/server/platform/logger";

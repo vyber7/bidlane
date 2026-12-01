@@ -1,13 +1,13 @@
 "use client";
 
-import { getApiErrorMessage } from "@/app/utils/api-error";
+import { getApiErrorMessage } from "@/server/platform/api-error";
 
 import axios from "axios";
 import { useState } from "react";
 import toast from "react-hot-toast";
 import { userChannel } from "@/server/realtime/catalog";
 import { useRealtimeEvent } from "@/server/realtime/client";
-import type { WatchlistResponse } from "@/app/types/auction-events";
+import type { WatchlistResponse } from "@/domain/types/auction-events";
 
 export default function useWatchlist({
   listingId,

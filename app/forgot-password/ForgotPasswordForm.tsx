@@ -2,8 +2,8 @@
 import axios from "axios";
 import Link from "next/link";
 import { useId, useRef, useState } from "react";
-import { passwordResetRequestSchema } from "@/app/schemas/password-reset";
-import { getApiErrorMessage } from "@/app/utils/api-error";
+import { passwordResetRequestSchema } from "@/domain/schemas/password-reset";
+import { getApiErrorMessage } from "@/server/platform/api-error";
 
 export default function ForgotPasswordForm() {
   const [email, setEmail] = useState("");

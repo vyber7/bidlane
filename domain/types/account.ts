@@ -1,7 +1,7 @@
 import type { CompletionFields, TransactionCompletion } from "@/domain/listing/transaction-completion";
 import type { AuctionGroup } from "@/domain/listing/listing-capabilities";
 import type { PublicListing } from "@/domain/listing/listing-codec";
-import type { Bid, Listing } from "@/app/types/database";
+import type { Bid, Listing } from "@/domain/types/database";
 
 /** A bid with its Listing, as the account bid summaries read it. */
 export type BidWithListing = Bid & { listing: Listing };

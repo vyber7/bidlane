@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_INTEGER } from "@/app/schemas/common";
+import { MAX_INTEGER } from "@/domain/schemas/common";
 import { auctionNow, makeListing } from "@/app/test/auction-fixtures";
 import {
   auctionPhase,

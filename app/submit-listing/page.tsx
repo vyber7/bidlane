@@ -1,13 +1,13 @@
 import { getNativeRepositories } from "@/server/platform/native-repositories";
 import { serializeDraft } from "@/app/libs/listing-submission";
-import { listingIdSchema } from "@/app/schemas/common";
+import { listingIdSchema } from "@/domain/schemas/common";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
-import getCurrentUser from "@/app/actions/getCurrentUser";
+import getCurrentUser from "@/server/queries/getCurrentUser";
 import type { Metadata } from "next";
 import SubmitForm from "./components/SubmitForm";
 import Aside from "./components/Aside";
-import getSoldAuctions from "../actions/getSoldAuctions";
+import getSoldAuctions from "@/server/queries/getSoldAuctions";
 
 export const dynamic = "force-dynamic";
 

@@ -9,7 +9,7 @@ import { nativeAuthAdapter } from "./auth-adapter";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
 import { githubUserinfo } from "./github-userinfo";
 import { enforceAbuseLimit } from "@/server/quotas/abuse-limits";
-import { loginCredentialsSchema } from "@/app/schemas/account";
+import { loginCredentialsSchema } from "@/domain/schemas/account";
 import { ApiRequestError } from "@/server/platform/api-request";
 import { findUsersByEmailIdentity } from "./email-identity";
 
