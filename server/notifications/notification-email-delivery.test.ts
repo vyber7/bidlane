@@ -3,8 +3,8 @@ import { auctionNow, makeListing } from "@/app/test/auction-fixtures";
 import type { Notification } from "@/domain/types/database";
 
 const mocks = vi.hoisted(() => ({ findMany: vi.fn(), findUnique: vi.fn(), claim: vi.fn(), prepare: vi.fn(), finish: vi.fn(), attempts: vi.fn(), listing: vi.fn(), send: vi.fn(), config: vi.fn(), warn: vi.fn() }));
-vi.mock("@/app/libs/native-repositories", () => ({ getNativeRepositories: () => ({ notificationEmails: { candidates: mocks.findMany, find: mocks.findUnique, claim: mocks.claim, prepare: mocks.prepare, finish: mocks.finish, attempts: mocks.attempts, listing: mocks.listing } }) }));
-vi.mock("@/app/libs/logger", () => ({ logger: { warn: mocks.warn } }));
+vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({ notificationEmails: { candidates: mocks.findMany, find: mocks.findUnique, claim: mocks.claim, prepare: mocks.prepare, finish: mocks.finish, attempts: mocks.attempts, listing: mocks.listing } }) }));
+vi.mock("@/server/platform/logger", () => ({ logger: { warn: mocks.warn } }));
 vi.mock("./outbid-email", async (importOriginal) => ({ ...await importOriginal<typeof import("./outbid-email")>(), sendOutbidEmail: mocks.send, sendEmail: mocks.send, getEmailConfiguration: mocks.config }));
 import { sendNotificationEmails } from "./notification-email-delivery";
 import { buildOutbidEmail } from "@/domain/notifications/outbid-email";

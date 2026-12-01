@@ -5,11 +5,11 @@ const mocks = vi.hoisted(() => ({
   findUnique: vi.fn(),
 }));
 
-vi.mock("@/app/libs/native-repositories", () => ({ getNativeRepositories: () => ({ listingAuthoring: { find: mocks.findUnique } }) }));
+vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({ listingAuthoring: { find: mocks.findUnique } }) }));
 vi.mock("@/server/queries/getCurrentUser", () => ({
   default: mocks.getCurrentUser,
 }));
-vi.mock("@/app/libs/logger", () => ({
+vi.mock("@/server/platform/logger", () => ({
   logger: { error: vi.fn() },
 }));
 

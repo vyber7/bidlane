@@ -4,11 +4,11 @@ import { makeListing } from "@/app/test/auction-fixtures";
 import { toPublicListing, type PublicListing, type SellerListing } from "@/domain/listing/listing-codec";
 
 const mocks = vi.hoisted(() => ({ find: vi.fn(), latestBids: vi.fn(), watchlist: vi.fn(), user: vi.fn(), drafts: vi.fn(), browser: vi.fn(), featured: vi.fn(), dashboard: vi.fn() }));
-vi.mock("@/app/libs/native-repositories", () => ({
+vi.mock("@/server/platform/native-repositories", () => ({
   getNativeRepositories: () => ({ drafts: { list: mocks.drafts }, engagement: { watchlist: mocks.watchlist } }),
   withNativeTransaction: () => { throw new Error("Unexpected native transaction in this test"); },
 }));
-vi.mock("@/app/libs/read-repositories", () => ({ getReadRepositories: () => ({ listings: { public: mocks.find, live: mocks.find, sold: mocks.find, owned: mocks.find }, bids: { latestForListings: mocks.latestBids } }) }));
+vi.mock("@/server/platform/read-repositories", () => ({ getReadRepositories: () => ({ listings: { public: mocks.find, live: mocks.find, sold: mocks.find, owned: mocks.find }, bids: { latestForListings: mocks.latestBids } }) }));
 vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));
 vi.mock("@/server/queries/current-user", () => ({ getAccountUser: mocks.user }));
 vi.mock("@/app/(site)/components/AuctionBrowser", () => ({ default: ({ listings }: { listings: PublicListing[] }) => { mocks.browser(listings); return null; } }));

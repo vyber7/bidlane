@@ -1,4 +1,4 @@
-import { getNativeRepositories } from "@/app/libs/native-repositories";
+import { getNativeRepositories } from "@/server/platform/native-repositories";
 import { serializeDraft } from "@/app/libs/listing-submission";
 import { listingIdSchema } from "@/domain/schemas/common";
 import { notFound, redirect } from "next/navigation";

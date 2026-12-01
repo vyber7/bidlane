@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import bcrypt from "bcrypt";
-import { getNativeRepositories, withNativeTransaction } from "@/app/libs/native-repositories";
-import { ApiRequestError } from "@/app/libs/api-request";
+import { getNativeRepositories, withNativeTransaction } from "@/server/platform/native-repositories";
+import { ApiRequestError } from "@/server/platform/api-request";
 import { getEmailConfiguration } from "@/server/notifications/outbid-email";
 import { normalizeEmail } from "@/server/platform/email";
 

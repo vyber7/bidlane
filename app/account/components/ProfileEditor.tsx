@@ -22,7 +22,7 @@ import {
   FiUser,
   FiX,
 } from "react-icons/fi";
-import { logger } from "@/app/libs/logger";
+import { logger } from "@/server/platform/logger";
 import { profileSchema } from "@/domain/schemas/account";
 
 type ProfileUser = {

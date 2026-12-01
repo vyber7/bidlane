@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeListing } from "@/app/test/auction-fixtures";
 
 const publicListings = vi.hoisted(() => vi.fn());
-vi.mock("./libs/read-repositories", () => ({ getReadRepositories: () => ({ listings: { public: publicListings } }) }));
+vi.mock("@/server/platform/read-repositories", () => ({ getReadRepositories: () => ({ listings: { public: publicListings } }) }));
 
 import sitemap from "./sitemap";
 import robots from "./robots";

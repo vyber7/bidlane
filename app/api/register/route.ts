@@ -1,12 +1,12 @@
 import bcrypt from "bcrypt";
 
-import { getNativeRepositories } from "@/app/libs/native-repositories";
+import { getNativeRepositories } from "@/server/platform/native-repositories";
 import { NextResponse } from "next/server";
-import { logger } from "@/app/libs/logger";
+import { logger } from "@/server/platform/logger";
 import { MongoServerError } from "mongodb";
-import { apiErrorResponse, errorResponse, parseApiInput, readJsonObject } from "@/app/libs/api-request";
+import { apiErrorResponse, errorResponse, parseApiInput, readJsonObject } from "@/server/platform/api-request";
 import { registrationSchema } from "@/domain/schemas/account";
-import { enforceAbuseLimit } from "@/app/libs/abuse-limits";
+import { enforceAbuseLimit } from "@/server/quotas/abuse-limits";
 import { assertEmailAvailable } from "@/server/auth/email-identity";
 
 export async function POST(request: Request) {

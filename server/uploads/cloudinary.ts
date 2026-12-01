@@ -1,6 +1,6 @@
-// app/libs/cloudinary.ts or lib/cloudinary.ts
+// server/uploads/cloudinary.ts
 import { v2 as cloudinary } from "cloudinary";
-import { logger } from "./logger";
+import { logger } from "@/server/platform/logger";
 
 interface CloudinaryResource {
   public_id: string;

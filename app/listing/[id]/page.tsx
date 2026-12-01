@@ -1,4 +1,4 @@
-import { getReadRepositories } from "../../libs/read-repositories";
+import { getReadRepositories } from "@/server/platform/read-repositories";
 import Description from "./components/Description";
 import Comments from "./components/Comments";
 import getComments from "@/server/queries/getComments";

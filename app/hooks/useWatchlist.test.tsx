@@ -9,7 +9,7 @@ vi.mock("axios", async (importOriginal) => {
   return { ...actual, default: { ...actual.default, post: mocks.post } };
 });
 vi.mock("react-hot-toast", () => ({ default: { error: vi.fn() } }));
-import { installFakeRealtime, type FakeRealtime } from "@/app/libs/realtime/testing";
+import { installFakeRealtime, type FakeRealtime } from "@/server/realtime/testing";
 import useWatchlist from "./useWatchlist";
 
 let realtime: FakeRealtime;

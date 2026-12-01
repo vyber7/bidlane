@@ -10,7 +10,7 @@ import Image from "next/image";
 import axios from "axios";
 import toast from "react-hot-toast";
 import clsx from "clsx";
-import { logger } from "@/app/libs/logger";
+import { logger } from "@/server/platform/logger";
 import { MAX_LISTING_PHOTOS } from "@/domain/schemas/listing";
 import { formatCount } from "@/domain/utils/format";
 

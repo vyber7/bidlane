@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiRequestError } from "@/app/libs/api-request";
+import { ApiRequestError } from "@/server/platform/api-request";
 import type { BidOutcome } from "@/app/libs/auction-commands";
 
 const mocks = vi.hoisted(() => ({ getCurrentUser: vi.fn(), placeBid: vi.fn() }));

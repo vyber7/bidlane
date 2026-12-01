@@ -5,9 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ getCurrentUser: vi.fn(), postComment: vi.fn(), error: vi.fn() }));
 vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.getCurrentUser }));
 vi.mock("@/app/libs/engagement-commands", () => ({ postComment: mocks.postComment }));
-vi.mock("@/app/libs/logger", () => ({ logger: { error: mocks.error } }));
+vi.mock("@/server/platform/logger", () => ({ logger: { error: mocks.error } }));
 
-import { ApiRequestError } from "@/app/libs/api-request";
+import { ApiRequestError } from "@/server/platform/api-request";
 import { POST } from "./route";
 
 const listingId = "abcdef0123456789abcdef01";

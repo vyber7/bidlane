@@ -1,7 +1,7 @@
 import { sendRecoveryEmails } from "@/server/notifications/recovery-email-delivery";
 import { getEmailConfiguration } from "@/server/notifications/outbid-email";
-import { errorResponse } from "@/app/libs/api-request";
-import { logger } from "@/app/libs/logger";
+import { errorResponse } from "@/server/platform/api-request";
+import { logger } from "@/server/platform/logger";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 export async function GET(request: Request) {

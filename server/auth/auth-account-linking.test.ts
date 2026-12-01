@@ -9,7 +9,7 @@ import type { OAuthConfig } from "next-auth/providers/oauth";
 const mocks = vi.hoisted(() => ({
   findUser: vi.fn(), findUsers: vi.fn(), findEmail: vi.fn(), createUser: vi.fn(), updateUser: vi.fn(), findAccount: vi.fn(), createAccount: vi.fn(),
 }));
-vi.mock("@/app/libs/native-repositories", () => {
+vi.mock("@/server/platform/native-repositories", () => {
   const repositories = {
     users: { byId: mocks.findUser, sessionIdentity: mocks.findUser, emailMatches: mocks.findUsers, emailExists: mocks.findEmail, create: mocks.createUser, updateAuthProfile: mocks.updateUser },
     accounts: { userId: mocks.findAccount, link: mocks.createAccount },

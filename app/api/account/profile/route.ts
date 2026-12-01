@@ -1,9 +1,9 @@
-import { assertOwnedAssets } from "@/app/libs/uploaded-assets";
+import { assertOwnedAssets } from "@/server/uploads/uploaded-assets";
 import { NextResponse } from "next/server";
 import getCurrentUser from "@/server/queries/getCurrentUser";
-import { getNativeRepositories } from "@/app/libs/native-repositories";
-import { logger } from "@/app/libs/logger";
-import { apiErrorResponse, errorResponse, parseApiInput, readJsonObject } from "@/app/libs/api-request";
+import { getNativeRepositories } from "@/server/platform/native-repositories";
+import { logger } from "@/server/platform/logger";
+import { apiErrorResponse, errorResponse, parseApiInput, readJsonObject } from "@/server/platform/api-request";
 import { profileSchema } from "@/domain/schemas/account";
 
 export async function PATCH(request: Request) {

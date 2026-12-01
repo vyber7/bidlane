@@ -3,8 +3,8 @@ import { transactionCompletion } from "@/domain/listing/transaction-completion";
 
 const mocks = vi.hoisted(() => ({ user: vi.fn(), find: vi.fn(), confirm: vi.fn() }));
 vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));
-vi.mock("@/app/libs/native-repositories", () => ({ getNativeRepositories: () => ({ completion: { find: mocks.find, confirm: mocks.confirm } }) }));
-vi.mock("@/app/libs/logger", () => ({ logger: { error: vi.fn() } }));
+vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({ completion: { find: mocks.find, confirm: mocks.confirm } }) }));
+vi.mock("@/server/platform/logger", () => ({ logger: { error: vi.fn() } }));
 import { GET, PATCH } from "./route";
 
 const id = "abcdef0123456789abcdef01";

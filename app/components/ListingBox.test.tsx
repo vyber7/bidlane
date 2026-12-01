@@ -4,7 +4,7 @@ import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { auctionNow, makePublicListing as makeListing } from "@/app/test/auction-fixtures";
-import { installFakeRealtime } from "@/app/libs/realtime/testing";
+import { installFakeRealtime } from "@/server/realtime/testing";
 import ListingBox from "./ListingBox";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), usePathname: () => "/" }));

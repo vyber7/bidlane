@@ -14,9 +14,9 @@ export default defineConfig([
   },
   {
     files: ["{app,domain,server}/**/*.{js,jsx,mjs,ts,tsx}"],
-    ignores: ["app/libs/realtime/pusher-*-transport.ts"],
+    ignores: ["server/realtime/pusher-*-transport.ts"],
     rules: {
-      // Real-time updates go through the event channel in app/libs/realtime.
+      // Real-time updates go through the event channel in server/realtime.
       // Only its Pusher transports talk to Pusher.
       "no-restricted-imports": ["error", {
         paths: [{
@@ -25,7 +25,7 @@ export default defineConfig([
         }],
         patterns: [{
           group: ["pusher", "pusher/*", "pusher-js", "pusher-js/*"],
-          message: "Publish with app/libs/realtime/server or subscribe with app/libs/realtime/client instead.",
+          message: "Publish with server/realtime/server or subscribe with server/realtime/client instead.",
         }, {
           group: ["zod/*"],
           message: "Import z from @/domain/schemas/zod, which turns off zod's eval probe for our Content Security Policy.",

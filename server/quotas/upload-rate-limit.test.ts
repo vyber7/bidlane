@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ read: vi.fn(), consume: vi.fn(), deleteExpired: vi.fn() }));
-vi.mock("./native-repositories", () => ({ getNativeRepositories: () => ({ quotas: { upload: mocks } }) }));
+vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({ quotas: { upload: mocks } }) }));
 import { uploadRetryAfter } from "./upload-rate-limit";
 const now = Date.UTC(2026, 10, 2);
 beforeEach(() => { vi.clearAllMocks(); mocks.read.mockResolvedValue(null); mocks.deleteExpired.mockResolvedValue({ count: 0 }); mocks.consume.mockImplementation(async (id: string, expiresAt: Date) => ({ id, expiresAt, count: 1 })); });

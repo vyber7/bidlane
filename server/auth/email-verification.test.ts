@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MongoServerError } from "mongodb";
 const mocks = vi.hoisted(() => ({ findUnique: vi.fn(), findByTokenHash: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn(), updateMany: vi.fn(), fetch: vi.fn() }));
-vi.mock("@/app/libs/native-repositories", () => ({
+vi.mock("@/server/platform/native-repositories", () => ({
   getNativeRepositories: () => ({ emailVerifications: { find: mocks.findUnique } }),
   withNativeTransaction: async (fn: (tx: unknown) => unknown) => fn({ emailVerifications: { find: mocks.findUnique, findByTokenHash: mocks.findByTokenHash, replace: mocks.upsert, claim: mocks.deleteMany, verifyUser: mocks.updateMany } }),
 }));

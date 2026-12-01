@@ -1,4 +1,4 @@
-import { getNativeRepositories } from "./native-repositories";
+import { getNativeRepositories } from "@/server/platform/native-repositories";
 
 async function quotaRetryAfter(key: string, limit: number, windowMs: number, now: number, mode: "check" | "consume" = "consume") {
   const window = Math.floor(now / windowMs);

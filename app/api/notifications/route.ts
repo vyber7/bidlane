@@ -1,9 +1,9 @@
 import getCurrentUser from "@/server/queries/getCurrentUser";
-import { getNativeRepositories } from "@/app/libs/native-repositories";
+import { getNativeRepositories } from "@/server/platform/native-repositories";
 import { getNotificationFeed } from "@/server/queries/notifications";
-import { ApiRequestError, apiErrorResponse, errorResponse, readJsonObject } from "@/app/libs/api-request";
+import { ApiRequestError, apiErrorResponse, errorResponse, readJsonObject } from "@/server/platform/api-request";
 import { publishNotificationChanges } from "@/server/notifications/notifications";
-import { logger } from "@/app/libs/logger";
+import { logger } from "@/server/platform/logger";
 import type { NotificationReadScope, NotificationSummary } from "@/domain/types/account";
 
 const objectId = /^[a-f\d]{24}$/i;

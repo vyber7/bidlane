@@ -46,7 +46,7 @@ const fakeRepositories = vi.hoisted(() => () => ({
     },
   },
 }));
-vi.mock("./native-repositories", () => ({
+vi.mock("@/server/platform/native-repositories", () => ({
   getNativeRepositories: fakeRepositories,
   withNativeTransaction: async (operation: (repositories: ReturnType<typeof fakeRepositories>) => unknown) => {
     if (store.transactionError) throw store.transactionError;

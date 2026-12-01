@@ -9,7 +9,7 @@ import { toast } from "react-hot-toast";
 import { useState, useSyncExternalStore } from "react";
 import Button from "@/app/components/Button";
 import { useRouter } from "next/navigation";
-import { logger } from "@/app/libs/logger";
+import { logger } from "@/server/platform/logger";
 import type { AuctionStartFormValues } from "@/domain/types/forms";
 
 interface AuctionStartFormProps {

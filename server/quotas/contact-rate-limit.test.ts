@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ read: vi.fn(), consume: vi.fn(), deleteExpired: vi.fn() }));
-vi.mock("./native-repositories", () => ({ getNativeRepositories: () => ({ quotas: { contact: mocks } }) }));
+vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({ quotas: { contact: mocks } }) }));
 import { contactRetryAfter } from "./contact-rate-limit";
 const now = Date.UTC(2026, 10, 2);
 beforeEach(() => {

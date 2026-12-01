@@ -27,7 +27,7 @@ const state = vi.hoisted(() => ({
   save: vi.fn(),
 }));
 const sessions = new AsyncLocalStorage<{ user: { email: string } } | null>();
-vi.mock("@/app/libs/prismadb-v8", () => ({
+vi.mock("@/server/platform/prismadb-v8", () => ({
   getDatabaseV8: () => {
     if (!state.connection)
       throw new Error("Local read database is not initialized");
@@ -37,10 +37,10 @@ vi.mock("@/app/libs/prismadb-v8", () => ({
 vi.mock("@/server/queries/getSession", () => ({
   getSession: async () => sessions.getStore() ?? null,
 }));
-vi.mock("@/app/libs/logger", () => ({
+vi.mock("@/server/platform/logger", () => ({
   logger: { warn: vi.fn(), error: vi.fn() },
 }));
-vi.mock("@/app/libs/server-upload", () => ({ saveUploadedFile: state.save }));
+vi.mock("@/server/uploads/server-upload", () => ({ saveUploadedFile: state.save }));
 import { makeListing } from "@/app/test/auction-fixtures";
 import { canViewListing } from "@/app/libs/listing-review";
 import { toPublicListing, toSellerListing } from "@/domain/listing/listing-codec";
@@ -54,7 +54,7 @@ import { GET as overview } from "@/app/api/admin/overview/route";
 import { PATCH as edit } from "@/app/api/listing/[id]/route";
 import { POST as upload } from "@/app/api/uploads/route";
 import { POST as start } from "@/app/api/auction-start/route";
-import { installServerTransport } from "@/app/libs/realtime/server";
+import { installServerTransport } from "@/server/realtime/server";
 
 // Real-time updates reach the spy through the event channel's transport,
 // with the same wire arguments Pusher receives.

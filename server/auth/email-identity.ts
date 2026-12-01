@@ -1,5 +1,5 @@
-import { getNativeRepositories } from "@/app/libs/native-repositories";
-import { ApiRequestError, parseApiInput } from "@/app/libs/api-request";
+import { getNativeRepositories } from "@/server/platform/native-repositories";
+import { ApiRequestError, parseApiInput } from "@/server/platform/api-request";
 import { normalizeEmail } from "@/server/platform/email";
 import { registrationSchema } from "@/domain/schemas/account";
 

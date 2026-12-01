@@ -318,7 +318,7 @@ Mail calls are mocked; no test sends email.
 ## Typed application reads
 
 `prisma/reads/repositories.ts` uses the installed v8 chained API through the
-same `getDatabaseV8` pool. `app/libs/read-repositories.ts` provides these readers
+same `getDatabaseV8` pool. `server/platform/read-repositories.ts` provides these readers
 to home/detail pages, live/sold sidebars, seller profiles, account listings,
 bid summaries, shipments, and admin counts. Queries use `.where()`, `.select()`,
 `.orderBy()`, `.limit()`, `.offset()`, `.include()`, and `.all()`/`.first()`.
@@ -616,7 +616,7 @@ coordinated application/schema rollout against the intended target.
 ## Client and transaction boundary
 
 Server code obtains the shared pool through `getDatabaseV8` from
-`app/libs/prismadb-v8.ts`. It lazily creates a client and reuses it through
+`server/platform/prismadb-v8.ts`. It lazily creates a client and reuses it through
 development reloads. The shared factory in `prisma/v8/client.ts` binds the typed
 ORM and native driver to the same named database and connection pool. It
 rejects URLs without a database name. Use `close()` for short-lived tools.
@@ -628,7 +628,7 @@ session)`. Every native operation must receive `{ session }` and execute
 sequentially. ORM queries inside that callback do **not** join its session.
 The driver may retry the callback, so publish Pusher events and send emails only
 after the transaction promise resolves. Application code uses
-`withNativeTransaction` from `app/libs/native-repositories.ts`, which binds
+`withNativeTransaction` from `server/platform/native-repositories.ts`, which binds
 every repository operation to that session automatically. Password-reset
 request queuing and redemption both use this boundary, including the native
 `User` credential update and its `updatedAt` timestamp.

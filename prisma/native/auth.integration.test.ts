@@ -29,7 +29,7 @@ const state = vi.hoisted(() => ({
   connection: undefined as DatabaseV8 | undefined,
   session: null as { user: { email: string; role?: string } } | null,
 }));
-vi.mock("@/app/libs/prismadb-v8", () => ({
+vi.mock("@/server/platform/prismadb-v8", () => ({
   getDatabaseV8: () => {
     if (!state.connection)
       throw new Error("Local auth database is not initialized");

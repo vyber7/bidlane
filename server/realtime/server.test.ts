@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ warn: vi.fn() }));
-vi.mock("@/app/libs/logger", () => ({ logger: { warn: mocks.warn } }));
+vi.mock("@/server/platform/logger", () => ({ logger: { warn: mocks.warn } }));
 
 import { listingChannel, userChannel } from "./catalog";
 import { notificationsChanged, publish } from "./server";

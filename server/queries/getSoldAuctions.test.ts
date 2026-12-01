@@ -7,8 +7,8 @@ const mocks = vi.hoisted(() => ({
   logger: { error: vi.fn() },
 }));
 
-vi.mock("@/app/libs/read-repositories", () => ({ getReadRepositories: () => ({ listings: { sold: mocks.findMany } }) }));
-vi.mock("@/app/libs/logger", () => ({ logger: mocks.logger }));
+vi.mock("@/server/platform/read-repositories", () => ({ getReadRepositories: () => ({ listings: { sold: mocks.findMany } }) }));
+vi.mock("@/server/platform/logger", () => ({ logger: mocks.logger }));
 
 import getSoldAuctions from "./getSoldAuctions";
 

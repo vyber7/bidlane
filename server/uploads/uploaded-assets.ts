@@ -1,5 +1,5 @@
-import { getNativeRepositories } from "./native-repositories";
-import { ApiRequestError } from "./api-request";
+import { getNativeRepositories } from "@/server/platform/native-repositories";
+import { ApiRequestError } from "@/server/platform/api-request";
 import type { UploadKind } from "@/domain/uploads/upload-policy";
 
 function isOwnCloudUrl(value: string) {

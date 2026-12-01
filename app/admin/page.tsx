@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getAdminOverview } from "@/server/auth/admin";
-import { ApiRequestError } from "@/app/libs/api-request";
+import { ApiRequestError } from "@/server/platform/api-request";
 import { formatAmount } from "@/domain/utils/format";
 
 export const dynamic = "force-dynamic";

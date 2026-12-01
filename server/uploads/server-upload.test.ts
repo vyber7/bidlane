@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ upload: vi.fn(), destroy: vi.fn(), register: vi.fn(), warn: vi.fn() }));
 vi.mock("./cloudinary", () => ({ default: { uploader: mocks } }));
-vi.mock("./native-repositories", () => ({ getNativeRepositories: () => ({ assets: { register: mocks.register } }) }));
-vi.mock("./logger", () => ({ logger: { warn: mocks.warn } }));
+vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({ assets: { register: mocks.register } }) }));
+vi.mock("@/server/platform/logger", () => ({ logger: { warn: mocks.warn } }));
 import { saveUploadedFile } from "./server-upload";
 import { MAX_UPLOAD_BYTES } from "@/domain/uploads/upload-policy";
 const input = { userId: "seller", kind: "PHOTO" as const, file: new File(["image bytes"], "image.jpg") };

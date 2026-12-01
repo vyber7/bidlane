@@ -1,5 +1,5 @@
-import { getReadRepositories } from "@/app/libs/read-repositories";
-import { logger } from "@/app/libs/logger";
+import { getReadRepositories } from "@/server/platform/read-repositories";
+import { logger } from "@/server/platform/logger";
 import { toPublicListing } from "@/domain/listing/listing-codec";
 
 async function getLiveAuctions() {

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { finalizeExpiredAuctions } from "@/app/libs/auction-finalization";
-import { logger } from "@/app/libs/logger";
-import { errorResponse } from "@/app/libs/api-request";
+import { logger } from "@/server/platform/logger";
+import { errorResponse } from "@/server/platform/api-request";
 
 export const dynamic = "force-dynamic";
 

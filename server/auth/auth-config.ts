@@ -6,11 +6,11 @@ import GithubProvider from "next-auth/providers/github";
 import GoogleProvider from "next-auth/providers/google";
 import { nativeAuthAdapter } from "./auth-adapter";
 
-import { getNativeRepositories } from "@/app/libs/native-repositories";
+import { getNativeRepositories } from "@/server/platform/native-repositories";
 import { githubUserinfo } from "./github-userinfo";
-import { enforceAbuseLimit } from "@/app/libs/abuse-limits";
+import { enforceAbuseLimit } from "@/server/quotas/abuse-limits";
 import { loginCredentialsSchema } from "@/domain/schemas/account";
-import { ApiRequestError } from "@/app/libs/api-request";
+import { ApiRequestError } from "@/server/platform/api-request";
 import { findUsersByEmailIdentity } from "./email-identity";
 
 export const authOptions: AuthOptions = {

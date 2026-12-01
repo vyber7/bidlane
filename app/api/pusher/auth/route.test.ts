@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ user: vi.fn() }));
 vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));
-vi.mock("@/app/libs/logger", () => ({ logger: { error: vi.fn() } }));
-import { installFakeRealtime, type FakeRealtime } from "@/app/libs/realtime/testing";
+vi.mock("@/server/platform/logger", () => ({ logger: { error: vi.fn() } }));
+import { installFakeRealtime, type FakeRealtime } from "@/server/realtime/testing";
 import { POST } from "./route";
 const authorize = (channel = "private-user-buyer", socket = "123.456") => POST(new Request("http://localhost/api/pusher/auth", { method: "POST", body: new URLSearchParams({ socket_id: socket, channel_name: channel }) }));
 let realtime: FakeRealtime;
