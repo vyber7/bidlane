@@ -23,12 +23,23 @@ const sharedRestrictions = {
   }],
 };
 
-// Matches a layer folder through the @/ alias or a relative path.
-const layer = (name, rest = "") => `^(@/|(\\.\\./)+)${name}(/${rest}|$)`;
+// Matches a layer folder through the @/ alias or a relative path, including
+// ./ from root files such as proxy.ts.
+const layer = (name, rest = "") => `^(@/|\\./|(\\.\\./)+)${name}(/${rest}|$)`;
 const restrictImports = (...layerPatterns) => ["error", {
   paths: sharedRestrictions.paths,
   patterns: [...sharedRestrictions.patterns, ...layerPatterns],
 }];
+// The Pusher transports may import Pusher but keep the layer rules and the zod rule.
+const restrictImportsAllowingPusher = (...layerPatterns) => ["error", {
+  paths: sharedRestrictions.paths,
+  patterns: [...sharedRestrictions.patterns.filter(({ group }) => !group.includes("pusher")), ...layerPatterns],
+}];
+
+const serverLayerRule = {
+  regex: layer("app"),
+  message: "The server layer imports only domain/ and prisma/. Move the code you need into server/ or domain/.",
+};
 
 const testFiles = ["**/*.test.{ts,tsx}"];
 const realtimeTransports = ["server/realtime/pusher-*-transport.ts"];
@@ -88,10 +99,13 @@ export default defineConfig([
     files: ["server/**/*.{js,jsx,mjs,ts,tsx}"],
     ignores: [...testFiles, ...realtimeTransports],
     rules: {
-      "no-restricted-imports": restrictImports({
-        regex: layer("app"),
-        message: "The server layer imports only domain/ and prisma/. Move the code you need into server/ or domain/.",
-      }),
+      "no-restricted-imports": restrictImports(serverLayerRule),
+    },
+  },
+  {
+    files: realtimeTransports,
+    rules: {
+      "no-restricted-imports": restrictImportsAllowingPusher(serverLayerRule),
     },
   },
   {

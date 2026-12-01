@@ -6,7 +6,7 @@ import { getAccountUser } from "@/server/queries/current-user";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
 import { getReadRepositories } from "@/server/platform/read-repositories";
 import { toSellerListing } from "@/domain/listing/listing-codec";
-import { reviewLabel } from "@/server/listing/listing-review";
+import { reviewLabel } from "@/domain/listing/listing-review-rules";
 
 const MyListings = async () => {
   const currentUser = await getAccountUser();

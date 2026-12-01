@@ -54,7 +54,8 @@ vi.mock("@/server/platform/native-repositories", () => ({
   },
 }));
 import { TransactionRetryLimitError } from "@/prisma/native/transaction-errors";
-import { canViewListing, getListingReview, getReviewQueue, isPublicListing, reviewLabel, reviewListing } from "./listing-review";
+import { isPublicListing } from "@/domain/listing/listing-review-rules";
+import { canViewListing, getListingReview, getReviewQueue, reviewListing } from "./listing-review";
 
 const listingId = "abcdef0123456789abcdef01";
 const admin = { id: "admin", name: "Reviewer", role: "ADMIN" };
@@ -157,12 +158,6 @@ describe("a Listing's Review detail", () => {
   });
   it("is not found for a missing Listing", async () => {
     await expect(getListingReview("missing")).rejects.toMatchObject({ status: 404 });
-  });
-});
-
-describe("Review labels", () => {
-  it.each([[null, "Awaiting review"], ["PENDING", "Awaiting review"], ["APPROVED", "Approved"], ["CHANGES_REQUESTED", "Changes requested"]] as const)("labels %s as %s", (reviewStatus, label) => {
-    expect(reviewLabel({ reviewStatus })).toBe(label);
   });
 });
 

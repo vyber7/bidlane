@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ObjectId, type Document } from "mongodb";
 import ConnectionString from "mongodb-connection-string-url";
 import { createDatabaseV8, type DatabaseV8 } from "../v8/client";
-import { isPublicListing } from "@/server/listing/listing-review";
+import { isPublicListing } from "@/domain/listing/listing-review-rules";
 import { publicListingFilter } from "../listing-visibility";
 import { auctionPhase } from "@/domain/auction/auction-lifecycle";
 import { makeListing } from "@/app/test/auction-fixtures";

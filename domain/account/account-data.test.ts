@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { auctionNow, makeListing } from "@/app/test/auction-fixtures";
-import { buildBidSummaries } from "./bids";
+import { buildBidSummaries } from "./bid-summaries";
 import type { BidWithListing } from "@/domain/types/account";
 import { buildShipments } from "./shipments";
 

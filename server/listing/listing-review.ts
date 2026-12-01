@@ -1,4 +1,4 @@
-// The Review module: Review decisions, the review queue, Review labels and
+// The Review module: Review decisions, the review queue and
 // the rule for who can see a Listing before Approval.
 
 import type { z } from "@/domain/schemas/zod";
@@ -13,10 +13,10 @@ import { auctionPhase } from "@/domain/auction/auction-lifecycle";
 import { isPublicListing } from "@/domain/listing/listing-review-rules";
 import { listingCapabilities } from "@/domain/listing/listing-capabilities";
 
-// The visibility rule and Approval requirement live in listing-review-rules,
-// which has no server dependencies so client code can use them too. The same
-// rule as a database filter lives in the data layer (prisma/listing-visibility).
-export { isApproved, isPublicListing } from "@/domain/listing/listing-review-rules";
+// The visibility rule, Approval requirement and Review labels live in
+// domain/listing/listing-review-rules, which has no server dependencies so
+// client code can use them too. The same rule as a database filter lives in
+// the data layer (prisma/listing-visibility).
 
 const refusals = {
   missing: "Listing not found.",
@@ -25,19 +25,6 @@ const refusals = {
 } as const;
 
 type ReviewableListing = Pick<Listing, "status" | "reviewStatus">;
-
-export const reviewLabels = {
-  PENDING: "Awaiting review",
-  APPROVED: "Approved",
-  CHANGES_REQUESTED: "Changes requested",
-} as const;
-
-export type ReviewLabel = (typeof reviewLabels)[keyof typeof reviewLabels];
-
-// Listings submitted before Review existed have no review status; they are Awaiting review.
-export function reviewLabel(listing: { reviewStatus: ReviewStatus | null }): ReviewLabel {
-  return reviewLabels[listing.reviewStatus ?? "PENDING"];
-}
 
 export function canViewListing(listing: ReviewableListing & { userId: string }, user: { id: string; role?: string | null } | null) {
   return isPublicListing(listing) || Boolean(user && (listing.userId === user.id || user.role === "ADMIN"));

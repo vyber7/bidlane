@@ -1,8 +1,8 @@
-// The Review module's rules for who can see a Listing. Pure and free of server
-// and database dependencies, so client code and the data layer can both use
-// them; listing-review re-exports them for app code. The same rule as a database
-// filter lives in the data layer (prisma/listing-visibility), built from the
-// status vocabulary below. Approval itself is decided in listing-capabilities.
+// The Review module's rules for who can see a Listing, and its Review labels.
+// Pure and free of server and database dependencies, so client code and the
+// data layer can both use them. The same rule as a database filter lives in
+// the data layer (prisma/listing-visibility), built from the status vocabulary
+// below. Approval itself is decided in listing-capabilities.
 
 import type { Listing } from "@/domain/types/database";
 import type { ReviewStatus } from "./listing-codec";
@@ -26,4 +26,17 @@ export const approvedStatus: ReviewStatus = "APPROVED";
 export function isPublicListing(listing: ReviewableListing) {
   return openedStatuses.includes(listing.status) ||
     (upcomingStatuses.includes(listing.status) && isApproved(listing));
+}
+
+export const reviewLabels = {
+  PENDING: "Awaiting review",
+  APPROVED: "Approved",
+  CHANGES_REQUESTED: "Changes requested",
+} as const;
+
+export type ReviewLabel = (typeof reviewLabels)[keyof typeof reviewLabels];
+
+// Listings submitted before Review existed have no review status; they are Awaiting review.
+export function reviewLabel(listing: { reviewStatus: ReviewStatus | null }): ReviewLabel {
+  return reviewLabels[listing.reviewStatus ?? "PENDING"];
 }

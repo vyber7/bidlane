@@ -47,8 +47,8 @@ import { toPublicListing, toSellerListing } from "@/domain/listing/listing-codec
 import { getSellerProfile } from "@/server/listing/seller-profile";
 import getBids from "@/server/queries/getBids";
 import getSoldAuctions from "@/server/queries/getSoldAuctions";
-import { buildBidSummaries } from "@/server/queries/bids";
-import { buildShipments } from "@/server/queries/shipments";
+import { buildBidSummaries } from "@/domain/account/bid-summaries";
+import { buildShipments } from "@/domain/account/shipments";
 import { transactionCompletion } from "@/domain/listing/transaction-completion";
 import { GET as overview } from "@/app/api/admin/overview/route";
 import { PATCH as edit } from "@/app/api/listing/[id]/route";
