@@ -6,7 +6,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getSellerProfile } from "@/server/listing/seller-profile";
 import { auctionPrice } from "@/domain/auction/auction-lifecycle";
-import { formatPrice, formatCount } from "@/app/utils/format";
+import { formatPrice, formatCount } from "@/domain/utils/format";
 
 function sellerCardPrice(vehicle: Parameters<typeof auctionPrice>[0]) {
   const { label, amount } = auctionPrice(vehicle);

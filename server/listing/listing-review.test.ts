@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { z } from "@/app/schemas/zod";
+import type { z } from "@/domain/schemas/zod";
 import { makeListing } from "@/app/test/auction-fixtures";
 import type { ReviewStatus } from "@/prisma/native/listing-authoring";
-import type { listingDecisionSchema } from "@/app/schemas/listing-review";
+import type { listingDecisionSchema } from "@/domain/schemas/listing-review";
 
 type StoredListing = { id: string; userId: string; status: string; reviewStatus: ReviewStatus | null; reviewNote: string | null; reviewRevision: number; createdAt: number };
 type Decision = z.output<typeof listingDecisionSchema>;
@@ -14,7 +14,7 @@ const store = vi.hoisted(() => ({
   beforeSave: undefined as (() => void) | undefined,
   transactionError: undefined as unknown,
 }));
-vi.mock("@/app/actions/getCurrentUser", () => ({ default: async () => store.user }));
+vi.mock("@/server/queries/getCurrentUser", () => ({ default: async () => store.user }));
 const fakeRepositories = vi.hoisted(() => () => ({
   listingAuthoring: {
     find: async (id: string) => structuredClone(store.listings.get(id) ?? null),
@@ -46,7 +46,7 @@ const fakeRepositories = vi.hoisted(() => () => ({
     },
   },
 }));
-vi.mock("@/app/libs/native-repositories", () => ({
+vi.mock("@/server/platform/native-repositories", () => ({
   getNativeRepositories: fakeRepositories,
   withNativeTransaction: async (operation: (repositories: ReturnType<typeof fakeRepositories>) => unknown) => {
     if (store.transactionError) throw store.transactionError;

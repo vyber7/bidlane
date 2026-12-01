@@ -1,5 +1,5 @@
 import { Long, ObjectId, type ClientSession, type Db } from "mongodb";
-import type { DraftPayload } from "@/app/schemas/listing-draft";
+import type { DraftPayload } from "@/domain/schemas/listing-draft";
 
 type DraftDocument = {
   _id: ObjectId;

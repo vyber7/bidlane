@@ -12,11 +12,11 @@ import {
   FiClock,
   FiTrendingUp,
 } from "react-icons/fi";
-import type { AuctionBid } from "@/app/types/account";
-import { formatAmount, formatPrice, formatCount } from "@/app/utils/format";
+import type { AuctionBid } from "@/domain/types/account";
+import { formatAmount, formatPrice, formatCount } from "@/domain/utils/format";
 import AccountTabs, { updateAccountUrl } from "./AccountTabs";
 import useTrackedAuctions from "./useTrackedAuctions";
-import { auctionStanding } from "../lib/bids";
+import { auctionStanding } from "@/server/queries/bids";
 
 type Tab = "active" | "wins" | "past";
 

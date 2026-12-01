@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, type KeyboardEvent, type ReactNode } from "react";
-import { formatAmount } from "@/app/utils/format";
+import { formatAmount } from "@/domain/utils/format";
 
 export function updateAccountUrl(updates: Record<string, string>, replace = false) {
   const url = new URL(window.location.href);

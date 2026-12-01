@@ -1,4 +1,4 @@
-import { securityHeaders } from "./app/libs/security-headers.mjs";
+import { securityHeaders } from "./server/platform/security-headers.mjs";
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {

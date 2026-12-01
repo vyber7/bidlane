@@ -3,7 +3,7 @@
 import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import axios from "axios";
-import { getApiErrorMessage } from "@/app/utils/api-error";
+import { getApiErrorMessage } from "@/server/platform/api-error";
 import useUnsavedChangesWarning from "@/app/hooks/useUnsavedChangesWarning";
 
 export default function ReviewForm({ id, revision, disabled }: { id: string; revision: number; disabled: boolean }) {

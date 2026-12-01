@@ -4,21 +4,21 @@ import { makeListing } from "@/app/test/auction-fixtures";
 import { toPublicListing, type PublicListing, type SellerListing } from "@/domain/listing/listing-codec";
 
 const mocks = vi.hoisted(() => ({ find: vi.fn(), latestBids: vi.fn(), watchlist: vi.fn(), user: vi.fn(), drafts: vi.fn(), browser: vi.fn(), featured: vi.fn(), dashboard: vi.fn() }));
-vi.mock("@/app/libs/native-repositories", () => ({
+vi.mock("@/server/platform/native-repositories", () => ({
   getNativeRepositories: () => ({ drafts: { list: mocks.drafts }, engagement: { watchlist: mocks.watchlist } }),
   withNativeTransaction: () => { throw new Error("Unexpected native transaction in this test"); },
 }));
-vi.mock("@/app/libs/read-repositories", () => ({ getReadRepositories: () => ({ listings: { public: mocks.find, live: mocks.find, sold: mocks.find, owned: mocks.find }, bids: { latestForListings: mocks.latestBids } }) }));
-vi.mock("@/app/actions/getCurrentUser", () => ({ default: mocks.user }));
-vi.mock("@/app/account/lib/current-user", () => ({ getAccountUser: mocks.user }));
+vi.mock("@/server/platform/read-repositories", () => ({ getReadRepositories: () => ({ listings: { public: mocks.find, live: mocks.find, sold: mocks.find, owned: mocks.find }, bids: { latestForListings: mocks.latestBids } }) }));
+vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));
+vi.mock("@/server/queries/current-user", () => ({ getAccountUser: mocks.user }));
 vi.mock("@/app/(site)/components/AuctionBrowser", () => ({ default: ({ listings }: { listings: PublicListing[] }) => { mocks.browser(listings); return null; } }));
 vi.mock("@/app/(site)/components/FeaturedAuction", () => ({ default: ({ listing }: { listing: PublicListing }) => { mocks.featured(listing); return null; } }));
 vi.mock("@/app/account/components/ListingDrafts", () => ({ default: () => null }));
 vi.mock("@/app/account/components/ListingsDashboard", () => ({ default: (props: { uploaded: SellerListing[]; initialWatching: PublicListing[] }) => { mocks.dashboard(props); return null; } }));
 import Home from "@/app/(site)/page";
 import AccountListings from "@/app/account/listings/page";
-import getLiveAuctions from "@/app/actions/getLiveAuctions";
-import getSoldAuctions from "@/app/actions/getSoldAuctions";
+import getLiveAuctions from "@/server/queries/getLiveAuctions";
+import getSoldAuctions from "@/server/queries/getSoldAuctions";
 
 const privateKeys = ["reservePrice", "watchersIds", "seenIds", "biddersIds", "commenterIds", "commentsIds", "reviewNote", "reviewStatus", "reviewRevision", "endingSoonReminderAt", "futureSecret"];
 const record = (userId = "seller") => ({ ...makeListing({ userId, status: "UPCOMING", reviewStatus: "APPROVED", reservePrice: 98765, watchersIds: ["buyer", "other-watcher"], seenIds: ["private-viewer"], reviewNote: "Private feedback" }), futureSecret: "secret" });

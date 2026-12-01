@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import ListingDrafts from "@/app/account/components/ListingDrafts";
 import { serializeDraft } from "@/server/listing/listing-submission";
 import ListingsDashboard from "@/app/account/components/ListingsDashboard";
-import { getAccountUser } from "@/app/account/lib/current-user";
-import { getNativeRepositories } from "@/app/libs/native-repositories";
-import { getReadRepositories } from "@/app/libs/read-repositories";
+import { getAccountUser } from "@/server/queries/current-user";
+import { getNativeRepositories } from "@/server/platform/native-repositories";
+import { getReadRepositories } from "@/server/platform/read-repositories";
 import { toSellerListing } from "@/domain/listing/listing-codec";
 import { reviewLabel } from "@/server/listing/listing-review";
 

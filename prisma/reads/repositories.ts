@@ -6,10 +6,10 @@ import {
 } from "@prisma/orm-mongo/query-ast";
 import { ObjectId } from "mongodb";
 import type { DatabaseV8 } from "../v8/client";
-import type { Bid, Listing } from "@/app/types/database";
+import type { Bid, Listing } from "@/domain/types/database";
 import { decodeListing, type ListingField } from "@/domain/listing/listing-codec";
-import type { BidWithListing, SoldListing } from "@/app/types/account";
-import type { RecentBid } from "@/app/types";
+import type { BidWithListing, SoldListing } from "@/domain/types/account";
+import type { RecentBid } from "@/domain/types";
 import { completionFields, soldAuction } from "@/domain/listing/transaction-completion";
 import { publicListingFilter } from "../listing-visibility";
 

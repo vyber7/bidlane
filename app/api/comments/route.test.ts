@@ -3,11 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // The comment command's rules and real-time updates are tested in
 // server/engagement/engagement-commands.test.ts. These cover parsing and HTTP mapping.
 const mocks = vi.hoisted(() => ({ getCurrentUser: vi.fn(), postComment: vi.fn(), error: vi.fn() }));
-vi.mock("@/app/actions/getCurrentUser", () => ({ default: mocks.getCurrentUser }));
+vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.getCurrentUser }));
 vi.mock("@/server/engagement/engagement-commands", () => ({ postComment: mocks.postComment }));
-vi.mock("@/app/libs/logger", () => ({ logger: { error: mocks.error } }));
+vi.mock("@/server/platform/logger", () => ({ logger: { error: mocks.error } }));
 
-import { ApiRequestError } from "@/app/libs/api-request";
+import { ApiRequestError } from "@/server/platform/api-request";
 import { POST } from "./route";
 
 const listingId = "abcdef0123456789abcdef01";

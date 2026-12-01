@@ -25,17 +25,17 @@ const state = vi.hoisted(() => ({
   trigger: vi.fn(),
 }));
 const sessions = new AsyncLocalStorage<{ user: { email: string } } | null>();
-vi.mock("@/app/libs/prismadb-v8", () => ({
+vi.mock("@/server/platform/prismadb-v8", () => ({
   getDatabaseV8: () => {
     if (!state.connection)
       throw new Error("Local authoring database is not initialized");
     return state.connection;
   },
 }));
-vi.mock("@/app/actions/getSession", () => ({
+vi.mock("@/server/queries/getSession", () => ({
   getSession: async () => sessions.getStore() ?? null,
 }));
-vi.mock("@/app/libs/logger", () => ({
+vi.mock("@/server/platform/logger", () => ({
   logger: { error: vi.fn(), warn: vi.fn() },
 }));
 
@@ -53,8 +53,8 @@ import {
 import {
   emptyDraftPayload,
   type DraftPayload,
-} from "@/app/schemas/listing-draft";
-import { listingSchema } from "@/app/schemas/listing";
+} from "@/domain/schemas/listing-draft";
+import { listingSchema } from "@/domain/schemas/listing";
 import { POST as submit } from "@/app/api/new-listing/route";
 import { POST as review } from "@/app/api/admin/listings/[id]/review/route";
 import { PATCH as records } from "@/app/api/listing/[id]/vehicle-details/route";
@@ -63,7 +63,7 @@ import { POST as photos } from "@/app/api/listing/[id]/photos/route";
 import { GET as gallery } from "@/app/api/cloudinary-images/route";
 import { correctListing } from "@/server/listing/listing-correction";
 import { POST as start } from "@/app/api/auction-start/route";
-import { installServerTransport } from "@/app/libs/realtime/server";
+import { installServerTransport } from "@/server/realtime/server";
 
 // Real-time updates reach the spy through the event channel's transport,
 // with the same wire arguments Pusher receives.

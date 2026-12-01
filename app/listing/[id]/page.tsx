@@ -1,11 +1,11 @@
-import { getReadRepositories } from "../../libs/read-repositories";
+import { getReadRepositories } from "@/server/platform/read-repositories";
 import Description from "./components/Description";
 import Comments from "./components/Comments";
-import getComments from "@/app/actions/getComments";
-import getCurrentUser from "@/app/actions/getCurrentUser";
+import getComments from "@/server/queries/getComments";
+import getCurrentUser from "@/server/queries/getCurrentUser";
 import Aside from "@/app/submit-listing/components/Aside";
-import getLiveAuctions from "@/app/actions/getLiveAuctions";
-import getBids from "@/app/actions/getBids";
+import getLiveAuctions from "@/server/queries/getLiveAuctions";
+import getBids from "@/server/queries/getBids";
 import AuctionStatusBar from "./components/AuctionStatusBar";
 import MobileAuctionBar from "./components/MobileAuctionBar";
 import AuctionStartForm from "./components/AuctionStartForm";
@@ -25,7 +25,7 @@ import VehicleHistory from "@/app/components/VehicleHistory";
 import { vehicleSpecificationFields } from "@/domain/listing/vehicle-details";
 import { transactionHref } from "@/domain/listing/transaction-completion";
 import { listingCapabilities, type CapabilityListing, type Viewer } from "@/domain/listing/listing-capabilities";
-import { formatAmount } from "@/app/utils/format";
+import { formatAmount } from "@/domain/utils/format";
 import { hiddenListingMetadata, listingMetadata, listingTitle } from "@/domain/listing/listing-metadata";
 import { cache } from "react";
 

@@ -28,7 +28,7 @@ does not use the password-login budget.
 
 Global budgets bound address/account rotation without relying on untrusted
 forwarding headers. They can also throttle legitimate users during an attack;
-monitor traffic and adjust `app/libs/abuse-limits.ts` to expected volume. These
+monitor traffic and adjust `server/quotas/abuse-limits.ts` to expected volume. These
 application budgets complement hosting-level network/request protection.
 
 Quota admission first checks shared budgets without incrementing them, then

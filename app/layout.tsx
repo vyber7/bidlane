@@ -5,7 +5,7 @@ import AuthContext from "./context/AuthContext";
 import { NotificationProvider } from "./context/NotificationContext";
 import "./globals.css";
 import ConditionalLayout from "./components/ConditionalLayout";
-import { isIndexable, siteUrl } from "./libs/site-url";
+import { isIndexable, siteUrl } from "@/server/platform/site-url";
 
 const inter = Inter({ subsets: ["latin"] });
 

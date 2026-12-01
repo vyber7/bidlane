@@ -3,8 +3,8 @@
 import LocalTime from "@/app/components/LocalTime";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
-import { formatPrice, formatDisplayName } from "@/app/utils/format";
-import type { BidWithAuthor, CommentWithAuthor } from "@/app/types";
+import { formatPrice, formatDisplayName } from "@/domain/utils/format";
+import type { BidWithAuthor, CommentWithAuthor } from "@/domain/types";
 
 interface CommentBoxProps {
   comments: CommentWithAuthor[];

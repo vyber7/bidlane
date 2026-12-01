@@ -3,7 +3,7 @@
 import LocalTime from "@/app/components/LocalTime";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
-import { capitalize, formatAmount, formatPrice, formatDisplayName } from "@/app/utils/format";
+import { capitalize, formatAmount, formatPrice, formatDisplayName } from "@/domain/utils/format";
 import { useAuctionView } from "@/app/context/AuctionContext";
 import BidForm from "./BidForm";
 

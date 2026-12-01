@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ user: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(), find: vi.fn() }));
-vi.mock("@/app/libs/native-repositories", () => ({ getNativeRepositories: () => ({ drafts: { owned: mocks.find } }) }));
-vi.mock("@/app/actions/getCurrentUser", () => ({ default: mocks.user }));
+vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({ drafts: { owned: mocks.find } }) }));
+vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));
 vi.mock("@/server/listing/listing-submission", () => ({ createDraft: mocks.create, updateDraft: mocks.update, deleteDraft: mocks.remove, serializeDraft: (value: unknown) => value }));
-vi.mock("@/app/libs/logger", () => ({ logger: { warn: vi.fn() } }));
+vi.mock("@/server/platform/logger", () => ({ logger: { warn: vi.fn() } }));
 import { POST } from "../route";
 import { GET, PATCH, DELETE } from "./route";
-import { emptyDraftPayload } from "@/app/schemas/listing-draft";
+import { emptyDraftPayload } from "@/domain/schemas/listing-draft";
 const id = "abcdef0123456789abcdef01";
 const context = { params: Promise.resolve({ id }) };
 const input = { id, saveKey: "78f24991-f096-4e39-9a61-0eb03d28f1b6", revision: 1, payload: emptyDraftPayload };

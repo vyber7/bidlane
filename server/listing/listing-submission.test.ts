@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ assets: vi.fn(), findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn(), createListing: vi.fn(), findListing: vi.fn(), transaction: vi.fn() }));
-vi.mock("@/app/libs/native-repositories", () => ({
+vi.mock("@/server/platform/native-repositories", () => ({
   getNativeRepositories: () => ({ assets: { findOwned: mocks.assets }, drafts: { find: mocks.findUnique, owned: mocks.findFirst, create: mocks.create, save: mocks.updateMany, remove: mocks.updateMany, markSubmitted: mocks.updateMany } }),
   withNativeTransaction: mocks.transaction,
 }));
 import { TransactionRetryLimitError } from "@/prisma/native/transaction-errors";
 import { createDraft, updateDraft, deleteDraft, submitDraft } from "./listing-submission";
-import { emptyDraftPayload } from "@/app/schemas/listing-draft";
+import { emptyDraftPayload } from "@/domain/schemas/listing-draft";
 const id = "abcdef0123456789abcdef01", key = "78f24991-f096-4e39-9a61-0eb03d28f1b6";
 const payload = { ...emptyDraftPayload, details: { ...emptyDraftPayload.details, make: "Porsche" } };
 const saved = { id, userId: "seller", payload, revision: 2, lastSaveKey: key, publishedListingId: null, deletedAt: null, createdAt: new Date(), updatedAt: new Date() };

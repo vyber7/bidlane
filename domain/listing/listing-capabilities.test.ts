@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Listing } from "@/app/types/database";
+import type { Listing } from "@/domain/types/database";
 import { auctionNow, makeListing } from "@/app/test/auction-fixtures";
 import { decodeListing } from "./listing-codec";
 import { listingCapabilities, type Viewer } from "./listing-capabilities";

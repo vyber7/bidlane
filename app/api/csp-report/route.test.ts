@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const warn = vi.hoisted(() => vi.fn());
-vi.mock("@/app/libs/logger", () => ({ logger: { warn, error: vi.fn() } }));
+vi.mock("@/server/platform/logger", () => ({ logger: { warn, error: vi.fn() } }));
 
 import { POST } from "./route";
 

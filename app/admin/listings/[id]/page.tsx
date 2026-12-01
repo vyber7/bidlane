@@ -3,14 +3,14 @@ import LocalTime from "@/app/components/LocalTime";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getListingReview, reviewLabel, reviewLabels } from "@/server/listing/listing-review";
-import { ApiRequestError } from "@/app/libs/api-request";
+import { ApiRequestError } from "@/server/platform/api-request";
 import { vehicleSpecificationFields } from "@/domain/listing/vehicle-details";
 import VehicleHistory from "@/app/components/VehicleHistory";
 import VehicleRecords from "@/app/components/VehicleRecords";
 import Gallery from "@/app/listing/[id]/components/Gallery";
 import CoverImage from "@/app/listing/[id]/components/CoverImage";
 import ReviewForm from "./ReviewForm";
-import { formatAmount, formatPrice } from "@/app/utils/format";
+import { formatAmount, formatPrice } from "@/domain/utils/format";
 import type { AuctionPhase } from "@/domain/auction/auction-lifecycle";
 
 const phaseLabels: Record<AuctionPhase["phase"], string> = {

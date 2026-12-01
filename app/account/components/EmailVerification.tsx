@@ -3,7 +3,7 @@
 import axios from "axios";
 import { useEffect, useRef, useState } from "react";
 import { FiLoader } from "react-icons/fi";
-import { getApiErrorMessage } from "@/app/utils/api-error";
+import { getApiErrorMessage } from "@/server/platform/api-error";
 
 export default function EmailVerification({ verified }: { verified: boolean }) {
   const [confirmed, setConfirmed] = useState(false);

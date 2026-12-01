@@ -10,7 +10,7 @@ import { FaRegClock } from "react-icons/fa";
 import { useId } from "react";
 import type { PublicListing } from "@/domain/listing/listing-codec";
 import useAuction from "../hooks/useAuction";
-import { capitalize, formatAmount, formatPrice } from "../utils/format";
+import { capitalize, formatAmount, formatPrice } from "@/domain/utils/format";
 import { clsx } from "clsx";
 import { CldImage } from "next-cloudinary";
 import useWatchlist from "../hooks/useWatchlist";

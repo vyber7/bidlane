@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook } from "@testing-library/react";
-import type { BidWithAuthor, CommentWithAuthor } from "@/app/types";
+import type { BidWithAuthor, CommentWithAuthor } from "@/domain/types";
 import { auctionNow, makeBid, makeComment, makePublicListing as makeListing } from "@/app/test/auction-fixtures";
 
 const mocks = vi.hoisted(() => ({ refresh: vi.fn(), post: vi.fn(), toastError: vi.fn() }));
@@ -14,8 +14,8 @@ vi.mock("axios", async (importOriginal) => {
 });
 vi.mock("react-hot-toast", () => ({ toast: { error: mocks.toastError } }));
 
-import { installFakeRealtime, type FakeRealtime } from "@/app/libs/realtime/testing";
-import type { RealtimeCatalog } from "@/app/libs/realtime/catalog";
+import { installFakeRealtime, type FakeRealtime } from "@/server/realtime/testing";
+import type { RealtimeCatalog } from "@/server/realtime/catalog";
 import useAuction from "./useAuction";
 import { describeAuction } from "@/domain/auction/auction-display";
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { formatAuctionCountdown } from "@/app/utils/format";
+import { formatAuctionCountdown } from "@/domain/utils/format";
 
 // Every mounted countdown reads the same clock, including the closing bar.
 const listeners = new Set<() => void>();

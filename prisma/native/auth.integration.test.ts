@@ -29,25 +29,25 @@ const state = vi.hoisted(() => ({
   connection: undefined as DatabaseV8 | undefined,
   session: null as { user: { email: string; role?: string } } | null,
 }));
-vi.mock("@/app/libs/prismadb-v8", () => ({
+vi.mock("@/server/platform/prismadb-v8", () => ({
   getDatabaseV8: () => {
     if (!state.connection)
       throw new Error("Local auth database is not initialized");
     return state.connection;
   },
 }));
-vi.mock("@/app/actions/getSession", () => ({
+vi.mock("@/server/queries/getSession", () => ({
   getSession: async () => state.session,
 }));
 
-import { authOptions } from "@/app/libs/auth-config";
-import { decodeSessionToken } from "@/app/libs/session-token";
-import getCurrentUser from "@/app/actions/getCurrentUser";
-import { requireAdmin } from "@/app/libs/admin";
+import { authOptions } from "@/server/auth/auth-config";
+import { decodeSessionToken } from "@/server/auth/session-token";
+import getCurrentUser from "@/server/queries/getCurrentUser";
+import { requireAdmin } from "@/server/auth/admin";
 import { POST as register } from "@/app/api/register/route";
 import { PATCH as profile } from "@/app/api/account/profile/route";
 import { PATCH as preferences } from "@/app/api/account/notification-preferences/route";
-import { resetHash, resetPassword } from "@/app/libs/password-reset";
+import { resetHash, resetPassword } from "@/server/auth/password-reset";
 import { changeAdminRole } from "@/scripts/admin-role.mjs";
 
 const load = createRequire(import.meta.url);

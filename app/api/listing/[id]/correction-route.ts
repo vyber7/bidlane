@@ -1,6 +1,6 @@
-import getCurrentUser from "@/app/actions/getCurrentUser";
-import { apiErrorResponse, errorResponse, readJsonObject, requireListingId } from "@/app/libs/api-request";
-import { logger } from "@/app/libs/logger";
+import getCurrentUser from "@/server/queries/getCurrentUser";
+import { apiErrorResponse, errorResponse, readJsonObject, requireListingId } from "@/server/platform/api-request";
+import { logger } from "@/server/platform/logger";
 import { correctListing, type Correction, type CorrectionResult } from "@/server/listing/listing-correction";
 
 type RequestBody = Record<string, unknown>;

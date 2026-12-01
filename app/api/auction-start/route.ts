@@ -1,4 +1,4 @@
-import getCurrentUser from "@/app/actions/getCurrentUser";
+import getCurrentUser from "@/server/queries/getCurrentUser";
 import { NextResponse } from "next/server";
 import {
   ApiRequestError,
@@ -7,10 +7,10 @@ import {
   errorResponse,
   requireListingId,
   requireSafeInteger,
-} from "@/app/libs/api-request";
-import { logger } from "@/app/libs/logger";
+} from "@/server/platform/api-request";
+import { logger } from "@/server/platform/logger";
 import { startAuction, type StartRejection } from "@/server/auction/auction-commands";
-import { z } from "@/app/schemas/zod";
+import { z } from "@/domain/schemas/zod";
 
 const explicitEndTime = z.union([z.iso.datetime({ offset: true }), z.number()]);
 

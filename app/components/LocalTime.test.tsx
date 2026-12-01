@@ -3,7 +3,7 @@ import { cleanup, render } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import LocalTime from "./LocalTime";
-import { formatLocalDate } from "@/app/utils/format";
+import { formatLocalDate } from "@/domain/utils/format";
 
 afterEach(() => {
   cleanup();

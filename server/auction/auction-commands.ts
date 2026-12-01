@@ -1,18 +1,18 @@
-import { withNativeTransaction } from "@/app/libs/native-repositories";
+import { withNativeTransaction } from "@/server/platform/native-repositories";
 import type { NativeRepositories } from "@/prisma/native/repositories";
 import { auctionTransactionOptions, isDuplicateKey, isTransactionContention } from "@/prisma/native/transaction-errors";
-import { listingChannel } from "@/app/libs/realtime/catalog";
-import { notificationsChanged, publish } from "@/app/libs/realtime/server";
-import { enforceAbuseLimit } from "@/app/libs/abuse-limits";
+import { listingChannel } from "@/server/realtime/catalog";
+import { notificationsChanged, publish } from "@/server/realtime/server";
+import { enforceAbuseLimit } from "@/server/quotas/abuse-limits";
 import {
   auctionLiveNotifications,
   outbidNotifications,
 } from "@/domain/notifications/notifications";
-import { saveNotifications } from "@/app/libs/notifications";
+import { saveNotifications } from "@/server/notifications/notifications";
 import { auctionPhase, extendedDeadline } from "@/domain/auction/auction-lifecycle";
 import { listingCapabilities } from "@/domain/listing/listing-capabilities";
-import { MAX_INTEGER } from "@/app/schemas/common";
-import type { AcceptedBidResponse } from "@/app/types/auction-events";
+import { MAX_INTEGER } from "@/domain/schemas/common";
+import type { AcceptedBidResponse } from "@/domain/types/auction-events";
 
 // Auction commands: each one owns its transaction, retries, idempotency and
 // the events it publishes after commit, and returns a typed outcome. Routes

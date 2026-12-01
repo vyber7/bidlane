@@ -9,15 +9,15 @@ const mocks = vi.hoisted(() => ({
   loggerError: vi.fn(),
 }));
 
-vi.mock("@/app/libs/native-repositories", () => ({
+vi.mock("@/server/platform/native-repositories", () => ({
   getNativeRepositories: () => ({ auctions: { find: mocks.findUnique, expired: mocks.findMany } }),
   withNativeTransaction: async (callback: (tx: unknown) => unknown) => callback({ auctions: { finish: mocks.updateMany }, notifications: { insertOnce: mocks.upsert } }),
 }));
-vi.mock("@/app/libs/logger", () => ({
+vi.mock("@/server/platform/logger", () => ({
   logger: { warn: mocks.loggerWarn, error: mocks.loggerError },
 }));
 
-import { installFakeRealtime, type FakeRealtime } from "@/app/libs/realtime/testing";
+import { installFakeRealtime, type FakeRealtime } from "@/server/realtime/testing";
 import {
   finalizeAuction,
   finalizeExpiredAuctions,

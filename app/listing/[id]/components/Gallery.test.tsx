@@ -24,7 +24,7 @@ vi.mock("axios", async (importOriginal) => {
 vi.mock("react-hot-toast", () => ({
   default: { success: mocks.success, error: mocks.error },
 }));
-vi.mock("@/app/libs/logger", () => ({ logger: { error: vi.fn() } }));
+vi.mock("@/server/platform/logger", () => ({ logger: { error: vi.fn() } }));
 vi.mock("next-cloudinary", () => ({
   CldImage: ({ crop, ...props }: ComponentProps<"img"> & { crop?: string }) => (
     // eslint-disable-next-line @next/next/no-img-element -- Exercise image load events without Cloudinary requests.

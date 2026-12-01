@@ -6,8 +6,8 @@
 // rows (strings, numbers), and has no runtime dependencies, so the database
 // layer, server code and client code can all use it.
 
-import type { Listing } from "@/app/types/database";
-import { readVehicleRecords } from "@/app/schemas/vehicle-trust";
+import type { Listing } from "@/domain/types/database";
+import { readVehicleRecords } from "@/domain/schemas/vehicle-trust";
 
 const reviewStatuses = ["PENDING", "APPROVED", "CHANGES_REQUESTED"] as const;
 /** Where a submitted Listing stands in Review. */

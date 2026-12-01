@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { formatDate, formatDateTime, formatLocalDate, formatMonthYear, type DateStyle } from "@/app/utils/format";
+import { formatDate, formatDateTime, formatLocalDate, formatMonthYear, type DateStyle } from "@/domain/utils/format";
 
 const utcFormat: Record<DateStyle, (date: Date) => string> = {
   date: formatDate,

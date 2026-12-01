@@ -3,8 +3,8 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeListing } from "@/app/test/auction-fixtures";
-import { installFakeRealtime, type FakeRealtime } from "@/app/libs/realtime/testing";
-import { buildBidSummaries } from "../lib/bids";
+import { installFakeRealtime, type FakeRealtime } from "@/server/realtime/testing";
+import { buildBidSummaries } from "@/server/queries/bids";
 import BidsAndWinsDashboard from "./BidsAndWinsDashboard";
 
 const router = vi.hoisted(() => ({ refresh: () => {} }));

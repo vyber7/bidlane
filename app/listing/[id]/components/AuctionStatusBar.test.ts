@@ -10,7 +10,7 @@ import type { PublicListing } from "@/domain/listing/listing-codec";
 const mocks = vi.hoisted(() => ({ post: vi.fn(), refresh: vi.fn() }));
 vi.mock("axios", () => ({ default: { post: mocks.post } }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
-import { installFakeRealtime } from "@/app/libs/realtime/testing";
+import { installFakeRealtime } from "@/server/realtime/testing";
 
 let uninstallRealtime = () => {};
 beforeEach(() => { uninstallRealtime = installFakeRealtime().uninstall; });

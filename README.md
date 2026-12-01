@@ -54,7 +54,7 @@ NEXTAUTH_SECRET="replace-with-a-random-secret"
 # the sitemap. Defaults to NEXTAUTH_URL.
 # NEXT_PUBLIC_SITE_URL="https://www.bidlane.net"
 
-# Cloudinary — names match app/libs/cloudinary.ts
+# Cloudinary — names match server/uploads/cloudinary.ts
 NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME="your-cloud-name"
 NEXT_PUBLIC_CLOUDINARY_API_KEY="your-api-key"
 CLOUDINARY_API_SECRET="your-api-secret"
@@ -85,7 +85,7 @@ Generate independent values for `NEXTAUTH_SECRET` and `CRON_SECRET`, for example
 Service configuration:
 
 - **MongoDB:** Allow the development machine to connect and create a database user with access to the configured database.
-- **Pusher:** Create the app in `us2`. To use another cluster, update both [app/libs/realtime/pusher-browser-transport.ts](app/libs/realtime/pusher-browser-transport.ts) and [app/libs/realtime/pusher-server-transport.ts](app/libs/realtime/pusher-server-transport.ts).
+- **Pusher:** Create the app in `us2`. To use another cluster, update both [server/realtime/pusher-browser-transport.ts](server/realtime/pusher-browser-transport.ts) and [server/realtime/pusher-server-transport.ts](server/realtime/pusher-server-transport.ts).
 - **Cloudinary:** Configure the cloud name, API key, and server API secret. New uploads use signed server requests and need no unsigned preset. For an existing deployment using `auctions`, follow the [coordinated cutover guide](docs/upload-cutover.md) after deploying the secured uploader.
 - **OAuth:** Configure callback URLs as `http://localhost:3000/api/auth/callback/github` and `http://localhost:3000/api/auth/callback/google`. Credentials sign-in does not require OAuth keys, but both social providers are registered and their buttons require valid provider credentials.
 - **OAuth account linking:** GitHub and Google do not merge an unlinked provider identity into an existing account just because the emails match. Use the original sign-in method; password users can use password recovery. The adapter also blocks new OAuth connections to password accounts even when a valid password session is present, preventing an unverified signup from planting a provider login that survives recovery. New OAuth signups and already-linked provider subjects continue to work. GitHub still checks its authenticated email API for a verified address using the `user:email` scope (or read access to email addresses for GitHub Apps); sign-in fails if verification cannot be confirmed. Registering with email/password after OAuth signup still rejects an existing email; it does not add a password. Existing provider connections are preserved: this preventive change does not determine whether historical mixed password/OAuth accounts were linked legitimately. Confirmed affected accounts need a separate review of their provider connections and session revocation.
@@ -264,7 +264,7 @@ page for regular users. Both paths authorize against the current database role;
 revocation applies on the next server request without signing out (an already
 open overview remains visible until refreshed).
 
-When adding admin tools, call `requireAdmin()` from `app/libs/admin.ts` at each
+When adding admin tools, call `requireAdmin()` from `server/auth/admin.ts` at each
 server data or mutation entry point, before accessing privileged data. Do not
 rely on navigation visibility, a layout, the proxy, or a role supplied by the
 browser/JWT. `getAdminOverview()` demonstrates the shared page/API pattern.
@@ -332,7 +332,6 @@ The **How it works** page (`/faq`) explains the two-minute extension, bid minimu
 app/
 ├── (site)/          # Home page, auction browser, authentication components
 ├── account/         # Listings, bids and wins, profile, notifications, purchases and sales
-├── actions/         # Server-side data access helpers
 ├── api/             # Route handlers and colocated tests
 ├── components/      # Shared interface components
 ├── context/         # Authentication, auction state, notification, and toast providers
@@ -344,6 +343,8 @@ app/
 ├── past/            # Past auctions
 ├── submit-listing/  # Vehicle submission
 └── utils/           # Formatting helpers
+server/
+└── queries/         # Page and route reads: auctions, bids, comments, current user, account data
 prisma/v8/contract.ts # Canonical typed database contract
 prisma.config.ts     # Offline Prisma 8 contract emission
 proxy.ts             # Authentication for account, submission, and user routes

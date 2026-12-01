@@ -1,15 +1,15 @@
-import { getNativeRepositories, withNativeTransaction } from "@/app/libs/native-repositories";
+import { getNativeRepositories, withNativeTransaction } from "@/server/platform/native-repositories";
 import { engagementTransactionOptions, isTransactionContention } from "@/prisma/native/transaction-errors";
-import { enforceAbuseLimit } from "@/app/libs/abuse-limits";
-import { assertOwnedAssets } from "@/app/libs/uploaded-assets";
+import { enforceAbuseLimit } from "@/server/quotas/abuse-limits";
+import { assertOwnedAssets } from "@/server/uploads/uploaded-assets";
 import { canViewListing, isPublicListing } from "@/server/listing/listing-review";
 import { commentNotifications } from "@/domain/notifications/notifications";
-import { saveNotifications } from "@/app/libs/notifications";
-import { logger } from "@/app/libs/logger";
-import { listingChannel, userChannel } from "@/app/libs/realtime/catalog";
-import { notificationsChanged, publish } from "@/app/libs/realtime/server";
-import { serializeListing } from "@/app/utils/listing-serialization";
-import type { CommentEvent } from "@/app/types/auction-events";
+import { saveNotifications } from "@/server/notifications/notifications";
+import { logger } from "@/server/platform/logger";
+import { listingChannel, userChannel } from "@/server/realtime/catalog";
+import { notificationsChanged, publish } from "@/server/realtime/server";
+import { serializeListing } from "@/domain/utils/listing-serialization";
+import type { CommentEvent } from "@/domain/types/auction-events";
 
 // Engagement commands follow the auction commands' shape: each one owns its
 // transaction and the real-time updates it sends after commit, and returns a

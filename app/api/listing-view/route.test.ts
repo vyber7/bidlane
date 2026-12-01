@@ -8,14 +8,14 @@ const mocks = vi.hoisted(() => ({
   transaction: vi.fn(),
 }));
 
-vi.mock("@/app/actions/getCurrentUser", () => ({
+vi.mock("@/server/queries/getCurrentUser", () => ({
   default: mocks.getCurrentUser,
 }));
-vi.mock("@/app/libs/native-repositories", () => ({
+vi.mock("@/server/platform/native-repositories", () => ({
   getNativeRepositories: () => ({ engagement: { find: mocks.findUnique } }),
   withNativeTransaction: mocks.transaction,
 }));
-vi.mock("@/app/libs/logger", () => ({ logger: { error: vi.fn() } }));
+vi.mock("@/server/platform/logger", () => ({ logger: { error: vi.fn() } }));
 
 import { TransactionRetryLimitError } from "@/prisma/native/transaction-errors";
 import { POST } from "./route";

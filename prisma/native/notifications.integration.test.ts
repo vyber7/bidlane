@@ -25,32 +25,32 @@ const state = vi.hoisted(() => ({
   trigger: vi.fn(),
 }));
 const sessions = new AsyncLocalStorage<{ user: { email: string } } | null>();
-vi.mock("@/app/libs/prismadb-v8", () => ({
+vi.mock("@/server/platform/prismadb-v8", () => ({
   getDatabaseV8: () => {
     if (!state.connection)
       throw new Error("Local notification database is not initialized");
     return state.connection;
   },
 }));
-vi.mock("@/app/actions/getSession", () => ({
+vi.mock("@/server/queries/getSession", () => ({
   getSession: async () => sessions.getStore() ?? null,
 }));
-vi.mock("@/app/libs/logger", () => ({
+vi.mock("@/server/platform/logger", () => ({
   logger: { error: vi.fn(), warn: vi.fn() },
 }));
-vi.mock("@/app/libs/outbid-email", async (original) => ({
-  ...(await original<typeof import("@/app/libs/outbid-email")>()),
+vi.mock("@/server/notifications/outbid-email", async (original) => ({
+  ...(await original<typeof import("@/server/notifications/outbid-email")>()),
   sendEmail: state.send,
   sendOutbidEmail: state.send,
 }));
 import { GET, PATCH } from "@/app/api/notifications/route";
-import { getNotificationFeed } from "@/app/account/lib/notifications";
-import { sendNotificationEmails } from "@/app/libs/notification-email-delivery";
+import { getNotificationFeed } from "@/server/queries/notifications";
+import { sendNotificationEmails } from "@/server/notifications/notification-email-delivery";
 import { buildOutbidEmail } from "@/domain/notifications/outbid-email";
-import { EmailProviderError } from "@/app/libs/outbid-email";
-import * as provider from "@/app/libs/native-repositories";
+import { EmailProviderError } from "@/server/notifications/outbid-email";
+import * as provider from "@/server/platform/native-repositories";
 import { makeListing } from "@/app/test/auction-fixtures";
-import { installServerTransport } from "@/app/libs/realtime/server";
+import { installServerTransport } from "@/server/realtime/server";
 
 // Real-time updates reach the spy through the event channel's transport,
 // with the same wire arguments Pusher receives.

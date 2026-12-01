@@ -14,10 +14,10 @@ import {
   FiShoppingBag,
   FiTag,
 } from "react-icons/fi";
-import type { ShipmentTransaction } from "@/app/types/account";
+import type { ShipmentTransaction } from "@/domain/types/account";
 import { handoffSteps } from "@/domain/auction/auction-guidance";
 import { transactionAnchor } from "@/domain/listing/transaction-completion";
-import { formatAmount, formatPrice } from "@/app/utils/format";
+import { formatAmount, formatPrice } from "@/domain/utils/format";
 import AccountTabs, { updateAccountUrl } from "./AccountTabs";
 import CompletionChecklist from "./CompletionChecklist";
 

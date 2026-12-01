@@ -1,5 +1,5 @@
-import { MAX_INTEGER } from "@/app/schemas/common";
-import type { Listing } from "@/app/types/database";
+import { MAX_INTEGER } from "@/domain/schemas/common";
+import type { Listing } from "@/domain/types/database";
 
 // The Auction lifecycle: every caller that needs to know where an auction is
 // (cards, the listing page, routes, finalization, notifications) reads the

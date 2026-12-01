@@ -1,5 +1,5 @@
-import type { Listing } from "@/app/types/database";
-import type { BidEvent, CommentEvent } from "@/app/types/auction-events";
+import type { Listing } from "@/domain/types/database";
+import type { BidEvent, CommentEvent } from "@/domain/types/auction-events";
 import { decodeListing, toPublicListing, toSellerListing } from "@/domain/listing/listing-codec";
 
 export const auctionNow = new Date("2026-10-14T12:00:00.000Z");
