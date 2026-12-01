@@ -6,8 +6,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("./getSession", () => ({ getSession: mocks.getSession }));
-vi.mock("../libs/native-repositories", () => ({ getNativeRepositories: () => ({ users: { byEmail: mocks.findUnique } }) }));
-vi.mock("../libs/logger", () => ({
+vi.mock("@/app/libs/native-repositories", () => ({ getNativeRepositories: () => ({ users: { byEmail: mocks.findUnique } }) }));
+vi.mock("@/app/libs/logger", () => ({
   logger: { error: vi.fn() },
 }));
 

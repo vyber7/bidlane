@@ -36,13 +36,13 @@ vi.mock("@/app/libs/prismadb-v8", () => ({
     return state.connection;
   },
 }));
-vi.mock("@/app/actions/getSession", () => ({
+vi.mock("@/server/queries/getSession", () => ({
   getSession: async () => state.session,
 }));
 
 import { authOptions } from "@/app/libs/auth-config";
 import { decodeSessionToken } from "@/app/libs/session-token";
-import getCurrentUser from "@/app/actions/getCurrentUser";
+import getCurrentUser from "@/server/queries/getCurrentUser";
 import { requireAdmin } from "@/app/libs/admin";
 import { POST as register } from "@/app/api/register/route";
 import { PATCH as profile } from "@/app/api/account/profile/route";

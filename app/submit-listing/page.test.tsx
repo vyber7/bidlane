@@ -4,8 +4,8 @@ vi.mock("@/app/libs/native-repositories", () => ({
   getNativeRepositories: () => ({ drafts: { owned: mocks.find } }),
   withNativeTransaction: () => { throw new Error("Unexpected native transaction in this test"); },
 }));
-vi.mock("@/app/actions/getCurrentUser", () => ({ default: mocks.user }));
-vi.mock("@/app/actions/getSoldAuctions", () => ({ default: async () => [] }));
+vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));
+vi.mock("@/server/queries/getSoldAuctions", () => ({ default: async () => [] }));
 vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw new Error(`redirect:${url}`); }, notFound: () => { throw new Error("not-found"); } }));
 import SubmitVehicle from "./page";
 import { emptyDraftPayload } from "@/app/schemas/listing-draft";

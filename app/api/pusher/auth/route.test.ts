@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ user: vi.fn() }));
-vi.mock("@/app/actions/getCurrentUser", () => ({ default: mocks.user }));
+vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));
 vi.mock("@/app/libs/logger", () => ({ logger: { error: vi.fn() } }));
 import { installFakeRealtime, type FakeRealtime } from "@/app/libs/realtime/testing";
 import { POST } from "./route";

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { transactionCompletion } from "@/app/libs/transaction-completion";
 
 const mocks = vi.hoisted(() => ({ user: vi.fn(), find: vi.fn(), confirm: vi.fn() }));
-vi.mock("@/app/actions/getCurrentUser", () => ({ default: mocks.user }));
+vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));
 vi.mock("@/app/libs/native-repositories", () => ({ getNativeRepositories: () => ({ completion: { find: mocks.find, confirm: mocks.confirm } }) }));
 vi.mock("@/app/libs/logger", () => ({ logger: { error: vi.fn() } }));
 import { GET, PATCH } from "./route";

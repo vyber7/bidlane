@@ -14,7 +14,7 @@ const store = vi.hoisted(() => ({
   beforeSave: undefined as (() => void) | undefined,
   transactionError: undefined as unknown,
 }));
-vi.mock("@/app/actions/getCurrentUser", () => ({ default: async () => store.user }));
+vi.mock("@/server/queries/getCurrentUser", () => ({ default: async () => store.user }));
 const fakeRepositories = vi.hoisted(() => () => ({
   listingAuthoring: {
     find: async (id: string) => structuredClone(store.listings.get(id) ?? null),

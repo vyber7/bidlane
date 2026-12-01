@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ user: vi.fn(), update: vi.fn() }));
-vi.mock("@/app/actions/getCurrentUser", () => ({ default: mocks.user }));
+vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));
 vi.mock("@/app/libs/native-repositories", () => ({ getNativeRepositories: () => ({ users: { updatePreferences: mocks.update } }) }));
 vi.mock("@/app/libs/logger", () => ({ logger: { error: vi.fn() } }));
 import { PATCH } from "./route";

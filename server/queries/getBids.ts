@@ -1,5 +1,5 @@
-import { getReadRepositories } from "../libs/read-repositories";
-import { logger } from "../libs/logger";
+import { getReadRepositories } from "@/app/libs/read-repositories";
+import { logger } from "@/app/libs/logger";
 
 const getBids = async (listingId: string) => {
   try {

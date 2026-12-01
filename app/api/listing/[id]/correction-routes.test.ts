@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiRequestError } from "@/app/libs/api-request";
 
 const mocks = vi.hoisted(() => ({ user: vi.fn(), correct: vi.fn(), logError: vi.fn() }));
-vi.mock("@/app/actions/getCurrentUser", () => ({ default: mocks.user }));
+vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));
 vi.mock("@/app/libs/listing-correction", () => ({ correctListing: mocks.correct }));
 vi.mock("@/app/libs/logger", () => ({ logger: { error: mocks.logError, warn: vi.fn() } }));
 import { PATCH as details } from "./route";

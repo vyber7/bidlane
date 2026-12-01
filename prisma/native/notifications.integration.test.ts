@@ -32,7 +32,7 @@ vi.mock("@/app/libs/prismadb-v8", () => ({
     return state.connection;
   },
 }));
-vi.mock("@/app/actions/getSession", () => ({
+vi.mock("@/server/queries/getSession", () => ({
   getSession: async () => sessions.getStore() ?? null,
 }));
 vi.mock("@/app/libs/logger", () => ({
@@ -44,7 +44,7 @@ vi.mock("@/app/libs/outbid-email", async (original) => ({
   sendOutbidEmail: state.send,
 }));
 import { GET, PATCH } from "@/app/api/notifications/route";
-import { getNotificationFeed } from "@/app/account/lib/notifications";
+import { getNotificationFeed } from "@/server/queries/notifications";
 import { sendNotificationEmails } from "@/app/libs/notification-email-delivery";
 import { buildOutbidEmail, EmailProviderError } from "@/app/libs/outbid-email";
 import * as provider from "@/app/libs/native-repositories";

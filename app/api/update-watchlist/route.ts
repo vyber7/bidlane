@@ -1,4 +1,4 @@
-import getCurrentUser from "@/app/actions/getCurrentUser";
+import getCurrentUser from "@/server/queries/getCurrentUser";
 import { NextResponse } from "next/server";
 import { logger } from "@/app/libs/logger";
 import type { WatchlistResponse } from "@/app/types/auction-events";
