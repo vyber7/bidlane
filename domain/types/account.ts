@@ -1,6 +1,6 @@
-import type { CompletionFields, TransactionCompletion } from "@/app/libs/transaction-completion";
-import type { AuctionGroup } from "@/app/libs/listing-capabilities";
-import type { PublicListing } from "@/app/libs/listing-codec";
+import type { CompletionFields, TransactionCompletion } from "@/domain/listing/transaction-completion";
+import type { AuctionGroup } from "@/domain/listing/listing-capabilities";
+import type { PublicListing } from "@/domain/listing/listing-codec";
 import type { Bid, Listing } from "@/domain/types/database";
 
 /** A bid with its Listing, as the account bid summaries read it. */

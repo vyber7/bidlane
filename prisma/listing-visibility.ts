@@ -4,7 +4,7 @@
 // visibility integration test checks against a real database.
 
 import { MongoAndExpr, MongoOrExpr, MongoFieldFilter as field } from "@prisma/orm-mongo/query-ast";
-import { approvedStatus, openedStatuses, upcomingStatuses } from "@/app/libs/listing-review-rules";
+import { approvedStatus, openedStatuses, upcomingStatuses } from "@/domain/listing/listing-review-rules";
 
 // Mutable copies for the query builders, which take plain arrays.
 const opened = [...openedStatuses];

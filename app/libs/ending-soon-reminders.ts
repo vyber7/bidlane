@@ -1,7 +1,8 @@
 import { getNativeRepositories, withNativeTransaction } from "./native-repositories";
 import { auctionTransactionOptions } from "@/prisma/native/transaction-errors";
 import { logger } from "./logger";
-import { endingSoonNotifications, publishNotificationChanges, saveNotifications } from "./notifications";
+import { endingSoonNotifications } from "@/domain/notifications/notifications";
+import { publishNotificationChanges, saveNotifications } from "./notifications";
 
 export const ENDING_SOON_WINDOW_MS = 60 * 60 * 1000;
 export async function queueEndingSoonReminders(now = new Date(), batchSize = 100) {

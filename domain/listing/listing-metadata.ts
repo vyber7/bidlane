@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import type { Listing } from "@/domain/types/database";
-import { auctionPrice } from "./auction-lifecycle";
+import { auctionPrice } from "@/domain/auction/auction-lifecycle";
 import { isPublicListing } from "./listing-review-rules";
 import { isCloudinaryImageUrl } from "@/domain/schemas/listing";
 import { formatAmount, formatPrice } from "@/domain/utils/format";

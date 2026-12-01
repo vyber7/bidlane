@@ -5,8 +5,8 @@ import {
   transactionCompletion,
   type CompletionFields,
   type CompletionStep,
-} from "@/app/libs/transaction-completion";
-import { transactionAccess } from "@/app/libs/listing-capabilities";
+} from "@/domain/listing/transaction-completion";
+import { transactionAccess } from "@/domain/listing/listing-capabilities";
 
 type CompletionDocument = CompletionFields & {
   _id: ObjectId;

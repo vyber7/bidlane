@@ -5,7 +5,7 @@ import { vehicleRecordsSchema, vinSchema } from "@/domain/schemas/vehicle-trust"
 import { ApiRequestError, parseApiInput } from "./api-request";
 import type { AuthoredListing } from "@/prisma/native/listing-authoring";
 import { getNativeRepositories } from "./native-repositories";
-import { listingCapabilities } from "./listing-capabilities";
+import { listingCapabilities } from "@/domain/listing/listing-capabilities";
 import { assertListingAssets, assertOwnedAssets, recordUrls } from "./uploaded-assets";
 
 /** The Listing to correct and the user asking to correct it. */

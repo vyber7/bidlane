@@ -1,6 +1,6 @@
 import { getReadRepositories } from "@/app/libs/read-repositories";
 import { logger } from "@/app/libs/logger";
-import { toPublicListing } from "@/app/libs/listing-codec";
+import { toPublicListing } from "@/domain/listing/listing-codec";
 
 async function getSoldAuctions() {
   try {

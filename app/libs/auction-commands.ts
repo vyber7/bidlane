@@ -7,10 +7,10 @@ import { enforceAbuseLimit } from "./abuse-limits";
 import {
   auctionLiveNotifications,
   outbidNotifications,
-  saveNotifications,
-} from "./notifications";
-import { auctionPhase, extendedDeadline } from "./auction-lifecycle";
-import { listingCapabilities } from "./listing-capabilities";
+} from "@/domain/notifications/notifications";
+import { saveNotifications } from "./notifications";
+import { auctionPhase, extendedDeadline } from "@/domain/auction/auction-lifecycle";
+import { listingCapabilities } from "@/domain/listing/listing-capabilities";
 import { MAX_INTEGER } from "@/domain/schemas/common";
 import type { AcceptedBidResponse } from "@/domain/types/auction-events";
 

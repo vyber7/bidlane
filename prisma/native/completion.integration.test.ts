@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { MongoClient, ObjectId, type Db } from "mongodb";
 import ConnectionString from "mongodb-connection-string-url";
 import { completionRepository } from "./completion";
-import { transactionCompletion } from "@/app/libs/transaction-completion";
+import { transactionCompletion } from "@/domain/listing/transaction-completion";
 
 const url = process.env.NATIVE_TEST_DATABASE_URL;
 describe.skipIf(!url)("shared completion persistence on local MongoDB", () => {

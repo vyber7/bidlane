@@ -7,7 +7,8 @@ vi.mock("./native-repositories", () => ({ getNativeRepositories: () => ({ notifi
 vi.mock("./logger", () => ({ logger: { warn: mocks.warn } }));
 vi.mock("./outbid-email", async (importOriginal) => ({ ...await importOriginal<typeof import("./outbid-email")>(), sendOutbidEmail: mocks.send, sendEmail: mocks.send, getEmailConfiguration: mocks.config }));
 import { sendNotificationEmails } from "./notification-email-delivery";
-import { buildOutbidEmail, EmailProviderError } from "./outbid-email";
+import { buildOutbidEmail } from "@/domain/notifications/outbid-email";
+import { EmailProviderError } from "./outbid-email";
 
 let job: Notification & { user: { email: string | null; outbidEmailsEnabled: boolean; endingSoonEmailsEnabled?: boolean } };
 beforeEach(() => {

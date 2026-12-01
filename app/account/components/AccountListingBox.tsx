@@ -3,16 +3,16 @@
 import Link from "next/link";
 import { GoTrash } from "react-icons/go";
 import Image from "next/image";
-import type { PublicListing, SellerListing } from "@/app/libs/listing-codec";
+import type { PublicListing, SellerListing } from "@/domain/listing/listing-codec";
 import type { ReviewLabel } from "@/app/libs/listing-review";
 import { formatAmount, formatPrice } from "@/domain/utils/format";
 import clsx from "clsx";
 import { FiArrowUpRight, FiClock, FiEye, FiMapPin } from "react-icons/fi";
 import useAuction from "@/app/hooks/useAuction";
-import type { AuctionDisplay } from "@/app/libs/auction-display";
+import type { AuctionDisplay } from "@/domain/auction/auction-display";
 import { CldImage } from "next-cloudinary";
-import { transactionHref } from "@/app/libs/transaction-completion";
-import { transactionAccess } from "@/app/libs/listing-capabilities";
+import { transactionHref } from "@/domain/listing/transaction-completion";
+import { transactionAccess } from "@/domain/listing/listing-capabilities";
 
 const chipClasses: Record<AuctionDisplay["tone"], string> = {
   live: "bg-red-50 text-red-700 ring-red-100",

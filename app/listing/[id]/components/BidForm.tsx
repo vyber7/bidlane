@@ -13,7 +13,7 @@ import type { BidFormValues } from "@/domain/types/forms";
 import { bidRequestSchema } from "@/domain/schemas/auction";
 import { MAX_INTEGER, validationMessage } from "@/domain/schemas/common";
 import Link from "next/link";
-import { EXTENSION_WINDOW_MS } from "@/app/libs/auction-lifecycle";
+import { EXTENSION_WINDOW_MS } from "@/domain/auction/auction-lifecycle";
 
 const extensionMinutes = EXTENSION_WINDOW_MS / 60_000;
 

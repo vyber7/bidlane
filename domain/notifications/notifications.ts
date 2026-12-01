@@ -1,0 +1,156 @@
+import type { Listing } from "@/domain/types/database";
+import type { AccountNotification } from "@/domain/types/account";
+import { soldAuction, transactionHref } from "@/domain/listing/transaction-completion";
+import { transactionAccess } from "@/domain/listing/listing-capabilities";
+
+type Vehicle = Pick<Listing, "id" | "year" | "make" | "model" | "userId">;
+export type NotificationDraft = Omit<
+  AccountNotification,
+  "id" | "createdAt" | "readAt"
+> & {
+  userId: string;
+  eventKey: string;
+  createdAt: Date;
+  emailListingId?: string;
+};
+const vehicleName = (listing: Vehicle) =>
+  `${listing.year} ${listing.make} ${listing.model}`;
+
+export function outbidNotifications(
+  listing: Vehicle & Pick<Listing, "highestBidderId">,
+  bid: { id: string; userId: string; createdAt: Date },
+): NotificationDraft[] {
+  if (!listing.highestBidderId || listing.highestBidderId === bid.userId)
+    return [];
+  return [
+    {
+      userId: listing.highestBidderId,
+      eventKey: `outbid:${bid.id}`,
+      kind: "bid",
+      title: "You’ve been outbid",
+      message: `Another bidder has taken the lead on the ${vehicleName(listing)}. There’s still time to bid again.`,
+      href: `/listing/${listing.id}#bids`,
+      actionLabel: "Bid again",
+      tone: "warning",
+      createdAt: bid.createdAt,
+      emailListingId: listing.id,
+    },
+  ];
+}
+
+export function auctionResultNotifications(
+  listing: Vehicle & Pick<Listing, "highestBidderId" | "biddersIds">,
+  result: "SOLD" | "RESERVE_NOT_MET",
+  createdAt: Date,
+): NotificationDraft[] {
+  const sold = result === "SOLD";
+  const transaction = { ...listing, status: soldAuction.status, result };
+  const sellerCanComplete = transactionAccess(transaction, listing.userId)?.canComplete;
+  const completionHref = transactionHref(listing.id);
+  const base = {
+    eventKey: `auction-ended:${listing.id}`,
+    kind: "auction" as const,
+    createdAt,
+    href: `/listing/${listing.id}`,
+  };
+  const notifications: NotificationDraft[] = [
+    {
+      ...base,
+      userId: listing.userId,
+      title: sold ? "Your vehicle sold" : "Your auction ended",
+      message: sellerCanComplete
+        ? `The ${vehicleName(listing)} has sold. Contact the buyer to arrange the next steps.`
+        : sold ? `The ${vehicleName(listing)} has sold.`
+        : `The auction for your ${vehicleName(listing)} closed without a sale.`,
+      href: sellerCanComplete ? completionHref : base.href,
+      actionLabel: sellerCanComplete ? "Contact buyer" : "View result",
+      tone: sold ? "success" : "neutral",
+    },
+  ];
+  const bidders = new Set([
+    ...listing.biddersIds,
+    ...(listing.highestBidderId ? [listing.highestBidderId] : []),
+  ]);
+  bidders.delete(listing.userId);
+  for (const userId of bidders) {
+    const won = transactionAccess(transaction, userId)?.role === "buyer";
+    notifications.push({
+      ...base,
+      userId,
+      title: won ? "You won the auction" : "Auction ended",
+      message: won
+        ? `Your bid won the ${vehicleName(listing)}. Contact the seller to arrange the next steps.`
+        : `The auction for the ${vehicleName(listing)} has ended${sold ? "." : " without a sale."}`,
+      href: won ? completionHref : base.href,
+      actionLabel: won ? "Contact seller" : "View result",
+      tone: won ? "success" : "neutral",
+    });
+  }
+  return notifications;
+}
+
+export function auctionLiveNotifications(
+  listing: Vehicle & Pick<Listing, "watchersIds">,
+  createdAt: Date,
+): NotificationDraft[] {
+  return [...new Set(listing.watchersIds)]
+    .filter((id) => id !== listing.userId)
+    .map((userId) => ({
+      userId,
+      eventKey: `auction-live:${listing.id}`,
+      kind: "auction",
+      title: "A watched auction is live",
+      message: `Bidding is open on the ${vehicleName(listing)}.`,
+      createdAt,
+      href: `/listing/${listing.id}`,
+      actionLabel: "View auction",
+      tone: "neutral",
+    }));
+}
+
+export function endingSoonNotifications(
+  listing: Vehicle & Pick<Listing, "watchersIds" | "biddersIds" | "highestBidderId">,
+  createdAt: Date,
+): NotificationDraft[] {
+  return [...new Set([...listing.watchersIds, ...listing.biddersIds,
+    ...(listing.highestBidderId ? [listing.highestBidderId] : [])])]
+    .filter((id) => id !== listing.userId)
+    .map((userId) => ({
+      userId,
+      eventKey: `ending-soon:${listing.id}`,
+      kind: "auction",
+      title: "Auction ending soon",
+      message: `The ${vehicleName(listing)} is in its final hour. Check the latest bid and time remaining.`,
+      createdAt,
+      href: `/listing/${listing.id}#bids`,
+      actionLabel: "View auction",
+      tone: "warning",
+      emailListingId: listing.id,
+    }));
+}
+
+export function commentNotifications(
+  listing: Vehicle,
+  comment: {
+    id: string;
+    body: string | null;
+    createdAt: Date;
+    user: { name: string | null } | null;
+  },
+  authorId: string,
+): NotificationDraft[] {
+  if (listing.userId === authorId) return [];
+  return [
+    {
+      userId: listing.userId,
+      eventKey: `comment:${comment.id}`,
+      kind: "comment",
+      title: "New comment on your listing",
+      message: `${comment.user?.name || "A buyer"} commented on your ${vehicleName(listing)}${comment.body ? `: “${comment.body.slice(0, 100)}${comment.body.length > 100 ? "…" : ""}”` : "."}`,
+      createdAt: comment.createdAt,
+      href: `/listing/${listing.id}#comments`,
+      actionLabel: "View comment",
+      tone: "neutral",
+    },
+  ];
+}

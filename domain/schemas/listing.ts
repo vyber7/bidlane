@@ -1,7 +1,7 @@
 import { z } from "@/domain/schemas/zod";
 import { vinSchema, vehicleRecordsSchema } from "./vehicle-trust";
 import { MAX_INTEGER, requiredTextSchema } from "./common";
-import { MAX_VEHICLE_DISCLOSURE_LENGTH, vehicleDisclosureFields, vehicleSpecificationFields } from "@/app/libs/vehicle-details";
+import { MAX_VEHICLE_DISCLOSURE_LENGTH, vehicleDisclosureFields, vehicleSpecificationFields } from "@/domain/listing/vehicle-details";
 
 export const MAX_LISTING_PHOTOS = 20;
 export const MAX_LISTING_NUMBER = MAX_INTEGER;

@@ -1,6 +1,6 @@
 import { FiArrowRight } from "react-icons/fi";
 import { Bone, LoadingStatus } from "@/app/components/Skeleton";
-import { vehicleSpecificationFields } from "@/app/libs/vehicle-details";
+import { vehicleSpecificationFields } from "@/domain/listing/vehicle-details";
 
 const steps = ["Details", "Condition", "Photos", "Preview"];
 const fieldLabels = [

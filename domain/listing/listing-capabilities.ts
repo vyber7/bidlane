@@ -1,5 +1,5 @@
 import type { DecodedListing, ReviewStatus } from "./listing-codec";
-import { auctionPhase, type AuctionPhase } from "./auction-lifecycle";
+import { auctionPhase, type AuctionPhase } from "@/domain/auction/auction-lifecycle";
 import { soldAuction } from "./transaction-completion";
 
 // Listing capabilities: what a viewer may do with a Listing right now, and

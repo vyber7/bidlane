@@ -4,7 +4,7 @@ vi.mock("./cloudinary", () => ({ default: { uploader: mocks } }));
 vi.mock("./native-repositories", () => ({ getNativeRepositories: () => ({ assets: { register: mocks.register } }) }));
 vi.mock("./logger", () => ({ logger: { warn: mocks.warn } }));
 import { saveUploadedFile } from "./server-upload";
-import { MAX_UPLOAD_BYTES } from "./upload-policy";
+import { MAX_UPLOAD_BYTES } from "@/domain/uploads/upload-policy";
 const input = { userId: "seller", kind: "PHOTO" as const, file: new File(["image bytes"], "image.jpg") };
 beforeEach(() => {
   vi.clearAllMocks();

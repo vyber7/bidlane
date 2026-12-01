@@ -3,7 +3,8 @@ import { engagementTransactionOptions, isTransactionContention } from "@/prisma/
 import { enforceAbuseLimit } from "./abuse-limits";
 import { assertOwnedAssets } from "./uploaded-assets";
 import { canViewListing, isPublicListing } from "./listing-review";
-import { commentNotifications, saveNotifications } from "./notifications";
+import { commentNotifications } from "@/domain/notifications/notifications";
+import { saveNotifications } from "./notifications";
 import { logger } from "./logger";
 import { listingChannel, userChannel } from "./realtime/catalog";
 import { notificationsChanged, publish } from "./realtime/server";

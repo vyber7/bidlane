@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import useAuction from "@/app/hooks/useAuction";
-import type { PublicListing } from "@/app/libs/listing-codec";
-import { auctionGroup, listingGroup, type AuctionGroup } from "@/app/libs/listing-capabilities";
+import type { PublicListing } from "@/domain/listing/listing-codec";
+import { auctionGroup, listingGroup, type AuctionGroup } from "@/domain/listing/listing-capabilities";
 
 // The account dashboards file Auctions by the same state their cards show,
 // with Real-time updates applied. One tracker per Auction follows its Real-time updates through

@@ -2,7 +2,7 @@ import getCurrentUser from "@/app/actions/getCurrentUser";
 import { apiErrorResponse, errorResponse, parseApiInput, readJsonObject, requireListingId } from "@/app/libs/api-request";
 import { getNativeRepositories } from "@/app/libs/native-repositories";
 import { logger } from "@/app/libs/logger";
-import { completionSteps } from "@/app/libs/transaction-completion";
+import { completionSteps } from "@/domain/listing/transaction-completion";
 import { z } from "@/domain/schemas/zod";
 
 type Context = { params: Promise<{ id: string }> };
