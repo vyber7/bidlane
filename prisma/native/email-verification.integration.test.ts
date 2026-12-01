@@ -24,7 +24,7 @@ const state = vi.hoisted(() => ({
   fetch: vi.fn(),
 }));
 const sessions = new AsyncLocalStorage<{ user: { email: string } } | null>();
-vi.mock("@/app/libs/prismadb-v8", () => ({
+vi.mock("@/server/platform/prismadb-v8", () => ({
   getDatabaseV8: () => {
     if (!state.connection)
       throw new Error("Local verification database is not initialized");
@@ -34,11 +34,11 @@ vi.mock("@/app/libs/prismadb-v8", () => ({
 vi.mock("@/app/actions/getSession", () => ({
   getSession: async () => sessions.getStore() ?? null,
 }));
-vi.mock("@/app/libs/logger", () => ({ logger: { warn: vi.fn() } }));
+vi.mock("@/server/platform/logger", () => ({ logger: { warn: vi.fn() } }));
 import { POST as requestVerification } from "@/app/api/account/verify-email/route";
 import { POST as confirm } from "@/app/api/verify-email/route";
 import { verificationHash } from "@/app/libs/email-verification";
-import * as provider from "@/app/libs/native-repositories";
+import * as provider from "@/server/platform/native-repositories";
 import { TransactionRetryLimitError } from "./transaction-errors";
 
 const url = process.env.NATIVE_TEST_DATABASE_URL;

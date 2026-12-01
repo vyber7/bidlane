@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type StoredListing = Record<string, unknown> & { id: string; userId: string; status: string; reviewRevision: number; images: string[] };
 const store = vi.hoisted(() => ({ listings: new Map<string, StoredListing>(), assets: new Set<string>(), beforeSave: undefined as (() => void) | undefined }));
-vi.mock("./native-repositories", () => ({
+vi.mock("@/server/platform/native-repositories", () => ({
   getNativeRepositories: () => ({
     assets: {
       findOwned: async ({ userId, urls }: { userId: string; urls: string[] }) =>

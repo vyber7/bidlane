@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ findOwned: vi.fn() }));
-vi.mock("./native-repositories", () => ({ getNativeRepositories: () => ({ assets: mocks }) }));
+vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({ assets: mocks }) }));
 import { assertOwnedAssets, assertListingAssets } from "./uploaded-assets";
 const url = "https://res.cloudinary.com/demo/image/upload/v1/bidlane/seller/photo/id.jpg";
 beforeEach(() => { vi.clearAllMocks(); vi.stubEnv("NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME", "demo"); mocks.findOwned.mockResolvedValue([]); });

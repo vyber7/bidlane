@@ -1,7 +1,7 @@
-import { apiErrorResponse, errorResponse, parseApiInput, readJsonObject } from "@/app/libs/api-request";
+import { apiErrorResponse, errorResponse, parseApiInput, readJsonObject } from "@/server/platform/api-request";
 import { requestPasswordReset, RESET_REQUEST_MESSAGE } from "@/app/libs/password-reset";
 import { passwordResetRequestSchema } from "@/app/schemas/password-reset";
-import { logger } from "@/app/libs/logger";
+import { logger } from "@/server/platform/logger";
 export async function POST(request: Request) {
   try {
     const { email } = parseApiInput(passwordResetRequestSchema, await readJsonObject(request));

@@ -1,6 +1,6 @@
 import ShipmentsDashboard from "@/app/account/components/ShipmentsDashboard";
 import { getAccountUser } from "@/app/account/lib/current-user";
-import { getReadRepositories } from "@/app/libs/read-repositories";
+import { getReadRepositories } from "@/server/platform/read-repositories";
 import { buildShipments } from "@/app/account/lib/shipments";
 import type { Metadata } from "next";
 

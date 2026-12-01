@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getReadRepositories } from "../libs/read-repositories";
+import { getReadRepositories } from "@/server/platform/read-repositories";
 import getCurrentUser from "../actions/getCurrentUser";
 import Link from "next/link";
 import { FiArrowRight } from "react-icons/fi";

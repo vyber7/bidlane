@@ -25,7 +25,7 @@ const state = vi.hoisted(() => ({
   trigger: vi.fn(),
 }));
 const sessions = new AsyncLocalStorage<{ user: { email: string } } | null>();
-vi.mock("@/app/libs/prismadb-v8", () => ({
+vi.mock("@/server/platform/prismadb-v8", () => ({
   getDatabaseV8: () => {
     if (!state.connection)
       throw new Error("Local engagement database is not initialized");
@@ -35,7 +35,7 @@ vi.mock("@/app/libs/prismadb-v8", () => ({
 vi.mock("@/app/actions/getSession", () => ({
   getSession: async () => sessions.getStore() ?? null,
 }));
-vi.mock("@/app/libs/logger", () => ({
+vi.mock("@/server/platform/logger", () => ({
   logger: { error: vi.fn(), warn: vi.fn() },
 }));
 
@@ -43,12 +43,12 @@ import { POST as comment } from "@/app/api/comments/route";
 import { POST as view } from "@/app/api/listing-view/route";
 import { POST as watch } from "@/app/api/update-watchlist/route";
 import getComments from "@/app/actions/getComments";
-import * as provider from "@/app/libs/native-repositories";
+import * as provider from "@/server/platform/native-repositories";
 import { makeListing } from "@/app/test/auction-fixtures";
 import { listingSchema } from "@/app/schemas/listing";
 import { toPublicListing } from "@/domain/listing/listing-codec";
 import { TransactionRetryLimitError } from "./transaction-errors";
-import { installServerTransport } from "@/app/libs/realtime/server";
+import { installServerTransport } from "@/server/realtime/server";
 
 // Real-time updates reach the spy through the event channel's transport,
 // with the same wire arguments Pusher receives.

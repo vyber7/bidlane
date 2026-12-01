@@ -1,6 +1,6 @@
 import "server-only";
 
-import { logger } from "@/app/libs/logger";
+import { logger } from "@/server/platform/logger";
 import { userChannel, type RealtimeChannel, type RealtimeEvent } from "./catalog";
 
 export interface RealtimeServerTransport {

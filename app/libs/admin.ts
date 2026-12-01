@@ -1,7 +1,7 @@
 import getCurrentUser from "@/app/actions/getCurrentUser";
-import { ApiRequestError } from "./api-request";
-import { getReadRepositories } from "./read-repositories";
-import { getNativeRepositories } from "./native-repositories";
+import { ApiRequestError } from "@/server/platform/api-request";
+import { getReadRepositories } from "@/server/platform/read-repositories";
+import { getNativeRepositories } from "@/server/platform/native-repositories";
 
 // Deliberately read the database on each request. A JWT or client-supplied
 // role must never preserve admin access after it has been revoked.

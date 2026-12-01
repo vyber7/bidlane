@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ assets: vi.fn(), findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn(), createListing: vi.fn(), findListing: vi.fn(), transaction: vi.fn() }));
-vi.mock("./native-repositories", () => ({
+vi.mock("@/server/platform/native-repositories", () => ({
   getNativeRepositories: () => ({ assets: { findOwned: mocks.assets }, drafts: { find: mocks.findUnique, owned: mocks.findFirst, create: mocks.create, save: mocks.updateMany, remove: mocks.updateMany, markSubmitted: mocks.updateMany } }),
   withNativeTransaction: mocks.transaction,
 }));

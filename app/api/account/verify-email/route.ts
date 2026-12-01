@@ -1,7 +1,7 @@
 import getCurrentUser from "@/app/actions/getCurrentUser";
-import { apiErrorResponse, errorResponse } from "@/app/libs/api-request";
+import { apiErrorResponse, errorResponse } from "@/server/platform/api-request";
 import { requestEmailVerification } from "@/app/libs/email-verification";
-import { logger } from "@/app/libs/logger";
+import { logger } from "@/server/platform/logger";
 
 export async function POST() {
   try {

@@ -1,5 +1,5 @@
-import { ApiRequestError, isJsonObject, readBoundedBody } from "@/app/libs/api-request";
-import { logger } from "@/app/libs/logger";
+import { ApiRequestError, isJsonObject, readBoundedBody } from "@/server/platform/api-request";
+import { logger } from "@/server/platform/logger";
 
 const MAX_REPORT_BYTES = 16 * 1024;
 const MAX_REPORTS_PER_REQUEST = 10;

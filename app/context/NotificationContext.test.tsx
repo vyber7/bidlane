@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ email: "buyer@example.test" as string | null, fetch: vi.fn() }));
 vi.mock("next-auth/react", () => ({ useSession: () => ({ data: mocks.email ? { user: { email: mocks.email } } : null }) }));
-import { installFakeRealtime, type FakeRealtime } from "@/app/libs/realtime/testing";
+import { installFakeRealtime, type FakeRealtime } from "@/server/realtime/testing";
 import { NotificationProvider } from "./NotificationContext";
 import NotificationBell from "@/app/components/NotificationBell";
 

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ send: vi.fn(), config: vi.fn() }));
 vi.mock("@/app/libs/recovery-email-delivery", () => ({ sendRecoveryEmails: mocks.send }));
 vi.mock("@/app/libs/outbid-email", () => ({ getEmailConfiguration: mocks.config }));
-vi.mock("@/app/libs/logger", () => ({ logger: { warn: vi.fn() } }));
+vi.mock("@/server/platform/logger", () => ({ logger: { warn: vi.fn() } }));
 import { GET } from "./route";
 const request = (secret = "cron-test") => new Request("http://localhost/api/cron/send-recovery-emails", { headers: { authorization: `Bearer ${secret}` } });
 beforeEach(() => { vi.clearAllMocks(); vi.stubEnv("CRON_SECRET", "cron-test"); vi.stubEnv("NEXTAUTH_SECRET", "auth-test"); mocks.config.mockReturnValue({}); mocks.send.mockResolvedValue({ checked: 1, sent: 1, failed: 0 }); });

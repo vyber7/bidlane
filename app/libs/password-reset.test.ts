@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ quotaRead: vi.fn(), quota: vi.fn(), cleanup: vi.fn(), replace: vi.fn(), enqueue: vi.fn(), findReset: vi.fn(), claim: vi.fn(), findUser: vi.fn(), updateUser: vi.fn(), hash: vi.fn(), transaction: vi.fn() }));
-vi.mock("./native-repositories", () => ({
+vi.mock("@/server/platform/native-repositories", () => ({
   getNativeRepositories: () => ({ quotas: { passwordReset: { read: mocks.quotaRead, consume: mocks.quota, deleteExpired: mocks.cleanup } }, passwordResets: { findByTokenHash: mocks.findReset } }),
   withNativeTransaction: mocks.transaction,
 }));

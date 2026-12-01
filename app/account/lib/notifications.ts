@@ -1,6 +1,6 @@
-import { getNativeRepositories } from "@/app/libs/native-repositories";
+import { getNativeRepositories } from "@/server/platform/native-repositories";
 import type { NotificationFeed } from "@/app/types/account";
-import { ApiRequestError } from "@/app/libs/api-request";
+import { ApiRequestError } from "@/server/platform/api-request";
 
 export async function getNotificationFeed(userId: string, { cursor, unreadOnly = false }: { cursor?: string; unreadOnly?: boolean } = {}): Promise<NotificationFeed> {
   const { notifications } = getNativeRepositories();

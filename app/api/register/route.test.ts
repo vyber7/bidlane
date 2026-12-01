@@ -7,15 +7,15 @@ const mocks = vi.hoisted(() => ({ limit: vi.fn(),
   findEmail: vi.fn(),
 }));
 
-vi.mock("@/app/libs/abuse-limits", () => ({ enforceAbuseLimit: mocks.limit }));
+vi.mock("@/server/quotas/abuse-limits", () => ({ enforceAbuseLimit: mocks.limit }));
 vi.mock("bcrypt", () => ({ default: { hash: mocks.hash } }));
-vi.mock("@/app/libs/native-repositories", () => ({ getNativeRepositories: () => ({ users: { create: mocks.create, emailExists: mocks.findEmail } }) }));
-vi.mock("@/app/libs/logger", () => ({
+vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({ users: { create: mocks.create, emailExists: mocks.findEmail } }) }));
+vi.mock("@/server/platform/logger", () => ({
   logger: { error: vi.fn() },
 }));
 
 import { POST } from "./route";
-import { ApiRequestError } from "@/app/libs/api-request";
+import { ApiRequestError } from "@/server/platform/api-request";
 
 function request(body: unknown) {
   return new Request("http://localhost/api/register", {

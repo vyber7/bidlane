@@ -1,8 +1,8 @@
 import getCurrentUser from "@/app/actions/getCurrentUser";
 import { NextResponse } from "next/server";
-import { logger } from "@/app/libs/logger";
+import { logger } from "@/server/platform/logger";
 import type { WatchlistResponse } from "@/app/types/auction-events";
-import { ApiRequestError, apiErrorResponse, errorResponse, readJsonObject, requireListingId } from "@/app/libs/api-request";
+import { ApiRequestError, apiErrorResponse, errorResponse, readJsonObject, requireListingId } from "@/server/platform/api-request";
 import { setWatch, type WatchRejection } from "@/app/libs/engagement-commands";
 
 const rejections = {

@@ -2,8 +2,8 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
-import { userChannel } from "@/app/libs/realtime/catalog";
-import { useRealtimeEvent, useRealtimeReady } from "@/app/libs/realtime/client";
+import { userChannel } from "@/server/realtime/catalog";
+import { useRealtimeEvent, useRealtimeReady } from "@/server/realtime/client";
 import type { NotificationSummary } from "@/app/types/account";
 
 type NotificationState = {

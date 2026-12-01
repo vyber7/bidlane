@@ -6,7 +6,7 @@ import axios from "axios";
 import { useForm, type SubmitHandler } from "react-hook-form";
 import { useId, useRef, useState } from "react";
 import { FiLoader } from "react-icons/fi";
-import { logger } from "@/app/libs/logger";
+import { logger } from "@/server/platform/logger";
 import { useAuctionView } from "@/app/context/AuctionContext";
 import type { CommentResponse } from "@/app/types/auction-events";
 import type { CommentFormValues } from "@/app/types/forms";

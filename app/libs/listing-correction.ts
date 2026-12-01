@@ -2,11 +2,11 @@ import { z } from "@/app/schemas/zod";
 import { reviewRevisionSchema } from "@/app/schemas/listing-review";
 import { isCloudinaryImageUrl, listingSchema, MAX_LISTING_PHOTOS } from "@/app/schemas/listing";
 import { vehicleRecordsSchema, vinSchema } from "@/app/schemas/vehicle-trust";
-import { ApiRequestError, parseApiInput } from "./api-request";
+import { ApiRequestError, parseApiInput } from "@/server/platform/api-request";
 import type { AuthoredListing } from "@/prisma/native/listing-authoring";
-import { getNativeRepositories } from "./native-repositories";
+import { getNativeRepositories } from "@/server/platform/native-repositories";
 import { listingCapabilities } from "@/domain/listing/listing-capabilities";
-import { assertListingAssets, assertOwnedAssets, recordUrls } from "./uploaded-assets";
+import { assertListingAssets, assertOwnedAssets, recordUrls } from "@/server/uploads/uploaded-assets";
 
 /** The Listing to correct and the user asking to correct it. */
 export type CorrectionTarget = { listingId: string; sellerId: string };

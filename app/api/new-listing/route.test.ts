@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { makeListing } from "@/app/test/auction-fixtures";
-import { ApiRequestError } from "@/app/libs/api-request";
+import { ApiRequestError } from "@/server/platform/api-request";
 const mocks = vi.hoisted(() => ({ user: vi.fn(), submit: vi.fn() }));
-vi.mock("@/app/libs/native-repositories", () => ({
+vi.mock("@/server/platform/native-repositories", () => ({
   getNativeRepositories: () => { throw new Error("Unexpected native database access in this test"); },
   withNativeTransaction: () => { throw new Error("Unexpected native transaction in this test"); },
 }));
 vi.mock("@/app/actions/getCurrentUser", () => ({ default: mocks.user }));
 vi.mock("@/app/libs/listing-submission", () => ({ submitDraft: mocks.submit }));
-vi.mock("@/app/libs/logger", () => ({ logger: { error: vi.fn() } }));
+vi.mock("@/server/platform/logger", () => ({ logger: { error: vi.fn() } }));
 import { POST } from "./route";
 const draftId = "abcdef0123456789abcdef01";
 const request = (body: unknown) => new Request("http://localhost/api/new-listing", { method: "POST", body: JSON.stringify(body) });

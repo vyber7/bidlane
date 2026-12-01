@@ -1,6 +1,6 @@
 # Security headers
 
-`app/libs/security-headers.mjs` builds the response headers for every route, and `next.config.mjs` applies them.
+`server/platform/security-headers.mjs` builds the response headers for every route, and `next.config.mjs` applies them.
 
 ## Content Security Policy rollout
 

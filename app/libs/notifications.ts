@@ -1,4 +1,4 @@
-import { notificationsChanged, publish } from "./realtime/server";
+import { notificationsChanged, publish } from "@/server/realtime/server";
 import type { NotificationDraft } from "@/domain/notifications/notifications";
 import type { NativeRepositories } from "@/prisma/native/repositories";
 

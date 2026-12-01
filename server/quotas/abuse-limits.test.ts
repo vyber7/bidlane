@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ read: vi.fn(), consume: vi.fn(), deleteExpired: vi.fn() }));
-vi.mock("./native-repositories", () => ({ getNativeRepositories: () => ({ quotas: { abuse: mocks } }) }));
+vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({ quotas: { abuse: mocks } }) }));
 import { abusePolicies, enforceAbuseLimit, type AbuseAction } from "./abuse-limits";
 const now = Date.UTC(2026, 10, 5);
 beforeEach(() => { vi.clearAllMocks(); vi.stubEnv("NEXTAUTH_SECRET", "quota-test-secret"); mocks.read.mockResolvedValue(null); mocks.deleteExpired.mockResolvedValue({ count: 0 }); mocks.consume.mockImplementation(async (id: string, expiresAt: Date) => ({ id, expiresAt, count: 1 })); });

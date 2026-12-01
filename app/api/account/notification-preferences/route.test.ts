@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ user: vi.fn(), update: vi.fn() }));
 vi.mock("@/app/actions/getCurrentUser", () => ({ default: mocks.user }));
-vi.mock("@/app/libs/native-repositories", () => ({ getNativeRepositories: () => ({ users: { updatePreferences: mocks.update } }) }));
-vi.mock("@/app/libs/logger", () => ({ logger: { error: vi.fn() } }));
+vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({ users: { updatePreferences: mocks.update } }) }));
+vi.mock("@/server/platform/logger", () => ({ logger: { error: vi.fn() } }));
 import { PATCH } from "./route";
 const patch = (body: unknown) => PATCH(new Request("http://localhost/api/account/notification-preferences", { method: "PATCH", body: JSON.stringify(body) }));
 beforeEach(() => { vi.clearAllMocks(); mocks.user.mockResolvedValue({ id: "buyer" }); mocks.update.mockResolvedValue({ outbidEmailsEnabled: false }); });

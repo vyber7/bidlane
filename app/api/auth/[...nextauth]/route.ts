@@ -1,7 +1,7 @@
 import NextAuth from "next-auth";
 import { NextRequest } from "next/server";
 import { authOptions } from "@/app/libs/auth-config";
-import { ApiRequestError, readBoundedBody } from "@/app/libs/api-request";
+import { ApiRequestError, readBoundedBody } from "@/server/platform/api-request";
 
 const handler = NextAuth(authOptions);
 type AuthContext = { params: Promise<{ nextauth: string[] }> };

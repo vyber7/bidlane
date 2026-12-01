@@ -6,9 +6,9 @@ import { TransactionRetryLimitError } from "@/prisma/native/transaction-errors";
 // prisma/native/auctions.integration.test.ts. These cover only the retry and
 // contention policy, which needs failures a local replica set cannot force.
 const mocks = vi.hoisted(() => ({ transaction: vi.fn() }));
-vi.mock("./native-repositories", () => ({ withNativeTransaction: mocks.transaction }));
+vi.mock("@/server/platform/native-repositories", () => ({ withNativeTransaction: mocks.transaction }));
 
-import { installFakeRealtime, type FakeRealtime } from "./realtime/testing";
+import { installFakeRealtime, type FakeRealtime } from "@/server/realtime/testing";
 import { placeBid, startAuction } from "./auction-commands";
 
 const duplicateKey = () => new MongoServerError({ message: "race", code: 11000 });

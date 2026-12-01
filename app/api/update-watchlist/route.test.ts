@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ getCurrentUser: vi.fn(), setWatch: vi.fn(), error: vi.fn() }));
 vi.mock("@/app/actions/getCurrentUser", () => ({ default: mocks.getCurrentUser }));
 vi.mock("@/app/libs/engagement-commands", () => ({ setWatch: mocks.setWatch }));
-vi.mock("@/app/libs/logger", () => ({ logger: { error: mocks.error } }));
+vi.mock("@/server/platform/logger", () => ({ logger: { error: mocks.error } }));
 
 import { POST } from "./route";
 

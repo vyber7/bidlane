@@ -3,7 +3,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeListing } from "@/app/test/auction-fixtures";
-import { installFakeRealtime, type FakeRealtime } from "@/app/libs/realtime/testing";
+import { installFakeRealtime, type FakeRealtime } from "@/server/realtime/testing";
 import { buildBidSummaries } from "../lib/bids";
 import BidsAndWinsDashboard from "./BidsAndWinsDashboard";
 

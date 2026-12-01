@@ -16,12 +16,12 @@ const mocks = vi.hoisted(() => ({
   pathname: "/account/profile",
 }));
 
-vi.mock("@/app/libs/native-repositories", () => ({
+vi.mock("@/server/platform/native-repositories", () => ({
   getNativeRepositories: () => { throw new Error("Unexpected native database access in this test"); },
   withNativeTransaction: () => { throw new Error("Unexpected native transaction in this test"); },
 }));
 vi.mock("./lib/current-user", () => ({ getAccountUser: mocks.getAccountUser }));
-vi.mock("@/app/libs/read-repositories", () => ({ getReadRepositories: mocks.reads }));
+vi.mock("@/server/platform/read-repositories", () => ({ getReadRepositories: mocks.reads }));
 vi.mock("next/navigation", () => ({ usePathname: () => mocks.pathname }));
 vi.mock("./components/ProfileEditor", () => ({ default: () => null }));
 vi.mock("./components/ListingsDashboard", () => ({ default: () => null }));

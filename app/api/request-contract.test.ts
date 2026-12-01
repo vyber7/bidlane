@@ -1,16 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ currentUser: vi.fn(), database: vi.fn(), hash: vi.fn(), finalize: vi.fn() }));
-vi.mock("@/app/libs/native-repositories", () => ({
+vi.mock("@/server/platform/native-repositories", () => ({
   getNativeRepositories: () => { mocks.database(); throw new Error("Unexpected native database access in this test"); },
   withNativeTransaction: () => { mocks.database(); throw new Error("Unexpected native transaction in this test"); },
 }));
 vi.mock("@/app/actions/getCurrentUser", () => ({ default: mocks.currentUser }));
 vi.mock("@/app/libs/auction-finalization", () => ({ finalizeAuction: mocks.finalize }));
-vi.mock("@/app/libs/logger", () => ({ logger: { error: vi.fn(), warn: vi.fn() } }));
+vi.mock("@/server/platform/logger", () => ({ logger: { error: vi.fn(), warn: vi.fn() } }));
 vi.mock("bcrypt", () => ({ default: { hash: mocks.hash } }));
 
-import { installFakeRealtime } from "@/app/libs/realtime/testing";
+import { installFakeRealtime } from "@/server/realtime/testing";
 import { POST as bid } from "./place-bid/route";
 import { POST as start } from "./auction-start/route";
 import { POST as finalize } from "./auction-finalize/route";

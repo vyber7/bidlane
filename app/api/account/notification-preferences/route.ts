@@ -1,12 +1,12 @@
 import getCurrentUser from "@/app/actions/getCurrentUser";
-import { getNativeRepositories } from "@/app/libs/native-repositories";
+import { getNativeRepositories } from "@/server/platform/native-repositories";
 import {
   ApiRequestError,
   apiErrorResponse,
   errorResponse,
   readJsonObject,
-} from "@/app/libs/api-request";
-import { logger } from "@/app/libs/logger";
+} from "@/server/platform/api-request";
+import { logger } from "@/server/platform/logger";
 
 export async function PATCH(request: Request) {
   try {

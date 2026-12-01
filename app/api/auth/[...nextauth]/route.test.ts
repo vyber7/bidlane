@@ -2,14 +2,14 @@ import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { ApiRequestError } from "@/app/libs/api-request";
+import { ApiRequestError } from "@/server/platform/api-request";
 const mocks = vi.hoisted(() => ({ user: vi.fn(), compare: vi.fn(), limit: vi.fn(), headers: new Headers(), cookies: [] as Array<{ name: string; value: string }> }));
 // NextAuth v4 loads next/headers with CommonJS require, which bypasses
 // Vitest ESM module mocks. Spy on that exact export for request-local state.
 const nextHeaders = createRequire(import.meta.url)("next/headers") as { headers: () => unknown; cookies: () => unknown };
-vi.mock("@/app/libs/native-repositories", () => ({ getNativeRepositories: () => ({ users: { byEmail: mocks.user, sessionIdentity: mocks.user } }) }));
+vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({ users: { byEmail: mocks.user, sessionIdentity: mocks.user } }) }));
 vi.mock("bcrypt", () => ({ default: { compare: mocks.compare } }));
-vi.mock("@/app/libs/abuse-limits", () => ({ enforceAbuseLimit: mocks.limit }));
+vi.mock("@/server/quotas/abuse-limits", () => ({ enforceAbuseLimit: mocks.limit }));
 import { GET, POST } from "./route";
 const origin = "http://localhost:3000";
 const context = (segments = ["callback", "credentials"]) => ({ params: Promise.resolve({ nextauth: segments }) });

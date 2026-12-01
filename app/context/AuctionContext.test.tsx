@@ -29,7 +29,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("next-auth/react", () => ({ useSession: () => ({ data: { user: { name: "Buyer" } } }) }));
 vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() }, toast: { success: vi.fn(), error: vi.fn() } }));
-import { installFakeRealtime } from "@/app/libs/realtime/testing";
+import { installFakeRealtime } from "@/server/realtime/testing";
 
 let uninstallRealtime = () => {};
 beforeEach(() => { uninstallRealtime = installFakeRealtime().uninstall; });

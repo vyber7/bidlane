@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ decode: vi.fn(), user: vi.fn() }));
 vi.mock("next-auth/jwt", () => ({ decode: mocks.decode }));
-vi.mock("./native-repositories", () => ({ getNativeRepositories: () => ({ users: { sessionIdentity: mocks.user } }) }));
-vi.mock("./logger", () => ({ logger: { warn: vi.fn() } }));
+vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({ users: { sessionIdentity: mocks.user } }) }));
+vi.mock("@/server/platform/logger", () => ({ logger: { warn: vi.fn() } }));
 import { decodeSessionToken } from "./session-token";
 beforeEach(() => { vi.clearAllMocks(); mocks.decode.mockResolvedValue({ sub: "user", email: "user@example.com" }); mocks.user.mockResolvedValue({ email: "user@example.com", sessionVersion: null }); });
 describe("reset-aware sessions", () => {

@@ -21,7 +21,7 @@ import { checkNativeIndexes, ensureNativeIndexes } from "./indexes.mjs";
 const state = vi.hoisted(() => ({
   connection: undefined as DatabaseV8 | undefined,
 }));
-vi.mock("@/app/libs/prismadb-v8", () => ({
+vi.mock("@/server/platform/prismadb-v8", () => ({
   getDatabaseV8: () => {
     if (!state.connection)
       throw new Error("Local test database is not initialized");
@@ -29,8 +29,8 @@ vi.mock("@/app/libs/prismadb-v8", () => ({
   },
 }));
 
-import { contactRetryAfter } from "@/app/libs/contact-rate-limit";
-import { assertOwnedAssets } from "@/app/libs/uploaded-assets";
+import { contactRetryAfter } from "@/server/quotas/contact-rate-limit";
+import { assertOwnedAssets } from "@/server/uploads/uploaded-assets";
 import {
   requestPasswordReset,
   resetHash,

@@ -9,7 +9,7 @@ import Image from "next/image";
 import { useState } from "react";
 import toast from "react-hot-toast";
 import { FaRegEdit } from "react-icons/fa";
-import { logger } from "@/app/libs/logger";
+import { logger } from "@/server/platform/logger";
 
 interface CoverImageProps {
   listingId: string;

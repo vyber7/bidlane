@@ -14,8 +14,8 @@ vi.mock("axios", async (importOriginal) => {
 });
 vi.mock("react-hot-toast", () => ({ toast: { error: mocks.toastError } }));
 
-import { installFakeRealtime, type FakeRealtime } from "@/app/libs/realtime/testing";
-import type { RealtimeCatalog } from "@/app/libs/realtime/catalog";
+import { installFakeRealtime, type FakeRealtime } from "@/server/realtime/testing";
+import type { RealtimeCatalog } from "@/server/realtime/catalog";
 import useAuction from "./useAuction";
 import { describeAuction } from "@/domain/auction/auction-display";
 

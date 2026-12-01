@@ -1,5 +1,5 @@
-import { getNativeRepositories } from "../libs/native-repositories";
-import { logger } from "../libs/logger";
+import { getNativeRepositories } from "@/server/platform/native-repositories";
+import { logger } from "@/server/platform/logger";
 
 async function getComments(listingId: string) {
   try {

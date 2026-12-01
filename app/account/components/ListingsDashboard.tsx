@@ -14,8 +14,8 @@ import {
   FiSearch,
   FiZap,
 } from "react-icons/fi";
-import { userChannel } from "@/app/libs/realtime/catalog";
-import { useRealtimeEvent } from "@/app/libs/realtime/client";
+import { userChannel } from "@/server/realtime/catalog";
+import { useRealtimeEvent } from "@/server/realtime/client";
 import { deserializeListing } from "@/app/utils/listing-serialization";
 import type { AuctionGroup } from "@/domain/listing/listing-capabilities";
 import useTrackedAuctions, { type TrackedAuction } from "./useTrackedAuctions";

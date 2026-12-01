@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ user: vi.fn(), listing: vi.fn(), quota: vi.fn(), save: vi.fn() }));
 vi.mock("@/app/actions/getCurrentUser", () => ({ default: mocks.user }));
-vi.mock("@/app/libs/native-repositories", () => ({ getNativeRepositories: () => ({ listingAuthoring: { find: mocks.listing } }) }));
-vi.mock("@/app/libs/upload-rate-limit", () => ({ uploadRetryAfter: mocks.quota }));
-vi.mock("@/app/libs/server-upload", () => ({ saveUploadedFile: mocks.save }));
-vi.mock("@/app/libs/logger", () => ({ logger: { warn: vi.fn() } }));
+vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({ listingAuthoring: { find: mocks.listing } }) }));
+vi.mock("@/server/quotas/upload-rate-limit", () => ({ uploadRetryAfter: mocks.quota }));
+vi.mock("@/server/uploads/server-upload", () => ({ saveUploadedFile: mocks.save }));
+vi.mock("@/server/platform/logger", () => ({ logger: { warn: vi.fn() } }));
 import { GET, POST } from "./route";
 import { MAX_UPLOAD_BODY_BYTES, MAX_UPLOAD_BYTES } from "@/domain/uploads/upload-policy";
 const listingId = "abcdef0123456789abcdef01";

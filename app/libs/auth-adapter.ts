@@ -1,6 +1,6 @@
 import type { Adapter, AdapterAccount, AdapterUser } from "next-auth/adapters";
 import type { AuthUser } from "@/prisma/native/auth";
-import { getNativeRepositories, withNativeTransaction } from "./native-repositories";
+import { getNativeRepositories, withNativeTransaction } from "@/server/platform/native-repositories";
 import { assertEmailAvailable, findUsersByEmailIdentity } from "./email-identity";
 import { normalizeEmail } from "@/app/utils/email";
 
