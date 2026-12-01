@@ -336,15 +336,24 @@ app/
 ├── components/      # Shared interface components
 ├── context/         # Authentication, auction state, notification, and toast providers
 ├── hooks/           # Countdown, listing, watchlist, and Pusher hooks
-├── libs/            # Service clients, validation, auction finalization
 ├── listing/[id]/    # Auction detail page and interactions
 ├── live/            # Live auctions
 ├── future/          # Upcoming auctions
 ├── past/            # Past auctions
 ├── submit-listing/  # Vehicle submission
 └── utils/           # Formatting helpers
+domain/              # Pure rules, schemas, types, formatting
 server/
-└── queries/         # Page and route reads: auctions, bids, comments, current user, account data
+├── auction/         # Auction commands, finalization, ending-soon reminders
+├── auth/            # Auth config, sessions, email verification, password reset
+├── engagement/      # Comments and watchlist commands
+├── listing/         # Submission, review, correction, seller profile
+├── notifications/   # In-app notifications and email delivery
+├── platform/        # Database, repositories, email, logging, API helpers
+├── queries/         # Page and route reads: auctions, bids, comments, current user, account data
+├── quotas/          # Abuse, contact and upload rate limits
+├── realtime/        # Pusher event catalog and transports
+└── uploads/         # Cloudinary image uploads
 prisma/v8/contract.ts # Canonical typed database contract
 prisma.config.ts     # Offline Prisma 8 contract emission
 proxy.ts             # Authentication for account, submission, and user routes
