@@ -17,7 +17,7 @@ vi.mock("react-hot-toast", () => ({ toast: { error: mocks.toastError } }));
 import { installFakeRealtime, type FakeRealtime } from "@/app/libs/realtime/testing";
 import type { RealtimeCatalog } from "@/app/libs/realtime/catalog";
 import useAuction from "./useAuction";
-import { describeAuction } from "@/app/libs/auction-display";
+import { describeAuction } from "@/domain/auction/auction-display";
 
 let realtime: FakeRealtime;
 

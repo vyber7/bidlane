@@ -7,8 +7,8 @@ import AuctionBrowser from "./components/AuctionBrowser";
 import FeaturedAuction from "./components/FeaturedAuction";
 import LatestBids from "./components/LatestBids";
 import WatchAuctionButton from "./components/WatchAuctionButton";
-import { toPublicListing } from "../libs/listing-codec";
-import { homeSpotlight, inventoryHref, type InventoryTab } from "../libs/auction-inventory";
+import { toPublicListing } from "@/domain/listing/listing-codec";
+import { homeSpotlight, inventoryHref, type InventoryTab } from "@/domain/auction/auction-inventory";
 
 export const dynamic = "force-dynamic";
 

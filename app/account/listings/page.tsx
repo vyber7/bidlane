@@ -5,7 +5,7 @@ import ListingsDashboard from "@/app/account/components/ListingsDashboard";
 import { getAccountUser } from "@/server/queries/current-user";
 import { getNativeRepositories } from "@/app/libs/native-repositories";
 import { getReadRepositories } from "@/app/libs/read-repositories";
-import { toSellerListing } from "@/app/libs/listing-codec";
+import { toSellerListing } from "@/domain/listing/listing-codec";
 import { reviewLabel } from "@/app/libs/listing-review";
 
 const MyListings = async () => {

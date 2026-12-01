@@ -1,12 +1,12 @@
 "use client";
 
-import type { PublicListing } from "@/app/libs/listing-codec";
+import type { PublicListing } from "@/domain/listing/listing-codec";
 import { useCallback, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { FiCheckCircle, FiClock, FiSearch, FiTag, FiZap } from "react-icons/fi";
 import Listings from "../../components/Listings";
 import AuctionSearchControls from "@/app/components/AuctionSearchControls";
 import useAuctionInventory from "@/app/hooks/useAuctionInventory";
-import { inventoryTabs, type InventoryTab } from "@/app/libs/auction-inventory";
+import { inventoryTabs, type InventoryTab } from "@/domain/auction/auction-inventory";
 import { InventoryAnnouncementsProvider } from "@/app/context/InventoryAnnouncements";
 
 interface AuctionBrowserProps {

@@ -6,7 +6,7 @@ import {
   type Document,
 } from "mongodb";
 import type { ValidatedListing } from "@/app/schemas/listing";
-import { decodeListing, listingProjection, type ListingField, type ReviewStatus } from "@/app/libs/listing-codec";
+import { decodeListing, listingProjection, type ListingField, type ReviewStatus } from "@/domain/listing/listing-codec";
 import type { z } from "zod";
 import type { listingDecisionSchema } from "@/app/schemas/listing-review";
 

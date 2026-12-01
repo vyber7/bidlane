@@ -1,6 +1,6 @@
 import { getNativeRepositories } from "./native-repositories";
 import { ApiRequestError } from "./api-request";
-import type { UploadKind } from "./upload-policy";
+import type { UploadKind } from "@/domain/uploads/upload-policy";
 
 function isOwnCloudUrl(value: string) {
   const cloud = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME?.trim();

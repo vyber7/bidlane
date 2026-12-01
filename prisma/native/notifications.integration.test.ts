@@ -46,7 +46,8 @@ vi.mock("@/app/libs/outbid-email", async (original) => ({
 import { GET, PATCH } from "@/app/api/notifications/route";
 import { getNotificationFeed } from "@/server/queries/notifications";
 import { sendNotificationEmails } from "@/app/libs/notification-email-delivery";
-import { buildOutbidEmail, EmailProviderError } from "@/app/libs/outbid-email";
+import { buildOutbidEmail } from "@/domain/notifications/outbid-email";
+import { EmailProviderError } from "@/app/libs/outbid-email";
 import * as provider from "@/app/libs/native-repositories";
 import { makeListing } from "@/app/test/auction-fixtures";
 import { installServerTransport } from "@/app/libs/realtime/server";

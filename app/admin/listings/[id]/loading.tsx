@@ -1,5 +1,5 @@
 import { Bone, Line, LoadingStatus } from "@/app/components/Skeleton";
-import { vehicleSpecificationFields } from "@/app/libs/vehicle-details";
+import { vehicleSpecificationFields } from "@/domain/listing/vehicle-details";
 
 const detailLabels = ["Mileage", "Location", "VIN / chassis", "Reserve", ...vehicleSpecificationFields.map(({ label }) => label)];
 

@@ -9,14 +9,14 @@ import type { listingDecisionSchema } from "@/app/schemas/listing-review";
 import { getNativeRepositories, withNativeTransaction } from "./native-repositories";
 import { requireAdmin } from "./admin";
 import { ApiRequestError } from "./api-request";
-import { auctionPhase } from "./auction-lifecycle";
-import { isPublicListing } from "./listing-review-rules";
-import { listingCapabilities } from "./listing-capabilities";
+import { auctionPhase } from "@/domain/auction/auction-lifecycle";
+import { isPublicListing } from "@/domain/listing/listing-review-rules";
+import { listingCapabilities } from "@/domain/listing/listing-capabilities";
 
 // The visibility rule and Approval requirement live in listing-review-rules,
 // which has no server dependencies so client code can use them too. The same
 // rule as a database filter lives in the data layer (prisma/listing-visibility).
-export { isApproved, isPublicListing } from "./listing-review-rules";
+export { isApproved, isPublicListing } from "@/domain/listing/listing-review-rules";
 
 const refusals = {
   missing: "Listing not found.",

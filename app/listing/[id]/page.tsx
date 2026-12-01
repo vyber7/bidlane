@@ -20,13 +20,13 @@ import { FiArrowLeft, FiMapPin } from "react-icons/fi";
 import VehicleRecords from "@/app/components/VehicleRecords";
 import ListingEditor from "./components/ListingEditor";
 import { canViewListing, isApproved, isPublicListing, reviewLabel } from "@/app/libs/listing-review";
-import { toPublicListing, toSellerListing } from "@/app/libs/listing-codec";
+import { toPublicListing, toSellerListing } from "@/domain/listing/listing-codec";
 import VehicleHistory from "@/app/components/VehicleHistory";
-import { vehicleSpecificationFields } from "@/app/libs/vehicle-details";
-import { transactionHref } from "@/app/libs/transaction-completion";
-import { listingCapabilities, type CapabilityListing, type Viewer } from "@/app/libs/listing-capabilities";
+import { vehicleSpecificationFields } from "@/domain/listing/vehicle-details";
+import { transactionHref } from "@/domain/listing/transaction-completion";
+import { listingCapabilities, type CapabilityListing, type Viewer } from "@/domain/listing/listing-capabilities";
 import { formatAmount } from "@/app/utils/format";
-import { hiddenListingMetadata, listingMetadata, listingTitle } from "@/app/libs/listing-metadata";
+import { hiddenListingMetadata, listingMetadata, listingTitle } from "@/domain/listing/listing-metadata";
 import { cache } from "react";
 
 const isListingId = (id: string) => /^[a-f\d]{24}$/i.test(id);

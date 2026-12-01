@@ -1,7 +1,7 @@
 "use client";
 
-import type { PublicListing } from "@/app/libs/listing-codec";
-import { auctionPhase, auctionStatusOrder, type AuctionPhase } from "@/app/libs/auction-lifecycle";
+import type { PublicListing } from "@/domain/listing/listing-codec";
+import { auctionPhase, auctionStatusOrder, type AuctionPhase } from "@/domain/auction/auction-lifecycle";
 import { useState } from "react";
 import type { BidWithAuthor, CommentWithAuthor } from "@/app/types";
 import type { AcceptedBidResponse } from "@/app/types/auction-events";
@@ -10,7 +10,7 @@ import { listingChannel } from "@/app/libs/realtime/catalog";
 import { useRealtimeEvent, useRealtimeReady } from "@/app/libs/realtime/client";
 import useAuctionRefresh from "./useAuctionRefresh";
 import useAuctionFinalization from "./useAuctionFinalization";
-import { describeAuction } from "@/app/libs/auction-display";
+import { describeAuction } from "@/domain/auction/auction-display";
 
 interface AuctionSnapshot<T extends PublicListing> {
   listing: T;

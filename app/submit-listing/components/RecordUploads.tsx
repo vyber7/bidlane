@@ -1,6 +1,6 @@
 "use client";
 import AuthorizedUploadButton from "@/app/components/AuthorizedUploadButton";
-import { MAX_UPLOAD_SIZE_LABEL } from "@/app/libs/upload-policy";
+import { MAX_UPLOAD_SIZE_LABEL } from "@/domain/uploads/upload-policy";
 import { useId, useState } from "react";
 import { MAX_VEHICLE_RECORDS, vehicleRecordSchema, type VehicleRecord } from "@/app/schemas/vehicle-trust";
 import useUndo from "@/app/hooks/useUndo";

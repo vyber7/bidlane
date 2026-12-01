@@ -4,7 +4,7 @@ import { FiSearch } from "react-icons/fi";
 import {
   auctionSortOptions,
   type AuctionSort,
-} from "@/app/libs/auction-inventory";
+} from "@/domain/auction/auction-inventory";
 
 interface AuctionSearchControlsProps {
   auctionType: string;

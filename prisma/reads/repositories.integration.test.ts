@@ -43,13 +43,13 @@ vi.mock("@/app/libs/logger", () => ({
 vi.mock("@/app/libs/server-upload", () => ({ saveUploadedFile: state.save }));
 import { makeListing } from "@/app/test/auction-fixtures";
 import { canViewListing } from "@/app/libs/listing-review";
-import { toPublicListing, toSellerListing } from "@/app/libs/listing-codec";
+import { toPublicListing, toSellerListing } from "@/domain/listing/listing-codec";
 import { getSellerProfile } from "@/app/libs/seller-profile";
 import getBids from "@/server/queries/getBids";
 import getSoldAuctions from "@/server/queries/getSoldAuctions";
 import { buildBidSummaries } from "@/server/queries/bids";
 import { buildShipments } from "@/server/queries/shipments";
-import { transactionCompletion } from "@/app/libs/transaction-completion";
+import { transactionCompletion } from "@/domain/listing/transaction-completion";
 import { GET as overview } from "@/app/api/admin/overview/route";
 import { PATCH as edit } from "@/app/api/listing/[id]/route";
 import { POST as upload } from "@/app/api/uploads/route";

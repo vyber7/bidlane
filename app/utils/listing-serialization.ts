@@ -1,4 +1,4 @@
-import { publicListingSnapshot, type PublicListing } from "@/app/libs/listing-codec";
+import { publicListingSnapshot, type PublicListing } from "@/domain/listing/listing-codec";
 import type { ListingEvent } from "@/app/types/auction-events";
 
 export function serializeListing(listing: PublicListing): ListingEvent {

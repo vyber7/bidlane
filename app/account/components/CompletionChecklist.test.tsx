@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { transactionCompletion, type TransactionCompletion } from "@/app/libs/transaction-completion";
+import { transactionCompletion, type TransactionCompletion } from "@/domain/listing/transaction-completion";
 import CompletionChecklist from "./CompletionChecklist";
 
 const fetchMock = vi.fn();
