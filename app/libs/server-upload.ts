@@ -3,7 +3,7 @@ import cloudinary from "./cloudinary";
 import { getNativeRepositories } from "./native-repositories";
 import { ApiRequestError } from "./api-request";
 import { logger } from "./logger";
-import { MAX_UPLOAD_BYTES, MAX_UPLOAD_SIZE_LABEL, uploadFormats, type UploadKind } from "./upload-policy";
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_SIZE_LABEL, uploadFormats, type UploadKind } from "@/domain/uploads/upload-policy";
 
 export async function saveUploadedFile(input: { userId: string; kind: UploadKind; file: File; listingId?: string }) {
   const cloud = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME?.trim();

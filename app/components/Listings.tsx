@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { MouseEvent, ReactNode } from "react";
-import { updateInventoryParams, type inventoryPage } from "@/app/libs/auction-inventory";
+import { updateInventoryParams, type inventoryPage } from "@/domain/auction/auction-inventory";
 import ListingBox from "./ListingBox";
 
 interface ListingsProps {

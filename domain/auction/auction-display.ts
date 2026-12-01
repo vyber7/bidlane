@@ -1,6 +1,6 @@
 import { auctionPrice, type AuctionPhase, type BiddingBlock } from "./auction-lifecycle";
-import type { PublicListing } from "./listing-codec";
-import { auctionGroup, type AuctionGroup } from "./listing-capabilities";
+import type { PublicListing } from "@/domain/listing/listing-codec";
+import { auctionGroup, type AuctionGroup } from "@/domain/listing/listing-capabilities";
 
 // The auction display: what any view shows for an Auction, given its phase and
 // who is looking. Views render this description instead of re-deriving it

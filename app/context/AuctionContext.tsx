@@ -1,6 +1,6 @@
 "use client";
 
-import type { PublicListing } from "@/app/libs/listing-codec";
+import type { PublicListing } from "@/domain/listing/listing-codec";
 import axios from "axios";
 import { createContext, useContext, useEffect } from "react";
 import useAuction from "@/app/hooks/useAuction";

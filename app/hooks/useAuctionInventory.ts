@@ -10,8 +10,8 @@ import {
   updateInventoryParams,
   type AuctionSort,
   type InventoryTab,
-} from "@/app/libs/auction-inventory";
-import type { PublicListing } from "@/app/libs/listing-codec";
+} from "@/domain/auction/auction-inventory";
+import type { PublicListing } from "@/domain/listing/listing-codec";
 
 function navigateInventory(updates: Parameters<typeof updateInventoryParams>[1], mode: "push" | "replace" = "push") {
   // Read the current location so rapid interactions preserve each other's changes.

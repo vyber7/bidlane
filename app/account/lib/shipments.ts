@@ -1,6 +1,6 @@
 import type { ShipmentTransaction, SoldListing } from "@/app/types/account";
-import { transactionCompletion } from "@/app/libs/transaction-completion";
-import { transactionAccess } from "@/app/libs/listing-capabilities";
+import { transactionCompletion } from "@/domain/listing/transaction-completion";
+import { transactionAccess } from "@/domain/listing/listing-capabilities";
 
 export function buildShipments(
   soldListings: readonly SoldListing[],

@@ -2,13 +2,12 @@ import { randomUUID } from "node:crypto";
 import { getNativeRepositories } from "./native-repositories";
 import type { NotificationEmailFinish } from "@/prisma/native/notification-emails";
 import { logger } from "./logger";
+import { buildOutbidEmail, type OutbidEmailPayload } from "@/domain/notifications/outbid-email";
 import {
-  buildOutbidEmail,
   EmailProviderError,
   getEmailConfiguration,
   sendOutbidEmail,
   sendEmail,
-  type OutbidEmailPayload,
 } from "./outbid-email";
 
 const MAX_ATTEMPTS = 8;

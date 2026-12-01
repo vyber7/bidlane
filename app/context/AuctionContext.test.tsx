@@ -14,7 +14,7 @@ import ListingsDashboard from "@/app/account/components/ListingsDashboard";
 import ListingBox from "@/app/components/ListingBox";
 import FeaturedAuction from "@/app/(site)/components/FeaturedAuction";
 import { auctionNow, makeBid, makeComment, makePublicListing as makeListing } from "@/app/test/auction-fixtures";
-import { describeAuction } from "@/app/libs/auction-display";
+import { describeAuction } from "@/domain/auction/auction-display";
 
 const mocks = vi.hoisted(() => ({ post: vi.fn(), recordView: vi.fn<(...args: unknown[]) => Promise<unknown>>(() => Promise.resolve({ data: {} })), refresh: vi.fn(), search: "" }));
 vi.mock("axios", async (importOriginal) => {

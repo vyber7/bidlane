@@ -4,7 +4,7 @@ import ConnectionString from "mongodb-connection-string-url";
 import { createDatabaseV8, type DatabaseV8 } from "../v8/client";
 import { isPublicListing } from "@/app/libs/listing-review";
 import { publicListingFilter } from "../listing-visibility";
-import { auctionPhase } from "@/app/libs/auction-lifecycle";
+import { auctionPhase } from "@/domain/auction/auction-lifecycle";
 import { makeListing } from "@/app/test/auction-fixtures";
 
 const url = process.env.NATIVE_TEST_DATABASE_URL;

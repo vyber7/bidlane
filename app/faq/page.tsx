@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { auctionRules, handoffSteps } from "@/app/libs/auction-guidance";
+import { auctionRules, handoffSteps } from "@/domain/auction/auction-guidance";
 import {
   FiArrowRight,
   FiCheck,

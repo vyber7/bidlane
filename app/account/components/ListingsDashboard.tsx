@@ -1,6 +1,6 @@
 "use client";
 
-import type { PublicListing } from "@/app/libs/listing-codec";
+import type { PublicListing } from "@/domain/listing/listing-codec";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { startTransition, useOptimistic, useRef, useState } from "react";
@@ -17,7 +17,7 @@ import {
 import { userChannel } from "@/app/libs/realtime/catalog";
 import { useRealtimeEvent } from "@/app/libs/realtime/client";
 import { deserializeListing } from "@/app/utils/listing-serialization";
-import type { AuctionGroup } from "@/app/libs/listing-capabilities";
+import type { AuctionGroup } from "@/domain/listing/listing-capabilities";
 import useTrackedAuctions, { type TrackedAuction } from "./useTrackedAuctions";
 import AccountListingBox, { type AccountListing } from "./AccountListingBox";
 import AccountTabs, { updateAccountUrl } from "./AccountTabs";

@@ -4,8 +4,9 @@ import type { AuctionListing } from "@/prisma/native/auctions";
 import { logger } from "@/app/libs/logger";
 import { listingChannel } from "./realtime/catalog";
 import { notificationsChanged, publish } from "./realtime/server";
-import { auctionResultNotifications, saveNotifications } from "./notifications";
-import { isDue, settle, type AuctionResult } from "./auction-lifecycle";
+import { auctionResultNotifications } from "@/domain/notifications/notifications";
+import { saveNotifications } from "./notifications";
+import { isDue, settle, type AuctionResult } from "@/domain/auction/auction-lifecycle";
 
 export type { AuctionResult };
 

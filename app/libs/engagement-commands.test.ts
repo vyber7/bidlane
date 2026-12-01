@@ -29,7 +29,7 @@ vi.mock("./uploaded-assets", () => ({ assertOwnedAssets: mocks.ownedAssets }));
 vi.mock("./logger", () => ({ logger: { warn: mocks.warn } }));
 
 import { ApiRequestError } from "./api-request";
-import { toPublicListing } from "./listing-codec";
+import { toPublicListing } from "@/domain/listing/listing-codec";
 import { installFakeRealtime, type FakeRealtime } from "./realtime/testing";
 import { postComment, recordView, setWatch } from "./engagement-commands";
 

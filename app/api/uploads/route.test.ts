@@ -6,7 +6,7 @@ vi.mock("@/app/libs/upload-rate-limit", () => ({ uploadRetryAfter: mocks.quota }
 vi.mock("@/app/libs/server-upload", () => ({ saveUploadedFile: mocks.save }));
 vi.mock("@/app/libs/logger", () => ({ logger: { warn: vi.fn() } }));
 import { GET, POST } from "./route";
-import { MAX_UPLOAD_BODY_BYTES, MAX_UPLOAD_BYTES } from "@/app/libs/upload-policy";
+import { MAX_UPLOAD_BODY_BYTES, MAX_UPLOAD_BYTES } from "@/domain/uploads/upload-policy";
 const listingId = "abcdef0123456789abcdef01";
 function request(size = 10, fields: Record<string, string | undefined> = { kind: "PHOTO" }) {
   const form = new FormData(); form.set("file", new File([new Uint8Array(size)], "photo.jpg"));

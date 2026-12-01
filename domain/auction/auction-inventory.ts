@@ -1,6 +1,6 @@
-import type { PublicListing } from "@/app/libs/listing-codec";
-import { auctionPhase } from "@/app/libs/auction-lifecycle";
-import { describeAuction, type AuctionDisplay } from "@/app/libs/auction-display";
+import type { PublicListing } from "@/domain/listing/listing-codec";
+import { auctionPhase } from "./auction-lifecycle";
+import { describeAuction, type AuctionDisplay } from "./auction-display";
 
 export const inventoryTabs = ["LIVE", "NO_RESERVE", "UPCOMING", "ENDED"] as const;
 export type InventoryTab = (typeof inventoryTabs)[number];

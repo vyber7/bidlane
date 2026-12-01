@@ -1,7 +1,7 @@
 import type { AuctionBid, BidWithListing } from "@/app/types/account";
-import { transactionHref } from "@/app/libs/transaction-completion";
-import { listingGroup, transactionAccess, type AuctionGroup } from "@/app/libs/listing-capabilities";
-import { toPublicListing, type PublicListing } from "@/app/libs/listing-codec";
+import { transactionHref } from "@/domain/listing/transaction-completion";
+import { listingGroup, transactionAccess, type AuctionGroup } from "@/domain/listing/listing-capabilities";
+import { toPublicListing, type PublicListing } from "@/domain/listing/listing-codec";
 
 // The account query returns bids newest first, which also determines row order.
 export function buildBidSummaries(

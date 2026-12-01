@@ -6,8 +6,8 @@ import {
   type Document,
   type Filter,
 } from "mongodb";
-import type { OutbidEmailPayload } from "@/app/libs/outbid-email";
-import { decodeListing, listingProjection, type ListingField } from "@/app/libs/listing-codec";
+import type { OutbidEmailPayload } from "@/domain/notifications/outbid-email";
+import { decodeListing, listingProjection, type ListingField } from "@/domain/listing/listing-codec";
 
 // What an email needs to know about its Listing to check it is still relevant.
 const emailedListingFields = [
