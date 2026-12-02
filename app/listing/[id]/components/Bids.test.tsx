@@ -6,7 +6,7 @@ import { AuctionProvider } from "@/app/context/AuctionContext";
 import { auctionNow, makeBid, makePublicListing as makeListing } from "@/app/test/auction-fixtures";
 import Bids from "./Bids";
 
-const mocks = vi.hoisted(() => ({ post: vi.fn(), recordView: vi.fn<(...args: unknown[]) => Promise<unknown>>(() => Promise.resolve({ data: {} })), refresh: vi.fn(), useSession: vi.fn() }));
+const mocks = vi.hoisted(() => ({ post: vi.fn(), recordView: vi.fn<(...args: unknown[]) => Promise<unknown>>(() => Promise.resolve({ data: {} })), refresh: vi.fn() }));
 vi.mock("axios", async (importOriginal) => {
   const actual = await importOriginal<typeof import("axios")>();
   // The listing page records a view on mount; keep it out of the requests under test.
@@ -14,7 +14,6 @@ vi.mock("axios", async (importOriginal) => {
   return { ...actual, default: { ...actual.default, post } };
 });
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
-vi.mock("next-auth/react", () => ({ useSession: mocks.useSession }));
 vi.mock("react-hot-toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 import { installFakeRealtime } from "@/server/realtime/testing";
 
@@ -26,7 +25,6 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(auctionNow);
   vi.clearAllMocks();
-  mocks.useSession.mockReturnValue({ data: { user: { name: "Buyer" } } });
   mocks.post.mockResolvedValue({ data: {
     bid: makeBid(), currentBid: 12000,
     auctionEndsAt: new Date(auctionNow.getTime() + 120000).toISOString(),
@@ -109,9 +107,8 @@ describe("auction description in the bids panel", () => {
 
 describe("bid review", () => {
   it("links signed-out bidders back to this auction and shows a closing time with a time zone", () => {
-    mocks.useSession.mockReturnValue({ data: null });
     const listing = makeListing();
-    const { container } = render(view(listing));
+    const { container } = render(<AuctionProvider listing={listing} bids={[]} comments={[]} viewerId={null}><Bids /></AuctionProvider>);
     const href = screen.getByRole("link", { name: "Sign In to Bid" }).getAttribute("href")!;
     expect(new URL(href, "https://bidlane.invalid").searchParams.get("callbackUrl")).toBe(`/listing/${listing.id}#bids`);
     const time = container.querySelector("time");

@@ -2,7 +2,7 @@ import { getNativeRepositories, withNativeTransaction } from "@/server/platform/
 import { engagementTransactionOptions, isTransactionContention } from "@/prisma/native/transaction-errors";
 import { enforceAbuseLimit } from "@/server/quotas/abuse-limits";
 import { assertOwnedAssets } from "@/server/uploads/uploaded-assets";
-import { canViewListing } from "@/server/listing/listing-review";
+import { canViewListing } from "@/domain/listing/listing-capabilities";
 import { isPublicListing } from "@/domain/listing/listing-review-rules";
 import { commentNotifications } from "@/domain/notifications/notifications";
 import { saveNotifications } from "@/server/notifications/notifications";
