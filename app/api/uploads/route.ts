@@ -2,7 +2,7 @@ import { z } from "@/domain/schemas/zod";
 import getCurrentUser from "@/server/queries/getCurrentUser";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
 import { listingCapabilities } from "@/domain/listing/listing-capabilities";
-import { correctionRefusals } from "@/server/listing/listing-correction";
+import { correctionRefusalMessages } from "@/server/listing/listing-correction";
 import { ApiRequestError, apiErrorResponse, errorResponse, parseApiInput, requireListingId } from "@/server/platform/api-request";
 import { MAX_UPLOAD_BODY_BYTES, MAX_UPLOAD_BYTES, MAX_UPLOAD_SIZE_LABEL, UPLOAD_KINDS } from "@/domain/uploads/upload-policy";
 import { uploadRetryAfter } from "@/server/quotas/upload-rate-limit";
@@ -54,8 +54,8 @@ export async function POST(request: Request) {
     if (listingId) {
       const listing = await getNativeRepositories().listingAuthoring.find(listingId);
       const correct = listing && listingCapabilities(listing, user, Date.now()).correct;
-      if (!correct || (!correct.allowed && correct.reason === "not-seller")) return errorResponse(correctionRefusals.missing, 404);
-      if (!correct.allowed) return errorResponse(correctionRefusals.closed, 409);
+      if (!correct || (!correct.allowed && correct.reason === "not-seller")) return errorResponse(correctionRefusalMessages["not-found"], 404);
+      if (!correct.allowed) return errorResponse(correctionRefusalMessages["not-correctable"], 409);
     }
     const url = await saveUploadedFile({ userId: user.id, kind, file, listingId });
     return Response.json({ url }, { status: 201, headers: { "Cache-Control": "no-store" } });

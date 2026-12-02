@@ -13,7 +13,7 @@ import ListingEditor from "./ListingEditor";
 import { makeSellerListing as makeListing } from "@/app/test/auction-fixtures";
 const listing = makeListing({ status: "UPCOMING", reviewStatus: "CHANGES_REQUESTED", reviewRevision: 3, images: ["https://res.cloudinary.com/demo/image/upload/car.jpg"], transmission: "Manual", drivetrain: "Rear-wheel drive", titleStatus: "Clean", serviceHistory: "History unknown", modifications: "None known", knownFlaws: "Rust on fenders" });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
-beforeEach(() => { vi.clearAllMocks(); mocks.patch.mockResolvedValue({ data: {} }); });
+beforeEach(() => { vi.clearAllMocks(); mocks.patch.mockResolvedValue({ data: { saved: true, reviewStatus: "PENDING", reviewRevision: 4 } }); });
 
 describe("seller corrections", () => {
   it("links inline validation errors and focuses the first invalid control", async () => {
@@ -71,6 +71,39 @@ describe("seller corrections", () => {
     expect(screen.getByRole("alert", { hidden: true }).textContent).toContain("This listing changed.");
     expect((screen.getByLabelText("Description") as HTMLTextAreaElement).value).toBe("My correction");
     expect(mocks.refresh).not.toHaveBeenCalled();
+  });
+});
+
+describe("Correction outcomes", () => {
+  const submit = async (container: HTMLElement) => { await act(async () => { fireEvent.submit(container.querySelector("form")!); }); };
+
+  it("shows the Listing's new Review state and saves the next Correction at the new revision", async () => {
+    mocks.patch.mockResolvedValue({ data: { saved: true, reviewStatus: "PENDING", reviewRevision: 4 } });
+    const { container } = render(<ListingEditor listing={listing} />);
+    await submit(container);
+    expect(screen.getByText(/^Saved\./).textContent).toBe("Saved. Review status: Awaiting review. Buyers can't see this listing until it is approved.");
+    await submit(container);
+    expect(mocks.patch).toHaveBeenLastCalledWith(`/api/listing/${listing.id}`, expect.objectContaining({ revision: 4 }));
+  });
+
+  it.each([
+    "Listing not found.",
+    "Only the seller can edit this listing.",
+    "Listings cannot be edited after bidding opens.",
+    "This listing changed. Reload before editing again.",
+  ])("shows the refusal %s", async (error) => {
+    mocks.patch.mockRejectedValue({ isAxiosError: true, response: { status: 409, data: { error } } });
+    const { container } = render(<ListingEditor listing={listing} />);
+    await submit(container);
+    expect(screen.getByRole("alert").textContent).toBe(error);
+    expect(screen.queryByText(/^Saved\./)).toBeNull();
+  });
+
+  it("asks the seller to retry after an unexpected failure", async () => {
+    mocks.patch.mockRejectedValue(new Error("Network Error"));
+    const { container } = render(<ListingEditor listing={listing} />);
+    await submit(container);
+    expect(screen.getByRole("alert").textContent).toBe("Could not save this listing. Please try again.");
   });
 });
 

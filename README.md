@@ -294,8 +294,9 @@ admin role, upcoming auction status, and expected revision. The decision and
 `ListingReview` audit entry (reviewer ID/name, decision, reason, revision, and
 timestamp) commit in one MongoDB transaction. Stale reviews and conflicting
 edits return `409`. `PATCH /api/listing/[id]` accepts `{ revision, data,
-coverImage }` from the owner to save and resubmit a complete corrected listing.
-Legacy VIN/record and photo mutation endpoints also invalidate approval.
+coverImage }` from the owner to save and resubmit a complete corrected listing,
+including its photos, cover, VIN and records. It is the only Correction
+endpoint and answers `{ saved, reviewStatus, reviewRevision }`.
 
 Before deploying, follow the [audited adoption flow](docs/prisma-8-migration.md#database-management-rehearsal) against the
 intended database to add the `ListingReview` collection/history index and the
@@ -397,7 +398,7 @@ vitest.config.ts     # Test configuration
 | `/api/listing-view`             | POST      | Record a listing view                                      |
 | `/api/uploads`                  | GET, POST | Check upload policy or upload one authorized file         |
 | `/api/cloudinary-images`        | GET, POST | Read saved listing images or attach an uploaded image      |
-| `/api/listing/[id]/cover-image` | POST      | Update a listing's cover image                             |
+| `/api/listing/[id]`             | PATCH     | Correct a listing and return it to review                  |
 | `/api/listing/[id]/completion` | GET, PATCH | Read shared progress or confirm a transaction step as the current participant |
 
 Image uploads use the authenticated `/api/uploads` endpoint with a server-enforced 4 MB cap, format restrictions, shared quotas, and ownership checks. New listings include the uploaded photo URLs in `/api/new-listing`; adding photos to an existing listing saves them through `/api/cloudinary-images`. The gallery renders saved images supplied by the listing page without a second image-list request.
@@ -469,7 +470,7 @@ Public seller profiles at `/sellers/[id]` show the public name/photo, membership
 
 Listings support an optional seller-reported VIN/chassis identifier and up to ten labeled public records (PDF, JPG, PNG, WebP). Identifiers normalize to uppercase and accept older/imported chassis numbers; this is basic character/length validation, not VIN decoding, checksum verification, title checks, or proof of ownership. New records upload through BidLane’s authenticated server uploader with a strict 4 MB cap. The server signs Cloudinary requests and registers ownership before a URL can be saved. Existing saved records remain usable. Follow the [coordinated upload cutover guide](docs/upload-cutover.md) to disable the old unsigned preset after deployment. For PDFs, ensure Cloudinary allows PDF delivery in its security settings; see [Cloudinary’s PDF guide](https://cloudinary.com/documentation/ts_how_to_upload_manage_and_deliver_pdf_files). Remove personal details before uploading: files are public. Deleting a record from an unpublished listing removes its reference, not the underlying Cloudinary asset. Contact support for removal of personal information published by mistake.
 
-Sellers can edit VIN and records on upcoming listings via `PATCH /api/listing/[id]/vehicle-details`. Owner checks and a status-guarded write prevent edits once bidding opens. Existing listings show **Not provided** / **No records provided** for missing data. Uploaded records and vehicle details are explicitly labeled seller-provided and unauthenticated.
+Sellers can edit VIN and records on upcoming listings in the Listing editor, which saves them with the rest of the Correction through `PATCH /api/listing/[id]`. Owner checks and a status-guarded write prevent edits once bidding opens. Existing listings show **Not provided** / **No records provided** for missing data. Uploaded records and vehicle details are explicitly labeled seller-provided and unauthenticated.
 
 Before deploying, follow the [audited adoption flow](docs/prisma-8-migration.md#database-management-rehearsal) against the target database to create the `EmailVerification` collection and unique token-hash index, then deploy the updated contract and app together. The nullable `Listing.vin` and `Listing.vehicleRecords` fields need no backfill. MongoDB must support transactions. Verify a real email and a PDF/image upload after configuring the services; automated tests mock service delivery.
 
