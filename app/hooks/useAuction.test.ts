@@ -214,6 +214,49 @@ describe("auction state reconciliation", () => {
   });
 });
 
+describe("one shared view per Listing", () => {
+  it("keeps one Real-time subscription for a Listing however many components show it", () => {
+    const listing = makeListing();
+    const other = makeListing({ id: "other" });
+    renderHook(() => useAuction(other));
+    const oneView = realtime.listeners("listing:other");
+
+    renderHook(() => useAuction(listing));
+    renderHook(() => useAuction(listing, { viewerId: "buyer" }));
+    renderHook(() => useAuction(listing, { viewerId: "seller", bids: [], comments: [] }));
+    expect(realtime.listeners(`listing:${listing.id}`)).toBe(oneView);
+  });
+
+  it("shows a Real-time update to every component showing the Listing", () => {
+    const listing = makeListing();
+    const card = renderHook(() => useAuction(listing));
+    const row = renderHook(() => useAuction(listing, { viewerId: "buyer" }));
+    emit("new-bid", makeBid());
+    expect(card.result.current.listing.currentBid).toBe(12000);
+    expect(row.result.current.listing.currentBid).toBe(12000);
+    expect(row.result.current.display.headline).toBe(card.result.current.display.headline);
+  });
+
+  it("keeps each component's own Listing fields while sharing the Auction", () => {
+    const listing = makeListing();
+    const watched = { ...listing, isWatching: true };
+    const card = renderHook(() => useAuction(listing));
+    const row = renderHook(() => useAuction(watched));
+    emit("new-bid", makeBid());
+    expect(card.result.current.listing.isWatching).toBe(false);
+    expect(row.result.current.listing).toMatchObject({ isWatching: true, currentBid: 12000 });
+  });
+
+  it("refreshes after a Real-time update once, however many components show the Listing", () => {
+    const listing = makeListing();
+    renderHook(() => useAuction(listing));
+    renderHook(() => useAuction(listing));
+    emit("new-bid", makeBid());
+    act(() => vi.advanceTimersByTime(250));
+    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("the auction view for a viewer", () => {
   it.each([["seller"], ["buyer"], [null]])("describes the Auction to viewer %s as the display module does", (viewerId) => {
     const listing = makeListing();

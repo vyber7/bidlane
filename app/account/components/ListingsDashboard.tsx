@@ -13,7 +13,7 @@ import {
   FiZap,
 } from "react-icons/fi";
 import type { AuctionGroup } from "@/domain/listing/listing-capabilities";
-import useTrackedAuctions, { type TrackedAuction } from "./useTrackedAuctions";
+import { useAuctionViews, type FiledAuction } from "@/app/hooks/useAuction";
 import AccountListingBox, { type AccountListing } from "./AccountListingBox";
 import AccountTabs, { updateAccountUrl } from "./AccountTabs";
 import useUndo from "@/app/hooks/useUndo";
@@ -68,9 +68,11 @@ const ListingsDashboard: React.FC<ListingsDashboardProps> = ({
     void watchlistStore.set(listing, false).then((saved) => { if (!saved) watchUndo.dismiss(); });
   }
 
-  const trackedUploaded = useTrackedAuctions(uploaded);
-  const trackedWatching = useTrackedAuctions(watching);
-  const source: TrackedAuction<PublicListing>[] = tab === "uploaded" ? uploaded.map(trackedUploaded.current) : watching.map(trackedWatching.current);
+  // The dashboard follows every Listing in both lists, so a Listing can move
+  // between status filters as its Auction progresses. Rows read the same views.
+  const uploadedAuctions = useAuctionViews(uploaded);
+  const watchedAuctions = useAuctionViews(watching);
+  const source: FiledAuction<PublicListing>[] = tab === "uploaded" ? uploaded.map(uploadedAuctions) : watching.map(watchedAuctions);
   const normalizedQuery = query.trim().toLowerCase();
   const visibleListings = source.filter(({ listing, group }) => {
     const matchesStatus = !statusFilter.group || group === statusFilter.group;
@@ -78,7 +80,7 @@ const ListingsDashboard: React.FC<ListingsDashboardProps> = ({
     return matchesStatus && (!normalizedQuery || searchable.includes(normalizedQuery));
   }).map(({ listing }) => listing);
 
-  const liveCount = uploaded.filter((listing) => trackedUploaded.current(listing).group === "live").length;
+  const liveCount = uploaded.filter((listing) => uploadedAuctions(listing).group === "live").length;
   const changeTab = (nextTab: Tab) => {
     if (nextTab === tab) return;
     updateAccountUrl({ tab: nextTab === "watching" ? nextTab : "", status: "", q: "" });
@@ -86,8 +88,6 @@ const ListingsDashboard: React.FC<ListingsDashboardProps> = ({
 
   return (
     <section className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
-      {trackedUploaded.trackers}
-      {trackedWatching.trackers}
       <div className="border-b border-gray-200 px-5 py-5 sm:px-6">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>

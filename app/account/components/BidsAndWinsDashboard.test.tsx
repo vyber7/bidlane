@@ -8,6 +8,11 @@ import { buildBidSummaries } from "@/domain/account/bid-summaries";
 import BidsAndWinsDashboard from "./BidsAndWinsDashboard";
 
 const router = vi.hoisted(() => ({ refresh: () => {} }));
+const post = vi.hoisted(() => vi.fn());
+vi.mock("axios", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("axios")>();
+  return { ...actual, default: { ...actual.default, post } };
+});
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
   useRouter: () => router,
@@ -16,6 +21,8 @@ vi.mock("next/navigation", () => ({
 
 let realtime: FakeRealtime;
 beforeEach(() => {
+  post.mockReset();
+  post.mockResolvedValue({ data: {} });
   realtime = installFakeRealtime();
   window.history.replaceState(null, "", "/account/bids-and-wins");
 });
@@ -89,5 +96,36 @@ describe("following Real-time updates", () => {
     expect(tab(/Active Bids 1/)).toBeDefined();
     expect(screen.getByText("Outbid", { selector: "span" })).toBeDefined();
     expect(stat("Leading")).toBe("Leading0");
+  });
+});
+
+describe("one Auction view per Listing", () => {
+  const now = Date.now();
+  const summaries = (listing: Partial<ReturnType<typeof makeListing>>) => buildBidSummaries([{
+    id: "bid", listingId: "active", userId: "buyer", amount: 12000, createdAt: new Date(now - 60_000),
+    listing: makeListing({
+      id: "active", model: "Cayman", currentBid: 12000, highestBidderId: "buyer",
+      auctionStartsAt: new Date(now - 3_600_000), auctionEndsAt: new Date(now + 3_600_000), ...listing,
+    }),
+  }], "buyer", now);
+  const tab = (name: RegExp) => screen.getByRole("tab", { name });
+
+  it("requests Finalization once for a Closing Auction", () => {
+    render(<BidsAndWinsDashboard bids={summaries({ auctionEndsAt: new Date(now - 1000) })} currentUserId="buyer" />);
+    expect(post.mock.calls).toEqual([["/api/auction-finalize", { listingId: "active" }]]);
+    expect(realtime.subscribed("listing:active")).toBe(true);
+  });
+
+  it("corrects a missed Real-time update from the next refresh without going back to older data", () => {
+    const { rerender } = render(<BidsAndWinsDashboard bids={summaries({})} currentUserId="buyer" />);
+    expect(tab(/Active Bids 1/)).toBeDefined();
+
+    rerender(<BidsAndWinsDashboard bids={summaries({ status: "ENDED", result: "SOLD" })} currentUserId="buyer" />);
+    expect(tab(/Wins 1/)).toBeDefined();
+
+    // A refresh that started before the Auction ended does not move it back.
+    rerender(<BidsAndWinsDashboard bids={summaries({})} currentUserId="buyer" />);
+    expect(tab(/Active Bids 0/)).toBeDefined();
+    expect(tab(/Wins 1/)).toBeDefined();
   });
 });

@@ -1,59 +1,17 @@
 "use client";
 
 import type { PublicListing } from "@/domain/listing/listing-codec";
-import { auctionPhase, auctionStatusOrder, type AuctionPhase } from "@/domain/auction/auction-lifecycle";
-import { useState } from "react";
+import { auctionPhase, type AuctionPhase } from "@/domain/auction/auction-lifecycle";
+import { auctionGroup, type AuctionGroup } from "@/domain/listing/listing-capabilities";
+import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
 import type { BidWithAuthor, CommentWithAuthor } from "@/domain/types";
-import type { AcceptedBidResponse } from "@/domain/types/auction-events";
 import useCountDown from "./useCountDown";
-import { listingChannel } from "@/server/realtime/catalog";
-import { useRealtimeEvent, useRealtimeReady } from "@/server/realtime/client";
-import useAuctionRefresh from "./useAuctionRefresh";
-import useAuctionFinalization from "./useAuctionFinalization";
 import { describeAuction } from "@/domain/auction/auction-display";
-
-interface AuctionSnapshot<T extends PublicListing> {
-  listing: T;
-  bids: BidWithAuthor[];
-  comments: CommentWithAuthor[];
-}
+import { auctionView, type AuctionViewSnapshot } from "./auction-view-store";
 
 const emptyBids: BidWithAuthor[] = [];
 const emptyComments: CommentWithAuthor[] = [];
-const statusRank = (status: string) => auctionStatusOrder.indexOf(status as (typeof auctionStatusOrder)[number]);
-
-function mergeListing<T extends PublicListing>(previous: T, incoming: T): T {
-  if (previous.id !== incoming.id) return incoming;
-
-  // Bids, extensions, and lifecycle transitions only move forward. A refresh
-  // started before a live event must not roll that newer event back.
-  const keepBid = previous.currentBid !== null &&
-    (incoming.currentBid === null || previous.currentBid > incoming.currentBid);
-  const keepStatus = statusRank(previous.status) > statusRank(incoming.status);
-  const keepEnd = previous.auctionEndsAt !== null &&
-    (incoming.auctionEndsAt === null ||
-      new Date(previous.auctionEndsAt).getTime() > new Date(incoming.auctionEndsAt).getTime());
-
-  return {
-    ...incoming,
-    ...(keepBid && {
-      currentBid: previous.currentBid,
-      highestBidderId: previous.highestBidderId,
-    }),
-    ...(keepStatus && {
-      status: previous.status,
-      result: previous.result,
-      auctionStartsAt: previous.auctionStartsAt,
-      startingBid: previous.startingBid,
-      bidIncrement: previous.bidIncrement,
-    }),
-    ...(keepEnd && { auctionEndsAt: previous.auctionEndsAt }),
-  };
-}
-
-function mergeActivity<T extends { id: string }>(previous: T[], incoming: T[]) {
-  return Array.from(new Map([...previous, ...incoming].map((item) => [item.id, item])).values());
-}
 
 export interface AuctionViewOptions {
   /** Who is looking: null or absent for an anonymous visitor. */
@@ -64,105 +22,33 @@ export interface AuctionViewOptions {
 }
 
 /**
- * The auction view: an Auction with its Real-time updates applied, its phase,
- * countdown and display for one viewer. While the Auction is Closing it also
- * asks for Finalization, shared with every other view of the same Auction.
+ * The Auction view for one viewer: the page's shared view of the Listing (its
+ * Real-time updates, newer data and Finalization), with the phase, countdown
+ * and display for this viewer. Every component showing the same Listing on a
+ * page shares one view, so they agree and the Listing has one Real-time
+ * subscription and one Finalization request.
  */
 export default function useAuction<T extends PublicListing>(
   listing: T,
   { viewerId = null, bids = emptyBids, comments = emptyComments }: AuctionViewOptions = {},
 ) {
-  const source = { listing, bids, comments };
-  const [state, setState] = useState<{ source: AuctionSnapshot<T>; current: AuctionSnapshot<T> }>({
-    source,
-    current: source,
-  });
-  const refresh = useAuctionRefresh(listing.id);
+  const { refresh } = useRouter();
+  const view = auctionView(listing);
+  const showsActivity = bids !== emptyBids || comments !== emptyComments;
 
-  if (state.source.listing !== listing || state.source.bids !== bids || state.source.comments !== comments) {
-    // Reconcile before rendering consumers, so an expired old deadline cannot
-    // trigger finalization while refreshed props already contain an extension.
-    const sameListing = state.current.listing.id === listing.id;
-    setState({
-      source,
-      current: sameListing ? {
-        listing: mergeListing(state.current.listing, listing),
-        bids: mergeActivity(state.current.bids, bids),
-        comments: mergeActivity(state.current.comments, comments),
-      } : source,
-    });
-  }
+  const subscribe = useCallback(
+    (onChange: () => void) => view.subscribe(onChange, { refresh, showsActivity }),
+    [view, refresh, showsActivity],
+  );
+  const snapshot = useSyncExternalStore(subscribe, view.getSnapshot, view.getSnapshot);
 
-  function updateListing(patch: Partial<PublicListing>) {
-    setState((previous) => ({
-      ...previous,
-      current: {
-        ...previous.current,
-        listing: mergeListing(previous.current.listing, { ...previous.current.listing, ...patch }),
-      },
-    }));
-  }
+  useLayoutEffect(() => {
+    view.receive(listing, showsActivity ? { bids, comments } : undefined);
+  }, [view, listing, bids, comments, showsActivity]);
 
-  function receiveBid(bid: BidWithAuthor, auctionEndsAt?: string) {
-    if (bid.listingId !== listing.id) return;
-    setState((previous) => ({
-      ...previous,
-      current: {
-        ...previous.current,
-        listing: mergeListing(previous.current.listing, {
-          ...previous.current.listing,
-          currentBid: bid.amount,
-          highestBidderId: bid.userId,
-          ...(auctionEndsAt && { auctionEndsAt: new Date(auctionEndsAt) }),
-        }),
-        bids: mergeActivity(previous.current.bids, [bid]),
-      },
-    }));
-  }
-
-  function receiveComment(comment: CommentWithAuthor) {
-    if (comment.listingId !== listing.id) return;
-    setState((previous) => ({
-      ...previous,
-      current: { ...previous.current, comments: mergeActivity(previous.current.comments, [comment]) },
-    }));
-  }
-
-  const listingUpdatesChannel = listingChannel(listing.id);
-  useRealtimeEvent(listingUpdatesChannel, "watcher-count-update", (event) => {
-    if (event.listingId === listing.id) updateListing({ watcherCount: event.watcherCount });
-  });
-  useRealtimeEvent(listingUpdatesChannel, "new-bid", (bid) => {
-    receiveBid(bid);
-    refresh();
-  });
-  useRealtimeEvent(listingUpdatesChannel, "new-end-time", ({ newEndTime }) => {
-    updateListing({ auctionEndsAt: new Date(newEndTime) });
-  });
-  useRealtimeEvent(listingUpdatesChannel, "auction-started", (event) => {
-    updateListing({
-      ...event,
-      status: "LIVE",
-      auctionStartsAt: new Date(event.auctionStartsAt),
-      auctionEndsAt: new Date(event.auctionEndsAt),
-    });
-    refresh();
-  });
-  useRealtimeEvent(listingUpdatesChannel, "auction-ended", (event) => {
-    updateListing({ status: "ENDED", result: event.result, auctionEndsAt: new Date(event.auctionEndsAt) });
-    refresh();
-  });
-  // Only views that show activity (bids or comments) follow new comments.
-  useRealtimeEvent(bids === emptyBids && comments === emptyComments ? null : listingUpdatesChannel, "new-comment", (comment) => {
-    receiveComment(comment);
-    refresh();
-  });
-  useRealtimeReady(listingUpdatesChannel, () => {
-    // Recover events missed before subscribing or while disconnected.
-    refresh();
-  });
-
-  const currentListing = state.current.listing;
+  // Keep this component's own Listing fields (such as the viewer's Watchlist
+  // state) and take the Auction from the shared view.
+  const currentListing = useMemo(() => ({ ...listing, ...snapshot.auction }), [listing, snapshot.auction]);
   const { currentTime, ticking, ...countdown } = useCountDown(currentListing.status === "LIVE" ? currentListing.auctionEndsAt : null);
   // A ticking countdown means the phase depends on the clock; until the first
   // reading arrives the auction is syncing (null). Otherwise time is irrelevant.
@@ -170,21 +56,62 @@ export default function useAuction<T extends PublicListing>(
     ? null
     : auctionPhase(currentListing, currentTime ?? 0);
 
-  const finalization = useAuctionFinalization({
-    listingId: currentListing.id,
-    deadline: currentListing.auctionEndsAt,
-    closing: phase?.phase === "closing",
-    refresh,
-  });
-
   return {
-    ...state.current,
+    listing: currentListing,
+    bids: showsActivity ? snapshot.bids : emptyBids,
+    comments: showsActivity ? snapshot.comments : emptyComments,
     ...countdown,
     phase,
     viewerId,
     display: describeAuction(currentListing, phase, viewerId),
-    finalization,
-    acceptBid: ({ bid, auctionEndsAt }: AcceptedBidResponse) => receiveBid(bid, auctionEndsAt),
-    acceptComment: receiveComment,
+    finalization: { finalizing: snapshot.finalizing, retry: view.retryFinalization },
+    acceptBid: view.acceptBid,
+    acceptComment: view.acceptComment,
+  };
+}
+
+export interface FiledAuction<T extends PublicListing> {
+  /** The Listing with its shared Auction view applied. */
+  listing: T;
+  group: AuctionGroup;
+}
+
+/**
+ * The page's shared Auction views of a list of Listings, for a dashboard that
+ * files each Listing by its Auction group. It follows every Listing in the
+ * list, including those a filter hides, so a Listing can move into view as
+ * well as out of it. The rows read the same views.
+ */
+export function useAuctionViews<T extends PublicListing>(listings: readonly T[]) {
+  const { refresh } = useRouter();
+  const ids = listings.map((listing) => listing.id).join("\n");
+  // The views change only when the Listings in the list do, not on every new array.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const views = useMemo(() => listings.map(auctionView), [ids]);
+
+  const subscribe = useCallback((onChange: () => void) => {
+    const stops = views.map((view) => view.subscribe(onChange, { refresh, showsActivity: false }));
+    return () => stops.forEach((stop) => stop());
+  }, [views, refresh]);
+  const cache = useRef<AuctionViewSnapshot[]>([]);
+  const getSnapshot = useCallback(() => {
+    const next = views.map((view) => view.getSnapshot());
+    const previous = cache.current;
+    if (next.length !== previous.length || next.some((snapshot, index) => snapshot !== previous[index])) cache.current = next;
+    return cache.current;
+  }, [views]);
+  const snapshots = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+
+  useLayoutEffect(() => {
+    listings.forEach((listing) => auctionView(listing).receive(listing));
+  }, [listings]);
+
+  const byId = new Map(views.map((view, index) => [view.listingId, snapshots[index]?.auction]));
+  /** A Listing in `listings` with its shared Auction view applied, and the group it is filed under. */
+  return (listing: T): FiledAuction<T> => {
+    const auction = byId.get(listing.id);
+    const current = auction ? { ...listing, ...auction } : listing;
+    // Auction groups do not depend on the clock: a Closing Auction is filed under Live.
+    return { listing: current, group: auctionGroup(auctionPhase(current, Date.now())) };
   };
 }

@@ -68,6 +68,15 @@ export function listenRealtime<K extends ChannelKind, E extends RealtimeEventNam
   return bind(channel, event, listener as Listener);
 }
 
+/**
+ * Runs `listener` whenever the subscription to `channel` is established, outside
+ * React, so a shared store can catch up on missed events. Returns a function
+ * that stops listening.
+ */
+export function listenRealtimeReady(channel: RealtimeChannel, listener: () => void) {
+  return bind(channel, subscriptionReady, listener);
+}
+
 /** Runs `handler` for each `event` on `channel`. Pass a null channel to stay unsubscribed. */
 export function useRealtimeEvent<K extends ChannelKind, E extends RealtimeEventName<K>>(
   channel: RealtimeChannel<K> | null,

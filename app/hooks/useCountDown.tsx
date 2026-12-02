@@ -2,33 +2,9 @@
 
 import { useSyncExternalStore } from "react";
 import { formatAuctionCountdown } from "@/domain/utils/format";
+import { clockNow, subscribeClock } from "./auction-clock";
 
-// Every mounted countdown reads the same clock, including the closing bar.
-const listeners = new Set<() => void>();
-let now: number | null = null;
-let timer: ReturnType<typeof setInterval> | undefined;
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  if (timer === undefined) {
-    now = Date.now();
-    timer = setInterval(() => {
-      now = Date.now();
-      listeners.forEach((notify) => notify());
-    }, 1000);
-  }
-
-  return () => {
-    listeners.delete(listener);
-    if (listeners.size === 0) {
-      clearInterval(timer);
-      timer = undefined;
-      now = null;
-    }
-  };
-}
-
-const getSnapshot = () => now;
+const getSnapshot = clockNow;
 const getServerSnapshot = () => null;
 const subscribeInactive = () => () => {};
 
@@ -36,7 +12,7 @@ export default function useCountDown(targetDate: Date | string | null) {
   const endTime = targetDate === null ? NaN : new Date(targetDate).getTime();
   const active = Number.isFinite(endTime);
   const currentTime = useSyncExternalStore(
-    active ? subscribe : subscribeInactive,
+    active ? subscribeClock : subscribeInactive,
     active ? getSnapshot : getServerSnapshot,
     getServerSnapshot
   );
