@@ -1,6 +1,7 @@
 import { Long, ObjectId, type ClientSession, type Db } from "mongodb";
 import type { AcceptedBidResponse } from "@/domain/types/auction-events";
-import { approvedFilter, upcomingFilter } from "../listing-visibility";
+import { approvedFilter } from "../listing-visibility";
+import { upcomingRevisionFilter } from "./listing-guards";
 import { decodeListing, listingProjection, type ListingField } from "@/domain/listing/listing-codec";
 
 type AuctionDocument = {
@@ -112,12 +113,8 @@ export function auctionRepositories(database: Db, session?: ClientSession) {
           {
             _id: new ObjectId(listing.id),
             userId: new ObjectId(listing.userId),
-            ...upcomingFilter(),
+            ...upcomingRevisionFilter(listing.reviewRevision),
             ...approvedFilter(),
-            reviewRevision:
-              listing.reviewRevision === 0
-                ? { $in: [Long.ZERO, null] }
-                : Long.fromNumber(listing.reviewRevision),
           },
           {
             $set: {
