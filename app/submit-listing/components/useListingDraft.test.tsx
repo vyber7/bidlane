@@ -58,11 +58,27 @@ describe("listing draft autosave", () => {
     await act(async () => { await expect(result.current.save(payload("More edits"))).rejects.toThrow("Reload"); });
     expect(mocks.patch).toHaveBeenCalledTimes(1);
   });
-  it("waits for the latest queued save when explicitly flushing before exit or Submission", async () => {
+  it("waits for an in-flight autosave and replays its key after a lost response before submitting the latest snapshot", async () => {
     const saved = dto(payload("Old"));
-    const { result } = renderHook(() => useListingDraft(payload("Old"), saved, true));
-    let final: ListingDraftDTO | undefined;
-    await act(async () => { final = await result.current.save(payload("Final")); });
-    expect(final?.revision).toBe(2); expect(final?.payload.details.make).toBe("Final");
+    const autosave = Promise.withResolvers<unknown>();
+    mocks.patch.mockReturnValueOnce(autosave.promise);
+    mocks.post.mockResolvedValueOnce({ data: { id: "listing" } });
+    const { result } = renderHook(() => useListingDraft(payload("Autosaved"), saved, false));
+    await tick();
+
+    let submission!: Promise<string>;
+    await act(async () => { submission = result.current.submit(payload("Reviewed")); });
+    expect(mocks.post).not.toHaveBeenCalled();
+    expect(mocks.patch).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      autosave.reject(new Error("Connection lost after the autosave committed"));
+      await expect(submission).resolves.toBe("listing");
+    });
+    expect(mocks.patch.mock.calls[1]).toEqual(mocks.patch.mock.calls[0]);
+    expect(mocks.patch).toHaveBeenLastCalledWith(`/api/listing-drafts/${id}`, expect.objectContaining({
+      revision: 2, payload: payload("Reviewed"),
+    }));
+    expect(mocks.post).toHaveBeenCalledWith("/api/new-listing", { draftId: id, revision: 3 });
   });
 });
