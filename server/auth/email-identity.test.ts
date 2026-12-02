@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CredentialsConfig } from "next-auth/providers/credentials";
 
 const mocks = vi.hoisted(() => ({
-  first: vi.fn(), many: vi.fn(), unique: vi.fn(), create: vi.fn(), send: vi.fn(),
+  first: vi.fn(), many: vi.fn(), unique: vi.fn(), create: vi.fn(),
   claim: vi.fn(), jobs: vi.fn(), job: vi.fn(), finish: vi.fn(), reset: vi.fn(), bind: vi.fn(),
 }));
 vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({
@@ -13,12 +13,13 @@ vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories:
 }), withNativeTransaction: vi.fn() }));
 vi.mock("@/server/quotas/abuse-limits", () => ({ enforceAbuseLimit: vi.fn() }));
 vi.mock("bcrypt", () => ({ default: { hash: vi.fn(async () => "hash"), compare: vi.fn(async () => true) } }));
-vi.mock("@/server/notifications/outbid-email", async (importOriginal) => ({ ...await importOriginal<typeof import("@/server/notifications/outbid-email")>(), sendEmail: mocks.send }));
 
 import { POST } from "@/app/api/register/route";
 import { authOptions } from "./auth-config";
 import { resetHash, resetToken } from "./password-reset";
 import { sendRecoveryEmails } from "@/server/notifications/recovery-email-delivery";
+import { installFakeEmail, type FakeEmail } from "@/server/email/testing";
+let outbox: FakeEmail;
 
 type StoredUser = { id: string; email: string; hashedPassword: string | null; sessionVersion: string; emailVerified: Date | null };
 const users = new Map<string, StoredUser>();
@@ -31,8 +32,7 @@ beforeEach(() => {
   vi.clearAllMocks(); users.clear();
   vi.stubEnv("NEXTAUTH_SECRET", "email-identity-test-secret");
   vi.stubEnv("NEXTAUTH_URL", "https://bidlane.net");
-  vi.stubEnv("RESEND_API_KEY", "test-key");
-  vi.stubEnv("EMAIL_FROM", "BidLane <alerts@bidlane.net>");
+  outbox = installFakeEmail({ from: "BidLane <alerts@bidlane.net>" });
   mocks.many.mockImplementation(async (email) => {
     return [...users.values()].filter((user) => user.email.toLowerCase() === email.toLowerCase()).slice(0, 2);
   });
@@ -50,7 +50,7 @@ beforeEach(() => {
     return user;
   });
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => { outbox.uninstall(); vi.unstubAllEnvs(); });
 
 describe("email identity across real account entry points", () => {
   it.each(["owner@example.com", "Owner@Example.COM"])("rejects the attack and still delivers the victim's recovery link: %s", async (email) => {
@@ -69,9 +69,8 @@ describe("email identity across real account entry points", () => {
     mocks.claim.mockImplementation(async (_id, _now, lockToken) => { job.lockToken = lockToken; return { count: 1 }; });
     mocks.finish.mockImplementation(async (_id, _lockToken, data) => { job = { ...job, ...data }; return { count: 1 }; });
     mocks.bind.mockResolvedValue({ count: 1 });
-    mocks.send.mockResolvedValue("sent");
     expect(await sendRecoveryEmails()).toMatchObject({ sent: 1, skipped: 0 });
-    expect(mocks.send.mock.calls[0][1].to).toEqual([email]);
+    expect(outbox.messages().map((message) => message.to)).toEqual([[email]]);
     expect(users.get(victim.id)).toEqual(victim);
   });
 

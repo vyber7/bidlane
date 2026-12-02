@@ -1,13 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildOutbidEmail } from "@/domain/notifications/outbid-email";
-import {
-  EmailProviderError,
-  getEmailConfiguration,
-  sendOutbidEmail,
-} from "./outbid-email";
+import { EmailProviderError } from "./email";
+import { resendEmailAdapter } from "./resend-email";
 
 const fetchMock = vi.fn();
-const payload = () =>
+const message = () =>
   buildOutbidEmail({
     from: "BidLane <alerts@example.com>",
     origin: "https://bidlane.example",
@@ -18,35 +15,29 @@ const payload = () =>
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal("fetch", fetchMock);
+  vi.stubEnv("RESEND_API_KEY", "test-key");
+  vi.stubEnv("EMAIL_FROM", "alerts@example.com");
 });
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
 
-describe("outbid email", () => {
-  it("requires server-side credentials, sender and a safe application origin", () => {
-    vi.stubEnv("RESEND_API_KEY", "test-key");
-    vi.stubEnv("EMAIL_FROM", "alerts@example.com");
-    vi.stubEnv("NEXTAUTH_URL", "https://bidlane.example/path");
-    expect(getEmailConfiguration()).toEqual({
-      apiKey: "test-key",
-      from: "alerts@example.com",
-      origin: "https://bidlane.example",
-    });
-    vi.stubEnv("NEXTAUTH_URL", "javascript:alert(1)");
-    expect(getEmailConfiguration()).toBeNull();
-    vi.stubEnv("NEXTAUTH_URL", "http://localhost:3000");
-    expect(getEmailConfiguration()?.origin).toBe("http://localhost:3000");
+describe("Resend email adapter", () => {
+  it("reads the sender only when an API key and a single-line sender address are set", () => {
+    expect(resendEmailAdapter.sender()).toBe("alerts@example.com");
+    vi.stubEnv("EMAIL_FROM", "alerts@example.com\r\nBcc: x@example.com");
+    expect(resendEmailAdapter.sender()).toBeNull();
     vi.stubEnv("EMAIL_FROM", "");
-    expect(getEmailConfiguration()).toBeNull();
+    expect(resendEmailAdapter.sender()).toBeNull();
+    vi.stubEnv("EMAIL_FROM", "alerts@example.com");
+    vi.stubEnv("RESEND_API_KEY", " ");
+    expect(resendEmailAdapter.sender()).toBeNull();
   });
 
-  it("posts to Resend with a stable per-notification idempotency key", async () => {
+  it("posts to Resend with the caller's idempotency key", async () => {
     fetchMock.mockResolvedValueOnce(Response.json({ id: "provider-id" }));
-    await expect(
-      sendOutbidEmail("test-key", payload(), "notification-id"),
-    ).resolves.toBe("provider-id");
+    await expect(resendEmailAdapter.send(message(), "outbid/notification-id")).resolves.toBe("provider-id");
     expect(fetchMock).toHaveBeenCalledWith(
       "https://api.resend.com/emails",
       expect.objectContaining({
@@ -56,10 +47,22 @@ describe("outbid email", () => {
           "Content-Type": "application/json",
           "Idempotency-Key": "outbid/notification-id",
         },
-        body: JSON.stringify(payload()),
+        body: JSON.stringify(message()),
         signal: expect.any(AbortSignal),
       }),
     );
+  });
+
+  it("omits the idempotency header when the caller gives no key", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ id: "provider-id" }));
+    await resendEmailAdapter.send(message());
+    expect(fetchMock.mock.calls[0][1].headers).toEqual({ Authorization: "Bearer test-key", "Content-Type": "application/json" });
+  });
+
+  it("refuses to send without configuration", async () => {
+    vi.stubEnv("RESEND_API_KEY", "");
+    await expect(resendEmailAdapter.send(message(), "id")).rejects.toMatchObject({ code: "not_configured", retryable: true });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -78,9 +81,7 @@ describe("outbid email", () => {
           { status, headers: { "Retry-After": "120" } },
         ),
       );
-      await expect(
-        sendOutbidEmail("test-key", payload(), "id"),
-      ).rejects.toMatchObject({
+      await expect(resendEmailAdapter.send(message(), "id")).rejects.toMatchObject({
         code: name,
         message: name,
         retryable,
@@ -92,13 +93,9 @@ describe("outbid email", () => {
 
   it("retries network failures and ambiguous success responses", async () => {
     fetchMock.mockRejectedValueOnce(new Error("timeout"));
-    await expect(
-      sendOutbidEmail("test-key", payload(), "id"),
-    ).rejects.toBeInstanceOf(EmailProviderError);
+    await expect(resendEmailAdapter.send(message(), "id")).rejects.toBeInstanceOf(EmailProviderError);
     fetchMock.mockResolvedValueOnce(Response.json({}));
-    await expect(
-      sendOutbidEmail("test-key", payload(), "id"),
-    ).rejects.toMatchObject({
+    await expect(resendEmailAdapter.send(message(), "id")).rejects.toMatchObject({
       retryable: true,
       code: "invalid_provider_response",
     });

@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { getNativeRepositories, withNativeTransaction } from "@/server/platform/native-repositories";
 import { isDuplicateKey, verificationTransactionOptions } from "@/prisma/native/transaction-errors";
 import { ApiRequestError } from "@/server/platform/api-request";
-import { getEmailConfiguration } from "@/server/notifications/outbid-email";
+import { EmailProviderError, getEmailConfiguration, sendEmail } from "@/server/email/email";
 
 export const verificationHash = (token: string) => createHash("sha256").update(token).digest("hex");
 
@@ -35,17 +35,15 @@ export async function requestEmailVerification(user: { id: string; email: string
   // The page requires an explicit POST so link scanners cannot consume it.
   const url = new URL("/verify-email", config.origin);
   url.hash = `token=${token}`;
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${config.apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
+  try {
+    // No idempotency key: each request mints a new token, so it is a new email.
+    await sendEmail({
       from: config.from, to: [user.email], subject: "Verify your BidLane email",
       text: `Confirm your email address for BidLane:\n\n${url.href}\n\nThis link expires in 30 minutes and can be used once. If you didn’t request this, ignore this email.`,
-    }),
-    signal: AbortSignal.timeout(8000),
-  });
-  const result = await response.json().catch(() => null);
-  if (!response.ok || typeof result?.id !== "string" || !result.id) {
+    });
+  } catch (error) {
+    // A request that never reached the provider stays an unexpected failure.
+    if (!(error instanceof EmailProviderError) || error.code === "network_error") throw error;
     throw new ApiRequestError(502, "We couldn’t send your verification email. Wait one minute and try again.");
   }
   return { sent: true };

@@ -6,19 +6,22 @@ vi.mock("@/server/platform/native-repositories", () => ({
 }));
 vi.mock("bcrypt", () => ({ default: { hash: mocks.hash } }));
 import { requestPasswordReset, resetPassword, resetHash, resetToken } from "./password-reset";
+import { installFakeEmail, type FakeEmail } from "@/server/email/testing";
+let email: FakeEmail;
 const now = new Date("2026-11-03T12:00:00Z");
 const token = "a".repeat(64);
 const record = { id: "reset-id", email: "User@example.com", userId: "user", nonce: "nonce", tokenHash: resetHash(token), usedAt: null, expiresAt: new Date(now.getTime() + 1800000), sessionVersion: "" };
 beforeEach(() => {
   vi.clearAllMocks(); vi.useFakeTimers(); vi.setSystemTime(now);
-  vi.stubEnv("NEXTAUTH_SECRET", "test-secret"); vi.stubEnv("NEXTAUTH_URL", "https://bidlane.net"); vi.stubEnv("RESEND_API_KEY", "test-key"); vi.stubEnv("EMAIL_FROM", "BidLane <alerts@bidlane.net>");
+  vi.stubEnv("NEXTAUTH_SECRET", "test-secret"); vi.stubEnv("NEXTAUTH_URL", "https://bidlane.net");
+  email = installFakeEmail({ from: "BidLane <alerts@bidlane.net>" });
   mocks.quotaRead.mockResolvedValue(null); mocks.quota.mockResolvedValue({ count: 1 }); mocks.cleanup.mockResolvedValue({ count: 0 });
   mocks.transaction.mockImplementation(async (fn) => fn({ passwordResets: { replace: mocks.replace, claim: mocks.claim }, recoveryEmails: { enqueue: mocks.enqueue }, recoveryUsers: { find: mocks.findUser, updatePassword: mocks.updateUser } }));
   mocks.findReset.mockResolvedValue(record); mocks.claim.mockResolvedValue({ count: 1 });
   mocks.findUser.mockResolvedValue({ id: "user", email: "user@example.com", hashedPassword: "old-hash", sessionVersion: null });
   mocks.updateUser.mockResolvedValue({ count: 1 }); mocks.hash.mockResolvedValue("new-hash");
 });
-afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
+afterEach(() => { email.uninstall(); vi.useRealTimers(); vi.unstubAllEnvs(); });
 describe("request password reset", () => {
   it("keeps the global queue cap atomic when concurrent prechecks all pass", async () => {
     const counts = new Map<string, number>();
@@ -77,7 +80,7 @@ describe("request password reset", () => {
     expect(mocks.replace).not.toHaveBeenCalled();
   });
   it("fails consistently without mail configuration", async () => {
-    vi.stubEnv("RESEND_API_KEY", "");
+    email.setSender(null);
     await expect(requestPasswordReset("user@example.com")).rejects.toMatchObject({ status: 503 });
     expect(mocks.transaction).not.toHaveBeenCalled();
   });

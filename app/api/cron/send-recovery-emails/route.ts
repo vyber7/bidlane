@@ -1,5 +1,5 @@
 import { sendRecoveryEmails } from "@/server/notifications/recovery-email-delivery";
-import { getEmailConfiguration } from "@/server/notifications/outbid-email";
+import { getEmailConfiguration } from "@/server/email/email";
 import { errorResponse } from "@/server/platform/api-request";
 import { logger } from "@/server/platform/logger";
 export const dynamic = "force-dynamic";

@@ -3,12 +3,7 @@ import { getNativeRepositories } from "@/server/platform/native-repositories";
 import type { NotificationEmailFinish } from "@/prisma/native/notification-emails";
 import { logger } from "@/server/platform/logger";
 import { buildOutbidEmail, type OutbidEmailPayload } from "@/domain/notifications/outbid-email";
-import {
-  EmailProviderError,
-  getEmailConfiguration,
-  sendOutbidEmail,
-  sendEmail,
-} from "./outbid-email";
+import { EmailProviderError, getEmailConfiguration, sendEmail } from "@/server/email/email";
 
 const MAX_ATTEMPTS = 8;
 const IDEMPOTENCY_WINDOW_MS = 23 * 60 * 60 * 1000;
@@ -120,13 +115,10 @@ export async function sendNotificationEmails(batchSize = 20) {
           if (prepared.count !== 1) continue;
         }
       }
-      const providerId = endingSoon
-        ? await sendEmail(config.apiKey, payload, `ending-soon/${notification.id}`)
-        : await sendOutbidEmail(
-            config.apiKey,
-            payload,
-            notification.id,
-          );
+      const providerId = await sendEmail(
+        payload,
+        `${endingSoon ? "ending-soon" : "outbid"}/${notification.id}`,
+      );
       const completed = await finish({
         emailStatus: "SENT",
         emailSentAt: new Date(),
