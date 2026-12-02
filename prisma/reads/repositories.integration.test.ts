@@ -103,7 +103,7 @@ describe.skipIf(!url)(
       fixtures.clear();
       vi.clearAllMocks();
       state.trigger.mockResolvedValue(undefined);
-      state.save.mockResolvedValue(image);
+      state.save.mockResolvedValue({ ok: true, url: image });
       for (const item of await connection.database.listCollections().toArray())
         await connection.database.collection(item.name).deleteMany({});
       vi.stubEnv("NEXTAUTH_SECRET", "local-read-test-secret");

@@ -43,7 +43,7 @@ vi.mock("@/server/queries/getSession", () => ({
 import { authOptions } from "@/server/auth/auth-config";
 import { decodeSessionToken } from "@/server/auth/session-token";
 import getCurrentUser from "@/server/queries/getCurrentUser";
-import { requireAdmin } from "@/server/auth/admin";
+import { checkAdmin } from "@/server/auth/admin";
 import { POST as register } from "@/app/api/register/route";
 import { PATCH as profile } from "@/app/api/account/profile/route";
 import { PATCH as preferences } from "@/app/api/account/notification-preferences/route";
@@ -408,7 +408,7 @@ describe.skipIf(!url)(
         sessionVersion: "",
         usedAt: null,
       });
-      await resetPassword(reset, "a new long password");
+      expect(await resetPassword(reset, "a new long password")).toEqual({ ok: true });
       expect(await decodeSessionToken({ secret, token })).toBeNull();
       await expect(login()).rejects.toThrow("Invalid Credentials");
       const fresh = await credentials.options!.authorize!(
@@ -426,14 +426,14 @@ describe.skipIf(!url)(
         hashedPassword: "hash",
       });
       state.session = { user: { email: user.email!, role: "ADMIN" } };
-      await expect(requireAdmin()).rejects.toMatchObject({ status: 403 });
+      expect(await checkAdmin()).toEqual({ ok: false, reason: "not-admin" });
       await expect(
         changeAdminRole(["grant", "owner@example.com"], connection.database),
       ).rejects.toThrow("Account not found");
       await changeAdminRole(["grant", user.email!], connection.database);
-      expect((await requireAdmin()).role).toBe("ADMIN");
+      expect(await checkAdmin()).toMatchObject({ ok: true, user: { role: "ADMIN" } });
       await changeAdminRole(["revoke", user.email!], connection.database);
-      await expect(requireAdmin()).rejects.toMatchObject({ status: 403 });
+      expect(await checkAdmin()).toEqual({ ok: false, reason: "not-admin" });
       const updated = await profile(
         request({
           name: "Updated",

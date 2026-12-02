@@ -162,7 +162,7 @@ describe("adapter email write boundary", () => {
 
   it("rejects a direct adapter create that collides with a legacy user", async () => {
     existingUser({ email: "Owner@Example.com" });
-    await expect(authOptions.adapter!.createUser!({ email: "owner@EXAMPLE.COM", emailVerified: null })).rejects.toMatchObject({ status: 409 });
+    await expect(authOptions.adapter!.createUser!({ email: "owner@EXAMPLE.COM", emailVerified: null })).rejects.toThrow("An account with this email already exists");
     expect(mocks.createUser).not.toHaveBeenCalled();
   });
 

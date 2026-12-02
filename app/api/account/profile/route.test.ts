@@ -18,6 +18,20 @@ beforeEach(() => {
 });
 
 describe("profile request validation", () => {
+  it("requires a session", async () => {
+    mocks.user.mockResolvedValue(null);
+    const response = await PATCH(request({ name: "Driver", image: "" }));
+    expect(response.status).toBe(401);
+    await expect(response.json()).resolves.toEqual({ error: "Please sign in to continue." });
+  });
+
+  it("refuses a new image while uploads are not configured", async () => {
+    vi.stubEnv("NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME", "");
+    const response = await PATCH(request({ name: "Driver", image: "https://res.cloudinary.com/demo/image/upload/a.jpg" }));
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toEqual({ error: "Uploads are temporarily unavailable." });
+  });
+
   it("rejects pasted media that was not uploaded by this account", async () => {
     vi.stubEnv("NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME", "demo");
     const response = await PATCH(request({ name: "Driver", image: "https://res.cloudinary.com/demo/image/upload/stolen.jpg" }));

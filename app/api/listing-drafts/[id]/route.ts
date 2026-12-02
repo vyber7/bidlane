@@ -2,6 +2,7 @@ import { z } from "@/domain/schemas/zod";
 import { deleteDraft, draftRefusalMessages, getDraft, updateDraft } from "@/server/listing/listing-submission";
 import { draftRevisionSchema, updateDraftSchema } from "@/domain/schemas/listing-draft";
 import { listingIdSchema } from "@/domain/schemas/common";
+import { assetRefusals } from "@/app/api/asset-refusals";
 import { route } from "@/app/api/route-adapter";
 
 const params = z.object({ id: listingIdSchema });
@@ -34,6 +35,7 @@ export const PATCH = route({
     "not-found": notFound,
     submitted: [409, draftRefusalMessages.submitted],
     stale,
+    ...assetRefusals,
   },
   respond: ({ draft }) => Response.json(draft, { headers: noStore }),
   failure,

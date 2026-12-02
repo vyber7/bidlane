@@ -2,6 +2,7 @@ import { z } from "@/domain/schemas/zod";
 import { listingIdSchema } from "@/domain/schemas/common";
 import { listingCorrectionSchema } from "@/domain/schemas/listing";
 import { correctionRefusalMessages, correctListing } from "@/server/listing/listing-correction";
+import { assetRefusals } from "@/app/api/asset-refusals";
 import { route } from "@/app/api/route-adapter";
 
 const refusal = (status: number, reason: keyof typeof correctionRefusalMessages) => [status, correctionRefusalMessages[reason]] as const;
@@ -17,6 +18,7 @@ export const PATCH = route({
     "not-owner": refusal(403, "not-owner"),
     "not-correctable": refusal(409, "not-correctable"),
     stale: refusal(409, "stale"),
+    ...assetRefusals,
   },
   respond: ({ reviewStatus, reviewRevision }) => Response.json({ saved: true, reviewStatus, reviewRevision }),
   failure: {

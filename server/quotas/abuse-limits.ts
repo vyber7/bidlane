@@ -1,6 +1,5 @@
 import { createHmac } from "node:crypto";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
-import { ApiRequestError } from "@/server/platform/api-request";
 
 const minute = 60_000, hour = 60 * minute;
 export const abusePolicies = {
@@ -11,19 +10,28 @@ export const abusePolicies = {
 } as const;
 export type AbuseAction = keyof typeof abusePolicies;
 
-async function enforceQuota(key: string, limit: number, windowMs: number, now: number, mode: "check" | "consume" = "consume") {
+/**
+ * Whether an abuse quota admits the action. A refusal is either the quota
+ * being exhausted until `retryAfter` seconds pass, or the quota store being
+ * unavailable, which refuses the action rather than leaving it unlimited.
+ */
+export type AbuseLimitRejection = { reason: "rate-limited"; retryAfter: number } | { reason: "unavailable" };
+export type AbuseLimitOutcome = { ok: true } | ({ ok: false } & AbuseLimitRejection);
+
+/** Seconds until the quota window ending at `end` closes, or 0 when the bucket still has room. */
+async function quotaRetryAfter(key: string, limit: number, windowMs: number, now: number, mode: "check" | "consume" = "consume") {
   const end = (Math.floor(now / windowMs) + 1) * windowMs;
   const id = `${key}:${end}`;
+  const retryAfter = Math.max(1, Math.ceil((end - now) / 1000));
   if (mode === "check") {
     const bucket = await getNativeRepositories().quotas.abuse.read(id);
-    if (bucket && bucket.count >= limit) throw new ApiRequestError(429, "Too many requests. Please wait before trying again.", Math.max(1, Math.ceil((end - now) / 1000)));
-    return;
+    return bucket && bucket.count >= limit ? retryAfter : 0;
   }
   const bucket = await getNativeRepositories().quotas.abuse.consume(id, new Date(end));
-  if (bucket.count > limit) throw new ApiRequestError(429, "Too many requests. Please wait before trying again.", Math.max(1, Math.ceil((end - now) / 1000)));
+  return bucket.count > limit ? retryAfter : 0;
 }
 
-export async function enforceAbuseLimit(action: AbuseAction, subject: string, now = Date.now()) {
+export async function checkAbuseLimit(action: AbuseAction, subject: string, now = Date.now()): Promise<AbuseLimitOutcome> {
   try {
     const secret = process.env.NEXTAUTH_SECRET;
     if (!secret) throw new Error("Missing quota key");
@@ -34,12 +42,18 @@ export async function enforceAbuseLimit(action: AbuseAction, subject: string, no
     const policy = abusePolicies[action];
     // Check without charging first to avoid new subject buckets after global
     // exhaustion. A passing read never replaces the final atomic increment.
-    for (const [limit, windowMs] of policy.global) await enforceQuota(`${action}:global:${windowMs}`, limit, windowMs, now, "check");
-    for (const [limit, windowMs] of policy.subject) await enforceQuota(`${action}:subject:${identity}:${windowMs}`, limit, windowMs, now);
-    for (const [limit, windowMs] of policy.global) await enforceQuota(`${action}:global:${windowMs}`, limit, windowMs, now);
-  } catch (error) {
-    if (error instanceof ApiRequestError) throw error;
+    const budgets = [
+      ...policy.global.map(([limit, windowMs]) => [`${action}:global:${windowMs}`, limit, windowMs, "check"] as const),
+      ...policy.subject.map(([limit, windowMs]) => [`${action}:subject:${identity}:${windowMs}`, limit, windowMs, "consume"] as const),
+      ...policy.global.map(([limit, windowMs]) => [`${action}:global:${windowMs}`, limit, windowMs, "consume"] as const),
+    ];
+    for (const [key, limit, windowMs, mode] of budgets) {
+      const retryAfter = await quotaRetryAfter(key, limit, windowMs, now, mode);
+      if (retryAfter) return { ok: false, reason: "rate-limited", retryAfter };
+    }
+    return { ok: true };
+  } catch {
     // A quota outage must not expose an unlimited expensive-work path.
-    throw new ApiRequestError(503, "This action is temporarily unavailable. Please try again later.");
+    return { ok: false, reason: "unavailable" };
   }
 }

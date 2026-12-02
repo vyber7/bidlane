@@ -32,3 +32,10 @@ export const profileSchema = z.object({
     }
   }, "Invalid image URL"),
 });
+
+const emailPreferenceSchema = z.boolean({ error: "Email preferences must be true or false" }).optional();
+
+export const notificationPreferencesSchema = z.object({
+  outbidEmailsEnabled: emailPreferenceSchema,
+  endingSoonEmailsEnabled: emailPreferenceSchema,
+}).refine((preferences) => Object.keys(preferences).length > 0, "Provide an email preference");

@@ -7,7 +7,6 @@ vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.getCurrentUse
 vi.mock("@/server/engagement/engagement-commands", () => ({ postComment: mocks.postComment }));
 vi.mock("@/server/platform/logger", () => ({ logger: { error: mocks.error } }));
 
-import { ApiRequestError } from "@/server/platform/api-request";
 import { POST } from "./route";
 
 const listingId = "abcdef0123456789abcdef01";
@@ -65,6 +64,10 @@ describe("POST /api/comments", () => {
     ["not-found", 404, "Listing not found"],
     ["not-public", 409, "Comments open after the listing is approved."],
     ["busy", 503, "The listing is busy. Please try again."],
+    ["unavailable", 503, "This action is temporarily unavailable. Please try again later."],
+    ["file-not-uploaded", 400, "Use files uploaded through your BidLane account."],
+    ["file-not-owned", 400, "Use files uploaded through your BidLane account for this purpose."],
+    ["uploads-unavailable", 503, "Uploads are temporarily unavailable."],
   ])("maps the %s rejection to %i", async (reason, status, error) => {
     mocks.postComment.mockResolvedValue({ ok: false, reason });
     const response = await POST(request({ listingId, comment: "Hello" }));
@@ -72,8 +75,8 @@ describe("POST /api/comments", () => {
     await expect(response.json()).resolves.toEqual({ error });
   });
 
-  it("passes through request errors such as the comment quota", async () => {
-    mocks.postComment.mockRejectedValue(new ApiRequestError(429, "Wait", 23));
+  it("answers the comment quota with its status and Retry-After", async () => {
+    mocks.postComment.mockResolvedValue({ ok: false, reason: "rate-limited", retryAfter: 23 });
     const response = await POST(request({ listingId, comment: "Hello" }));
     expect(response.status).toBe(429);
     expect(response.headers.get("retry-after")).toBe("23");

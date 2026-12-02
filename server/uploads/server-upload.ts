@@ -1,16 +1,21 @@
 import { randomUUID } from "node:crypto";
 import cloudinary from "./cloudinary";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
-import { ApiRequestError } from "@/server/platform/api-request";
 import { logger } from "@/server/platform/logger";
-import { MAX_UPLOAD_BYTES, MAX_UPLOAD_SIZE_LABEL, uploadFormats, type UploadKind } from "@/domain/uploads/upload-policy";
+import { MAX_UPLOAD_BYTES, uploadFormats, type UploadKind } from "@/domain/uploads/upload-policy";
 
-export async function saveUploadedFile(input: { userId: string; kind: UploadKind; file: File; listingId?: string }) {
+export type UploadOutcome =
+  | { ok: true; url: string }
+  | { ok: false; reason: "unconfigured" | "too-large" | "unexpected-file" | "storage-failed" }
+  /** The provider couldn't decode the file as one of the kind's formats. */
+  | { ok: false; reason: "unreadable-file"; kind: UploadKind };
+
+export async function saveUploadedFile(input: { userId: string; kind: UploadKind; file: File; listingId?: string }): Promise<UploadOutcome> {
   const cloud = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME?.trim();
   if (!cloud || !process.env.NEXT_PUBLIC_CLOUDINARY_API_KEY || !process.env.CLOUDINARY_API_SECRET) {
-    throw new ApiRequestError(503, "Uploads are temporarily unavailable.");
+    return { ok: false, reason: "unconfigured" };
   }
-  if (!input.file.size || input.file.size > MAX_UPLOAD_BYTES) throw new ApiRequestError(413, `Choose a file no larger than ${MAX_UPLOAD_SIZE_LABEL}.`);
+  if (!input.file.size || input.file.size > MAX_UPLOAD_BYTES) return { ok: false, reason: "too-large" };
   const publicId = `bidlane/${input.userId}/${input.kind.toLowerCase()}/${randomUUID()}`;
   let attempted = false;
   try {
@@ -27,24 +32,26 @@ export async function saveUploadedFile(input: { userId: string; kind: UploadKind
       !Number.isSafeInteger(result.version) || result.version <= 0 ||
       !uploadFormats(input.kind).includes(result.format) || !Number.isSafeInteger(result.bytes) ||
       result.bytes <= 0 || result.bytes > MAX_UPLOAD_BYTES || result.secure_url !== expectedUrl) {
-      throw new ApiRequestError(400, `Upload a JPG, PNG, or WebP photo, or a PDF vehicle record, up to ${MAX_UPLOAD_SIZE_LABEL}.`);
+      await cleanUp(publicId);
+      return { ok: false, reason: "unexpected-file" };
     }
     await getNativeRepositories().assets.register({
       id: publicId, userId: input.userId, kind: input.kind, listingId: input.listingId ?? null,
       url: result.secure_url, bytes: result.bytes, format: result.format,
     });
-    return result.secure_url;
+    return { ok: true, url: result.secure_url };
   } catch (error) {
-    if (attempted) {
-      try { await cloudinary.uploader.destroy(publicId, { resource_type: "image", type: "upload", invalidate: true }); }
-      catch { logger.warn("upload.orphan_cleanup_failed"); }
-    }
-    if (error instanceof ApiRequestError) throw error;
+    if (attempted) await cleanUp(publicId);
     if (typeof error === "object" && error !== null && "http_code" in error && error.http_code === 400) {
-      throw new ApiRequestError(400, input.kind === "RECORD" ? "Choose a valid PDF, JPG, PNG, or WebP record." : "Choose a valid JPG, PNG, or WebP photo.");
+      return { ok: false, reason: "unreadable-file", kind: input.kind };
     }
     // Provider/DB errors can contain file data or credentials. Do not log them.
     logger.warn("upload.storage_failed");
-    throw new ApiRequestError(503, "Couldn’t upload the file. Check your connection and try again.");
+    return { ok: false, reason: "storage-failed" };
   }
+}
+
+async function cleanUp(publicId: string) {
+  try { await cloudinary.uploader.destroy(publicId, { resource_type: "image", type: "upload", invalidate: true }); }
+  catch { logger.warn("upload.orphan_cleanup_failed"); }
 }

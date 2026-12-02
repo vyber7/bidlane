@@ -3,7 +3,7 @@ import type { NativeRepositories } from "@/prisma/native/repositories";
 import { auctionTransactionOptions, isDuplicateKey, isTransactionContention } from "@/prisma/native/transaction-errors";
 import { listingChannel } from "@/server/realtime/catalog";
 import { notificationsChanged, publish } from "@/server/realtime/server";
-import { enforceAbuseLimit } from "@/server/quotas/abuse-limits";
+import { checkAbuseLimit, type AbuseLimitRejection } from "@/server/quotas/abuse-limits";
 import {
   auctionLiveNotifications,
   outbidNotifications,
@@ -20,7 +20,7 @@ import type { AcceptedBidResponse } from "@/domain/types/auction-events";
 // auction-finalization.ts and follows the same shape.
 //
 // Every command reports transaction contention as the "busy" rejection.
-// Abuse quota failures keep the quota module's own error mode and propagate.
+// The bid quota's refusals are reported as the bid's own.
 
 // ---------------------------------------------------------------------------
 // Place a bid
@@ -44,7 +44,8 @@ export type BidRejection =
   | { reason: "below-minimum"; minimumBid: number }
   /** Another bid or Extension committed between reading and claiming the auction. */
   | { reason: "outpaced" }
-  | { reason: "busy" };
+  | { reason: "busy" }
+  | AbuseLimitRejection;
 
 export type BidOutcome =
   | { ok: true; replayed: boolean; response: AcceptedBidResponse }
@@ -63,8 +64,8 @@ export async function placeBid(request: BidRequest, now: () => Date = () => new 
   let admission: Promise<BidRejection | null> | undefined;
   const admit = () => admission ??= (async () => {
     if (!request.bidder.emailVerified) return { reason: "unverified" } as const;
-    await enforceAbuseLimit("bid", request.bidder.id);
-    return null;
+    const quota = await checkAbuseLimit("bid", request.bidder.id);
+    return quota.ok ? null : quota;
   })();
 
   // The driver retries transient conflicts within a bounded native session.

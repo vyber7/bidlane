@@ -11,7 +11,7 @@ vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories:
   recoveryEmails: { candidates: mocks.jobs, find: mocks.job, claim: mocks.claim, finish: mocks.finish, deleteCompletedBefore: vi.fn() },
   passwordResets: { find: mocks.reset, bind: mocks.bind, deleteBefore: vi.fn() },
 }), withNativeTransaction: vi.fn() }));
-vi.mock("@/server/quotas/abuse-limits", () => ({ enforceAbuseLimit: vi.fn() }));
+vi.mock("@/server/quotas/abuse-limits", () => ({ checkAbuseLimit: async () => ({ ok: true }) }));
 vi.mock("bcrypt", () => ({ default: { hash: vi.fn(async () => "hash"), compare: vi.fn(async () => true) } }));
 
 import { POST } from "@/app/api/register/route";
@@ -57,7 +57,7 @@ describe("email identity across real account entry points", () => {
     const victim = { id: "victim", email, hashedPassword: "hash", sessionVersion: "v1", emailVerified: null };
     users.set(victim.id, victim);
     expect((await POST(request("OWNER@EXAMPLE.COM"))).status).toBe(409);
-    await expect(oauthCreate("Owner@EXAMPLE.COM")).rejects.toMatchObject({ status: 409 });
+    await expect(oauthCreate("Owner@EXAMPLE.COM")).rejects.toThrow("An account with this email already exists");
     expect(users.size).toBe(1);
     expect(mocks.create).not.toHaveBeenCalled();
 
@@ -105,7 +105,7 @@ describe("email identity across real account entry points", () => {
   });
 
   it.each(["drıver@example.com", "driver@éxample.com", "a\u0000@example.com", "driver@example.com\nattacker@example.com"])("rejects unsupported alternate representations at OAuth creation: %s", async (email) => {
-    await expect(oauthCreate(email)).rejects.toMatchObject({ status: 400 });
+    await expect(oauthCreate(email)).rejects.toThrow("Please enter a valid email address");
     expect(mocks.first).not.toHaveBeenCalled();
     expect(mocks.create).not.toHaveBeenCalled();
   });

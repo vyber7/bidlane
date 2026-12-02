@@ -2,14 +2,13 @@ import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { ApiRequestError } from "@/server/platform/api-request";
 const mocks = vi.hoisted(() => ({ user: vi.fn(), compare: vi.fn(), limit: vi.fn(), headers: new Headers(), cookies: [] as Array<{ name: string; value: string }> }));
 // NextAuth v4 loads next/headers with CommonJS require, which bypasses
 // Vitest ESM module mocks. Spy on that exact export for request-local state.
 const nextHeaders = createRequire(import.meta.url)("next/headers") as { headers: () => unknown; cookies: () => unknown };
 vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({ users: { byEmail: mocks.user, sessionIdentity: mocks.user } }) }));
 vi.mock("bcrypt", () => ({ default: { compare: mocks.compare } }));
-vi.mock("@/server/quotas/abuse-limits", () => ({ enforceAbuseLimit: mocks.limit }));
+vi.mock("@/server/quotas/abuse-limits", () => ({ checkAbuseLimit: mocks.limit }));
 import { GET, POST } from "./route";
 const origin = "http://localhost:3000";
 const context = (segments = ["callback", "credentials"]) => ({ params: Promise.resolve({ nextauth: segments }) });
@@ -25,7 +24,7 @@ beforeEach(() => {
   vi.stubEnv("NEXTAUTH_URL", origin); vi.stubEnv("NEXTAUTH_SECRET", "auth-test-secret");
   const hash = createHash("sha256").update("test-csrf" + "auth-test-secret").digest("hex");
   mocks.cookies = [{ name: "next-auth.csrf-token", value: `test-csrf|${hash}` }];
-  mocks.limit.mockResolvedValue(undefined); mocks.compare.mockResolvedValue(true);
+  mocks.limit.mockResolvedValue({ ok: true }); mocks.compare.mockResolvedValue(true);
   mocks.user.mockResolvedValue({ id: "user", email: "driver@example.com", name: "Driver", hashedPassword: "hash", sessionVersion: "v1" });
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
@@ -60,14 +59,14 @@ describe("bounded NextAuth credentials protocol", () => {
     expect(mocks.compare).not.toHaveBeenCalled(); expect(mocks.limit).not.toHaveBeenCalled();
   });
   it("returns real 429/Retry-After with the URL required by next-auth/react", async () => {
-    mocks.limit.mockRejectedValueOnce(new ApiRequestError(429, "Wait", 83));
+    mocks.limit.mockResolvedValueOnce({ ok: false, reason: "rate-limited", retryAfter: 83 });
     const response = await POST(request(credentials()), context());
     expect(response.status).toBe(429); expect(response.headers.get("retry-after")).toBe("83");
     const result = await response.json(); expect(new URL(result.url).searchParams.get("error")).toBe("RateLimited");
     expect(mocks.user).not.toHaveBeenCalled(); expect(mocks.compare).not.toHaveBeenCalled();
   });
   it("retains non-JSON failure redirects for context-dispatched extra path segments", async () => {
-    mocks.limit.mockRejectedValueOnce(new ApiRequestError(429, "Wait", 61));
+    mocks.limit.mockResolvedValueOnce({ ok: false, reason: "rate-limited", retryAfter: 61 });
     const body = new URLSearchParams(credentials()); body.delete("json");
     const response = await POST(request(body.toString()), context(["callback", "credentials", "extra"]));
     expect(response.status).toBe(302); expect(new URL(response.headers.get("location")!).searchParams.get("error")).toBe("RateLimited:61");
@@ -84,7 +83,7 @@ describe("bounded NextAuth credentials protocol", () => {
     expect(mocks.limit).not.toHaveBeenCalled(); expect(mocks.compare).not.toHaveBeenCalled();
   });
   it("fails closed on quota failure", async () => {
-    mocks.limit.mockRejectedValueOnce(new ApiRequestError(503, "Unavailable"));
+    mocks.limit.mockResolvedValueOnce({ ok: false, reason: "unavailable" });
     const response = await POST(request(credentials()), context());
     expect(response.status).toBe(503); expect(mocks.compare).not.toHaveBeenCalled();
   });

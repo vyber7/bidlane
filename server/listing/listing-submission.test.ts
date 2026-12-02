@@ -22,8 +22,8 @@ describe("Draft saving", () => {
   it("rejects unregistered photos and records in both creates and updates", async () => {
     for (const media of [{ images: complete.images }, { vehicleRecords: [{ label: "Receipt", url: complete.images[0] }] }]) {
       const changed = { ...payload, ...media };
-      await expect(createDraft("seller", { id, saveKey: key, payload: changed })).rejects.toMatchObject({ status: 400 });
-      await expect(updateDraft("seller", id, { revision: 2, saveKey: "new", payload: changed })).rejects.toMatchObject({ status: 400 });
+      await expect(createDraft("seller", { id, saveKey: key, payload: changed })).resolves.toEqual({ ok: false, reason: "file-not-owned" });
+      await expect(updateDraft("seller", id, { revision: 2, saveKey: "new", payload: changed })).resolves.toEqual({ ok: false, reason: "file-not-owned" });
     }
     expect(mocks.create).not.toHaveBeenCalled(); expect(mocks.updateMany).not.toHaveBeenCalled();
   });

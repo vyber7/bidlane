@@ -3,12 +3,11 @@ import type { CredentialsConfig } from "next-auth/providers/credentials";
 import type { OAuthConfig } from "next-auth/providers/oauth";
 import { githubUserinfo } from "./github-userinfo";
 const mocks = vi.hoisted(() => ({ limit: vi.fn(), user: vi.fn(), users: vi.fn(), compare: vi.fn() }));
-vi.mock("@/server/quotas/abuse-limits", () => ({ enforceAbuseLimit: mocks.limit }));
+vi.mock("@/server/quotas/abuse-limits", () => ({ checkAbuseLimit: mocks.limit }));
 vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({ users: { byEmail: mocks.user, sessionIdentity: mocks.user, emailMatches: mocks.users } }) }));
 vi.mock("bcrypt", () => ({ default: { compare: mocks.compare } }));
 import { authOptions } from "./auth-config";
-import { ApiRequestError } from "@/server/platform/api-request";
-beforeEach(() => { vi.clearAllMocks(); mocks.limit.mockResolvedValue(undefined); mocks.compare.mockResolvedValue(true); mocks.users.mockResolvedValue([]); });
+beforeEach(() => { vi.clearAllMocks(); mocks.limit.mockResolvedValue({ ok: true }); mocks.compare.mockResolvedValue(true); mocks.users.mockResolvedValue([]); });
 describe("OAuth account linking", () => {
   it("disables email-only account linking while keeping GitHub email verification", () => {
     const github = authOptions.providers.find((provider) => provider.id === "github") as OAuthConfig<unknown>;
@@ -44,7 +43,7 @@ describe("session version issuance", () => {
     const provider = authOptions.providers.find((provider) => provider.id === "credentials") as CredentialsConfig;
     const authorize = provider.options!.authorize!;
     const request = { body: {}, query: {}, headers: {}, method: "POST" };
-    mocks.limit.mockRejectedValueOnce(new ApiRequestError(429, "Wait", 10));
+    mocks.limit.mockResolvedValueOnce({ ok: false, reason: "rate-limited", retryAfter: 10 });
     await expect(authorize({ email: "user@example.com", password: "password" }, request)).rejects.toThrow("RateLimited:10");
     expect(mocks.user).not.toHaveBeenCalled(); expect(mocks.compare).not.toHaveBeenCalled();
     mocks.limit.mockClear();

@@ -13,7 +13,7 @@ vi.mock("bcrypt", () => ({ default: { hash: mocks.hash } }));
 // Comments check the quota first, and it answers its own outages.
 vi.mock("@/server/quotas/abuse-limits", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/quotas/abuse-limits")>();
-  return { ...actual, enforceAbuseLimit: async (...args: Parameters<typeof actual.enforceAbuseLimit>) => args[0] === "comment" ? undefined : actual.enforceAbuseLimit(...args) };
+  return { ...actual, checkAbuseLimit: async (...args: Parameters<typeof actual.checkAbuseLimit>) => args[0] === "comment" ? { ok: true } : actual.checkAbuseLimit(...args) };
 });
 
 import { installFakeRealtime } from "@/server/realtime/testing";
@@ -29,7 +29,11 @@ import { POST as review } from "./admin/listings/[id]/review/route";
 import { PATCH as completion } from "./listing/[id]/completion/route";
 import { emptyDraftPayload } from "@/domain/schemas/listing-draft";
 import { POST as register } from "./register/route";
+import { POST as forgotPassword } from "./forgot-password/route";
+import { POST as resetPassword } from "./reset-password/route";
+import { POST as verifyEmail } from "./verify-email/route";
 import { PATCH as profile } from "./account/profile/route";
+import { PATCH as preferences } from "./account/notification-preferences/route";
 import { POST as views } from "./listing-view/route";
 import { PATCH as correction } from "./listing/[id]/route";
 
@@ -67,7 +71,11 @@ const endpoints: Endpoint[] = [
   { name: "listing reviews", handler: (request) => review(request, context), authenticated: true, adapted: { valid: () => json({ revision: 1, decision: "APPROVED" }) } },
   { name: "transaction completion", handler: (request) => completion(request, context), authenticated: true, adapted: { valid: () => json({ step: "payment", completed: true }) } },
   { name: "registration", handler: register },
-  { name: "profiles", handler: profile, authenticated: true },
+  { name: "forgotten passwords", handler: forgotPassword },
+  { name: "password resets", handler: resetPassword },
+  { name: "email verification", handler: verifyEmail },
+  { name: "notification preferences", handler: preferences, authenticated: true, adapted: { valid: () => json({ outbidEmailsEnabled: true }) } },
+  { name: "profiles", handler: profile, authenticated: true, adapted: { valid: () => json({ name: "Driver", image: "" }) } },
   { name: "listing views", handler: views, adapted: { valid: () => json({ listingId }) } },
   {
     name: "listing corrections",

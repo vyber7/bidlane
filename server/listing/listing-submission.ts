@@ -1,4 +1,4 @@
-import { assertListingAssets } from "@/server/uploads/uploaded-assets";
+import { type AssetRejection, checkListingAssets } from "@/server/uploads/uploaded-assets";
 import type { DraftRecord } from "@/prisma/native/drafts";
 import { authoringTransactionOptions, isDuplicateKey, isTransactionContention } from "@/prisma/native/transaction-errors";
 import type { z } from "@/domain/schemas/zod";
@@ -48,7 +48,7 @@ export async function getDraft(userId: string, id: string): Promise<DraftOutcome
 }
 
 /** Saves a new Draft. Replaying the same save returns the saved Draft. */
-export async function createDraft(userId: string, input: z.output<typeof createDraftSchema>): Promise<DraftOutcome<"not-found" | "deleted" | "stale" | "busy">> {
+export async function createDraft(userId: string, input: z.output<typeof createDraftSchema>): Promise<DraftOutcome<"not-found" | "deleted" | "stale" | "busy"> | { ok: false; reason: AssetRejection }> {
   const create = () => withNativeTransaction(async (tx) => {
     const existing = await tx.drafts.find(input.id);
     if (existing) {
@@ -57,7 +57,8 @@ export async function createDraft(userId: string, input: z.output<typeof createD
       if (existing.publishedListingId || !sameSave(existing, input)) return refuse("stale");
       return saved(serializeDraft(existing));
     }
-    await assertListingAssets(userId, input.payload);
+    const assets = await checkListingAssets(userId, input.payload);
+    if (!assets.ok) return assets;
     const draft = await tx.drafts.create({ id: input.id, userId, payload: input.payload, lastSaveKey: input.saveKey }, new Date());
     return saved(serializeDraft(draft));
   }, authoringTransactionOptions);
@@ -75,7 +76,7 @@ export async function createDraft(userId: string, input: z.output<typeof createD
 }
 
 /** Saves the seller's changes at the revision they loaded. Replaying the same save returns the saved Draft. */
-export async function updateDraft(userId: string, id: string, input: z.output<typeof updateDraftSchema>): Promise<DraftOutcome<"not-found" | "submitted" | "stale">> {
+export async function updateDraft(userId: string, id: string, input: z.output<typeof updateDraftSchema>): Promise<DraftOutcome<"not-found" | "submitted" | "stale"> | { ok: false; reason: AssetRejection }> {
   const existing = await getNativeRepositories().drafts.owned(id, userId);
   if (!existing) return refuse("not-found");
   if (existing.publishedListingId) return refuse("submitted");
@@ -84,7 +85,8 @@ export async function updateDraft(userId: string, id: string, input: z.output<ty
     return saved(serializeDraft(existing));
   }
   if (existing.revision !== input.revision) return refuse("stale");
-  await assertListingAssets(userId, input.payload, draftPayloadSchema.parse(existing.payload));
+  const assets = await checkListingAssets(userId, input.payload, draftPayloadSchema.parse(existing.payload));
+  if (!assets.ok) return assets;
   const updatedAt = new Date();
   const updated = await getNativeRepositories().drafts.save(id, userId, input.revision, { payload: input.payload, lastSaveKey: input.saveKey }, updatedAt);
   if (updated.count !== 1) {

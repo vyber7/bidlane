@@ -1,35 +1,29 @@
-import { NextResponse } from "next/server";
+import { z } from "@/domain/schemas/zod";
+import { listingIdSchema } from "@/domain/schemas/common";
 import getCurrentUser from "@/server/queries/getCurrentUser";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
-import { logger } from "@/server/platform/logger";
 import { canViewListing } from "@/domain/listing/listing-capabilities";
-import {
-  ApiRequestError,
-  apiErrorResponse,
-  errorResponse,
-  requireListingId,
-} from "@/server/platform/api-request";
+import { route } from "@/app/api/route-adapter";
 
-export async function GET(req: Request) {
-  const folder = new URL(req.url).searchParams.get("folder");
+const invalidFolder = "Invalid listing image folder";
 
-  try {
-    const match = folder?.match(/^listing-([a-f\d]{24})$/i);
-    if (!match) {
-      throw new ApiRequestError(400, "Invalid listing image folder");
-    }
-
-    const listingId = requireListingId(match[1]);
-    const listing = await getNativeRepositories().listingAuthoring.find(listingId);
-    if (!listing) throw new ApiRequestError(404, "Listing not found");
-    if (!canViewListing(listing, await getCurrentUser())) throw new ApiRequestError(404, "Listing not found");
-
-    const images = listing.images.map((url) => ({ url }));
-    return NextResponse.json({ images });
-  } catch (error) {
-    const response = apiErrorResponse(error);
-    if (response) return response;
-    logger.error("cloudinary.images_route_failed", error, { folder });
-    return errorResponse("Failed to fetch images", 500);
-  }
-}
+export const GET = route({
+  signIn: "none",
+  query: z.object({
+    folder: z.string({ error: invalidFolder }).regex(/^listing-[a-f\d]{24}$/i, invalidFolder)
+      .transform((folder) => folder.slice("listing-".length)).pipe(listingIdSchema),
+  }),
+  run: async ({ query }) => {
+    const listing = await getNativeRepositories().listingAuthoring.find(query.folder);
+    // Visitors may view public Listings, so the user is optional.
+    if (!listing || !canViewListing(listing, await getCurrentUser())) return { ok: false as const, reason: "not-found" as const };
+    return { ok: true as const, images: listing.images.map((url) => ({ url })) };
+  },
+  refusals: { "not-found": [404, "Listing not found"] },
+  respond: ({ images }) => Response.json({ images }),
+  failure: {
+    event: "cloudinary.images_route_failed",
+    message: "Failed to fetch images",
+    context: ({ query }) => ({ listingId: query?.folder }),
+  },
+});
