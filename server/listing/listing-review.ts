@@ -40,14 +40,10 @@ export async function getReviewQueue(page = 1, filter: ReviewStatus = "PENDING")
 
 export async function getListingReview(id: string) {
   const admin = await requireAdmin();
-  const repositories = getNativeRepositories();
-  const [listing, auction] = await Promise.all([
-    repositories.listingAuthoring.reviewDetail(id),
-    repositories.auctions.find(id),
-  ]);
-  if (!listing || !auction) throw new ApiRequestError(404, refusals.missing);
+  const listing = await getNativeRepositories().listingAuthoring.reviewDetail(id);
+  if (!listing) throw new ApiRequestError(404, refusals.missing);
   const now = Date.now();
-  return { ...listing, phase: auctionPhase(auction, now).phase, canReview: listingCapabilities(auction, admin, now).review.allowed };
+  return { ...listing, phase: auctionPhase(listing, now).phase, canReview: listingCapabilities(listing, admin, now).review.allowed };
 }
 
 // Transaction contention means another change reached the Listing first, so

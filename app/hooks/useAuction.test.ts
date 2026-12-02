@@ -266,6 +266,27 @@ describe("Finalization", () => {
     expect(mocks.refresh).toHaveBeenCalledTimes(1);
   });
 
+  it("joins automatic Finalization with a manual retry from another view", async () => {
+    const request = Promise.withResolvers<unknown>();
+    mocks.post.mockReturnValueOnce(request.promise);
+    const listing = makeListing({ auctionEndsAt: auctionNow });
+    const card = renderHook(() => useAuction(listing));
+    const page = renderHook(() => useAuction(listing));
+
+    let retry!: Promise<void>;
+    act(() => { retry = page.result.current.finalization.retry(); });
+    expect(finalizeCalls()).toHaveLength(1);
+    expect(card.result.current.finalization.finalizing).toBe(true);
+    expect(page.result.current.finalization.finalizing).toBe(true);
+
+    await act(async () => {
+      request.resolve({ data: {} });
+      await retry;
+    });
+    expect(card.result.current.finalization.finalizing).toBe(false);
+    expect(page.result.current.finalization.finalizing).toBe(false);
+  });
+
   it("requests an extended deadline again even after the previous deadline was requested", async () => {
     const listing = makeListing({ auctionEndsAt: auctionNow });
     const { rerender } = renderHook(({ listing }) => useAuction(listing), { initialProps: { listing } });
@@ -290,6 +311,49 @@ describe("Finalization", () => {
     expect(result.current.finalization.finalizing).toBe(true);
     await act(async () => finish[1]({ data: {} }));
     expect(result.current.finalization.finalizing).toBe(false);
+  });
+
+  it("tracks the current deadline across views when an Extension overlaps a retry", async () => {
+    const listing = makeListing({ auctionEndsAt: auctionNow });
+    const card = renderHook(({ listing }) => useAuction(listing), { initialProps: { listing } });
+    const page = renderHook(({ listing }) => useAuction(listing), { initialProps: { listing } });
+    await act(async () => {});
+    act(() => vi.advanceTimersByTime(250));
+    mocks.refresh.mockClear();
+    mocks.post.mockClear();
+
+    const retryRequest = Promise.withResolvers<unknown>();
+    const extendedRequest = Promise.withResolvers<unknown>();
+    mocks.post.mockReturnValueOnce(retryRequest.promise).mockReturnValueOnce(extendedRequest.promise);
+    let retry!: Promise<void>;
+    act(() => { retry = page.result.current.finalization.retry(); });
+    expect(card.result.current.finalization.finalizing).toBe(true);
+    expect(page.result.current.finalization.finalizing).toBe(true);
+
+    const extended = { ...listing, auctionEndsAt: new Date(auctionNow.getTime() + 1000) };
+    card.rerender({ listing: extended });
+    page.rerender({ listing: extended });
+    expect(card.result.current.finalization.finalizing).toBe(false);
+    expect(page.result.current.finalization.finalizing).toBe(false);
+
+    act(() => vi.advanceTimersByTime(1000));
+    expect(finalizeCalls()).toHaveLength(2);
+    await act(async () => {
+      retryRequest.reject({
+        isAxiosError: true,
+        response: { status: 409, data: { error: "Auction cannot end before its scheduled time" } },
+      });
+      await retry;
+    });
+    expect(card.result.current.finalization.finalizing).toBe(true);
+    expect(page.result.current.finalization.finalizing).toBe(true);
+    expect(mocks.toastError).toHaveBeenCalledWith("Auction cannot end before its scheduled time");
+    act(() => vi.advanceTimersByTime(250));
+    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+
+    await act(async () => extendedRequest.resolve({ data: {} }));
+    expect(card.result.current.finalization.finalizing).toBe(false);
+    expect(page.result.current.finalization.finalizing).toBe(false);
   });
 
   it("asks again for the same deadline after a failed request when a new view mounts", async () => {

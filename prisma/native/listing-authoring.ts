@@ -10,6 +10,9 @@ import { decodeListing, listingProjection, type ListingField, type ReviewStatus 
 import type { z } from "@/domain/schemas/zod";
 import type { listingDecisionSchema } from "@/domain/schemas/listing-review";
 
+import { upcomingFilter } from "../listing-visibility";
+import { upcomingRevisionFilter } from "./listing-guards";
+
 export type { ReviewStatus };
 type Decision = z.output<typeof listingDecisionSchema>;
 const integer = (value: unknown): number => {
@@ -76,8 +79,6 @@ const queuedFields = ["year", "make", "model", "createdAt", "reviewStatus", "rev
 const listing = (document: Document) => decodeListing(document, authoredFields);
 /** A Listing as its seller and administrators load it. */
 export type AuthoredListing = ReturnType<typeof listing>;
-const revisionFilter = (revision: number) =>
-  revision === 0 ? { $in: [Long.ZERO, null] } : Long.fromNumber(revision);
 
 /** Fields a Correction may change, plus the Review state it leaves behind. */
 export type CorrectedListing = Partial<
@@ -105,8 +106,7 @@ export function listingAuthoringRepository(
   const editFilter = (id: string, userId: string, revision: number) => ({
     _id: new ObjectId(id),
     userId: new ObjectId(userId),
-    status: "UPCOMING",
-    reviewRevision: revisionFilter(revision),
+    ...upcomingRevisionFilter(revision),
   });
   const find = async (id: string) => {
     if (!ObjectId.isValid(id)) return null;
@@ -194,7 +194,7 @@ export function listingAuthoringRepository(
           [
             {
               $match: {
-                status: "UPCOMING",
+                ...upcomingFilter(),
                 reviewStatus:
                   filter === "PENDING" ? { $in: ["PENDING", null] } : filter,
               },
@@ -273,8 +273,7 @@ export function listingAuthoringRepository(
       const updated = await collection.updateOne(
         {
           _id: new ObjectId(id),
-          status: "UPCOMING",
-          reviewRevision: revisionFilter(input.revision),
+          ...upcomingRevisionFilter(input.revision),
         },
         {
           $set: {

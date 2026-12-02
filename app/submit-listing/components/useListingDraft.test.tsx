@@ -48,6 +48,46 @@ describe("listing draft autosave", () => {
     rerender({ data: emptyDraftPayload }); await tick();
     expect(mocks.patch.mock.calls[0][1].payload).toEqual(emptyDraftPayload);
   });
+  it("saves corrected input after a definitive validation refusal", async () => {
+    const saved = dto(payload("Original"));
+    mocks.patch.mockRejectedValueOnce({ isAxiosError: true, response: { status: 400 } });
+    const { result, rerender } = renderHook(({ data }) => useListingDraft(data, saved, false), {
+      initialProps: { data: payload("Rejected") },
+    });
+    await tick();
+    expect(result.current.status).toBe("error");
+
+    rerender({ data: payload("Corrected") });
+    await tick();
+    expect(mocks.patch).toHaveBeenCalledTimes(2);
+    expect(mocks.patch).toHaveBeenLastCalledWith(`/api/listing-drafts/${id}`, expect.objectContaining({
+      revision: 1, payload: payload("Corrected"),
+    }));
+    expect(result.current.status).toBe("saved");
+  });
+  it("keeps the attempted revision if an uncertain Submission retry is unauthenticated", async () => {
+    const saved = dto(payload("Reviewed"));
+    mocks.post
+      .mockRejectedValueOnce(new Error("Connection lost"))
+      .mockRejectedValueOnce({ isAxiosError: true, response: { status: 401 } })
+      .mockResolvedValueOnce({ data: { id: "listing" } });
+    const { result, rerender } = renderHook(({ data }) => useListingDraft(data, saved, false), {
+      initialProps: { data: saved.payload },
+    });
+    await act(async () => { await expect(result.current.submit(saved.payload)).rejects.toThrow("Connection lost"); });
+    await act(async () => { await expect(result.current.submit(saved.payload)).rejects.toMatchObject({ response: { status: 401 } }); });
+    expect(result.current.submissionUncertain).toBe(true);
+
+    const newer = payload("Newer");
+    rerender({ data: newer });
+    await tick();
+    expect(mocks.patch).not.toHaveBeenCalled();
+    await act(async () => { await expect(result.current.submit(newer)).resolves.toBe("listing"); });
+    expect(mocks.patch).not.toHaveBeenCalled();
+    expect(mocks.post.mock.calls).toEqual(Array.from({ length: 3 }, () => [
+      "/api/new-listing", { draftId: id, revision: 1 },
+    ]));
+  });
   it("stops on a revision conflict and leaves unsaved inputs untouched", async () => {
     const saved = dto(payload("Porsche"));
     mocks.patch.mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: { error: "Changed in another tab" } } });
@@ -58,11 +98,27 @@ describe("listing draft autosave", () => {
     await act(async () => { await expect(result.current.save(payload("More edits"))).rejects.toThrow("Reload"); });
     expect(mocks.patch).toHaveBeenCalledTimes(1);
   });
-  it("waits for the latest queued save when explicitly flushing before exit or Submission", async () => {
+  it("waits for an in-flight autosave and replays its key after a lost response before submitting the latest snapshot", async () => {
     const saved = dto(payload("Old"));
-    const { result } = renderHook(() => useListingDraft(payload("Old"), saved, true));
-    let final: ListingDraftDTO | undefined;
-    await act(async () => { final = await result.current.save(payload("Final")); });
-    expect(final?.revision).toBe(2); expect(final?.payload.details.make).toBe("Final");
+    const autosave = Promise.withResolvers<unknown>();
+    mocks.patch.mockReturnValueOnce(autosave.promise);
+    mocks.post.mockResolvedValueOnce({ data: { id: "listing" } });
+    const { result } = renderHook(() => useListingDraft(payload("Autosaved"), saved, false));
+    await tick();
+
+    let submission!: Promise<string>;
+    await act(async () => { submission = result.current.submit(payload("Reviewed")); });
+    expect(mocks.post).not.toHaveBeenCalled();
+    expect(mocks.patch).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      autosave.reject(new Error("Connection lost after the autosave committed"));
+      await expect(submission).resolves.toBe("listing");
+    });
+    expect(mocks.patch.mock.calls[1]).toEqual(mocks.patch.mock.calls[0]);
+    expect(mocks.patch).toHaveBeenLastCalledWith(`/api/listing-drafts/${id}`, expect.objectContaining({
+      revision: 2, payload: payload("Reviewed"),
+    }));
+    expect(mocks.post).toHaveBeenCalledWith("/api/new-listing", { draftId: id, revision: 3 });
   });
 });
