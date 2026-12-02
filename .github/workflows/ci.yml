@@ -87,7 +87,7 @@ jobs:
         env:
           NATIVE_TEST_DATABASE_URL: mongodb://127.0.0.1:28019/bidlane_test_native_ci?replicaSet=bidlane-ci&directConnection=true
         # Allow database I/O more time than the five-second unit-test default.
-        run: npm test -- prisma/native/*.integration.test.ts prisma/reads/*.integration.test.ts --maxWorkers=2 --testTimeout=30000
+        run: npm test -- prisma/*.integration.test.ts prisma/native/*.integration.test.ts prisma/reads/*.integration.test.ts --maxWorkers=2 --testTimeout=30000
 
       # DDL-heavy management tests run separately, with one worker.
       - name: Rehearse database adoption and user defaults
