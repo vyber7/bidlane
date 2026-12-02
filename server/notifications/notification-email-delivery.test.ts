@@ -67,25 +67,42 @@ describe("durable outbid email delivery", () => {
   });
 
   it("sends a reminder to the leading bidder with its own content and idempotency key", async () => {
-    job.eventKey = `ending-soon:${makeListing().id}`;
+    job.kind = "auction";
     job.user.outbidEmailsEnabled = false;
     mocks.listing.mockResolvedValue(makeListing({ highestBidderId: "buyer" }));
     await expect(sendNotificationEmails()).resolves.toMatchObject({ sent: 1 });
     expect(email.sent).toEqual([expect.objectContaining({ idempotencyKey: `ending-soon/${job.id}`, message: expect.objectContaining({ subject: "Auction ending soon — 2020 Porsche 911" }) })]);
   });
 
-  it.each(["disabled", "unwatched", "ended"])("skips %s reminders", async (scenario) => {
-    job.eventKey = `ending-soon:${makeListing().id}`;
+  it.each(["disabled", "ended", "expired"])("skips %s reminders", async (scenario) => {
+    job.kind = "auction";
     if (scenario === "disabled") job.user.endingSoonEmailsEnabled = false;
-    if (scenario === "unwatched") mocks.listing.mockResolvedValue(makeListing());
     if (scenario === "ended") mocks.listing.mockResolvedValue(makeListing({ status: "ENDED" }));
+    if (scenario === "expired") mocks.listing.mockResolvedValue(makeListing({ auctionEndsAt: auctionNow }));
     await expect(sendNotificationEmails()).resolves.toMatchObject({ skipped: 1 });
     expect(email.attempted).toHaveLength(0);
   });
 
-  it("rechecks reminder relevance on retries without changing the frozen payload", async () => {
+  it("leaves the reminder audience to its builder", async () => {
+    job.kind = "auction";
+    mocks.listing.mockResolvedValue(makeListing({ watchersIds: [], biddersIds: [] }));
+    await expect(sendNotificationEmails()).resolves.toMatchObject({ sent: 1 });
+  });
+
+  it("chooses the policy by the Notification's kind, not its event key", async () => {
     job.eventKey = `ending-soon:${makeListing().id}`;
-    mocks.listing.mockResolvedValue(makeListing({ watchersIds: ["buyer"] }));
+    await sendNotificationEmails();
+    expect(email.sent[0].idempotencyKey).toBe(`outbid/${job.id}`);
+  });
+
+  it("skips a Notification whose kind has no email policy", async () => {
+    job.kind = "comment";
+    await expect(sendNotificationEmails()).resolves.toMatchObject({ skipped: 1 });
+    expect(email.attempted).toHaveLength(0);
+  });
+
+  it.each(["bid", "auction"] as const)("rechecks %s relevance on retries without changing the frozen payload", async (kind) => {
+    job.kind = kind;
     email.failNext(new EmailProviderError("network_error", true));
     await sendNotificationEmails();
     const payload = structuredClone(job.emailPayload);
@@ -105,7 +122,6 @@ describe("durable outbid email delivery", () => {
     vi.stubEnv("NEXTAUTH_URL", "https://changed.example");
     await sendNotificationEmails();
     expect(email.sent.map(({ message, idempotencyKey }) => ({ message, idempotencyKey }))).toEqual([{ message: firstPayload, idempotencyKey: `outbid/${job.id}` }]);
-    expect(mocks.listing).toHaveBeenCalledTimes(1);
   });
 
   it("recovers a crash after provider acceptance using the same payload and key", async () => {
@@ -136,6 +152,13 @@ describe("durable outbid email delivery", () => {
     await expect(sendNotificationEmails()).resolves.toMatchObject({ checked: 1, retried: 1, hasMore: true });
     expect(job.emailNextAttemptAt).toEqual(new Date(auctionNow.getTime() + 120000));
     expect(email.attempted).toHaveLength(1);
+  });
+
+  it("stops claiming once the batch has used its time budget", async () => {
+    mocks.findMany.mockResolvedValue([{ id: job.id }, { id: "another-job" }]);
+    email.onSend(() => { vi.advanceTimersByTime(40000); });
+    await expect(sendNotificationEmails()).resolves.toMatchObject({ checked: 1, sent: 1, hasMore: true });
+    expect(mocks.claim).toHaveBeenCalledTimes(1);
   });
 
   it("does not resend after the provider's deduplication window", async () => {

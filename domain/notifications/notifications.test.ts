@@ -9,6 +9,8 @@ import {
   auctionLiveNotifications,
   auctionResultNotifications,
   commentNotifications,
+  emailPolicy,
+  endingSoonNotifications,
   outbidNotifications,
 } from "./notifications";
 
@@ -107,5 +109,52 @@ describe("notification events", () => {
       eventKey: "comment:comment-1",
       message: `Buyer commented on your 2020 Porsche 911: “${"x".repeat(100)}…”`,
     });
+  });
+});
+
+describe("notification email policies", () => {
+  const ended = { status: "ENDED" as const, result: "SOLD" as const, highestBidderId: "winner" };
+  const outbid = outbidNotifications(makeListing({ highestBidderId: "buyer" }), {
+    id: "bid-1",
+    userId: "rival",
+    createdAt: auctionNow,
+  })[0];
+  const endingSoon = endingSoonNotifications(makeListing({ watchersIds: ["watcher"] }), auctionNow)[0];
+
+  it("looks up the policy that each emailable builder's Notification kind owns", () => {
+    expect(emailPolicy(outbid.kind)).toMatchObject({ preference: "outbidEmailsEnabled", namespace: "outbid" });
+    expect(emailPolicy(endingSoon.kind)).toMatchObject({ preference: "endingSoonEmailsEnabled", namespace: "ending-soon" });
+    expect(emailPolicy("comment")).toBeNull();
+  });
+
+  it("keeps an outbid email relevant only while the Auction is Open and the recipient is not leading", () => {
+    const policy = emailPolicy(outbid.kind)!;
+    const now = auctionNow;
+    expect(policy.isRelevant(makeListing({ highestBidderId: "rival" }), "buyer", now)).toBe(true);
+    expect(policy.isRelevant(makeListing({ highestBidderId: "buyer" }), "buyer", now)).toBe(false);
+    expect(policy.isRelevant(makeListing({ auctionEndsAt: now }), "buyer", now)).toBe(false);
+    expect(policy.isRelevant(makeListing(ended), "buyer", now)).toBe(false);
+    expect(policy.isRelevant(makeListing({ status: "UPCOMING" }), "buyer", now)).toBe(false);
+  });
+
+  it("keeps an ending-soon email relevant while the Auction is Open, for the audience its builder chose", () => {
+    const policy = emailPolicy(endingSoon.kind)!;
+    const now = auctionNow;
+    expect(policy.isRelevant(makeListing(), "watcher", now)).toBe(true);
+    expect(policy.isRelevant(makeListing({ highestBidderId: "watcher" }), "watcher", now)).toBe(true);
+    expect(policy.isRelevant(makeListing({ auctionEndsAt: now }), "watcher", now)).toBe(false);
+    expect(policy.isRelevant(makeListing(ended), "watcher", now)).toBe(false);
+  });
+
+  it("builds each kind's email for its recipient", () => {
+    const delivery = { from: "alerts@example.com", origin: "https://bidlane.example", to: "buyer@example.com" };
+    expect(emailPolicy(outbid.kind)!.email(makeListing(), delivery)).toMatchObject({
+      from: "alerts@example.com",
+      to: ["buyer@example.com"],
+      subject: "You’ve been outbid — 2020 Porsche 911",
+    });
+    expect(emailPolicy(endingSoon.kind)!.email(makeListing(), delivery).subject).toBe(
+      "Auction ending soon — 2020 Porsche 911",
+    );
   });
 });
