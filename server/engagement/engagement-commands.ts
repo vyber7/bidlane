@@ -124,10 +124,8 @@ async function publishWatch({ watcher, listingId, watching }: WatchRequest) {
   // Never send real-time updates for a Listing removed from public view.
   if (!snapshot || !isPublicListing({ status: snapshot.listing.status, reviewStatus: snapshot.reviewStatus })) return;
 
-  const viewerChannel = userChannel(watcher.id);
   await publish("watchlist.realtime_update_failed", [
-    { channel: viewerChannel, event: "watchlist-update", payload: { listingId, userId: watcher.id, watching } },
-    { channel: viewerChannel, event: "watching-update", payload: { listing: serializeListing(snapshot.listing), watching } },
+    { channel: userChannel(watcher.id), event: "watching-update", payload: { listing: serializeListing(snapshot.listing), watching } },
     { channel: listingChannel(listingId), event: "watcher-count-update", payload: { listingId, watcherCount: snapshot.listing.watcherCount } },
   ], context);
 }

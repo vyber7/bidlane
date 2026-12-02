@@ -102,6 +102,7 @@ describe("undoing a Watchlist removal", () => {
   const second = makePublicListing({ id: "second", model: "Cayman" });
   const third = makePublicListing({ id: "third", model: "Boxster" });
   const models = () => screen.getAllByText(/^(911|Cayman|Boxster)$/).map((item) => item.textContent);
+  const lastWatchRequest = () => mocks.post.mock.calls.filter(([url]) => url === "/api/update-watchlist").at(-1)?.[1];
   const removal = (listing: typeof first, watching: boolean) =>
     realtime.deliver("user:buyer", "watching-update", { listing: serializeListing(listing), watching });
 
@@ -120,11 +121,11 @@ describe("undoing a Watchlist removal", () => {
     expect(models()).toEqual(["911", "Boxster"]);
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Undo" }));
     expect(screen.getByText(/Cayman removed from your Watchlist/)).toBeDefined();
-    expect(mocks.post).toHaveBeenLastCalledWith("/api/update-watchlist", { listingId: "second", watching: false });
+    expect(lastWatchRequest()).toEqual({ listingId: "second", watching: false });
 
     await undo();
     expect(models()).toEqual(["911", "Cayman", "Boxster"]);
-    expect(mocks.post).toHaveBeenLastCalledWith("/api/update-watchlist", { listingId: "second", watching: true });
+    expect(lastWatchRequest()).toEqual({ listingId: "second", watching: true });
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   });
 

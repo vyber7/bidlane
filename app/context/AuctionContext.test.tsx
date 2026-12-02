@@ -34,8 +34,9 @@ import { installFakeRealtime } from "@/server/realtime/testing";
 let uninstallRealtime = () => {};
 beforeEach(() => { uninstallRealtime = installFakeRealtime().uninstall; });
 afterEach(() => uninstallRealtime());
-vi.mock("@/app/hooks/useWatchlist", () => ({
-  default: () => ({ watching: false, isUpdating: false, toggle: vi.fn() }),
+vi.mock("@/app/hooks/useWatchlist", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/app/hooks/useWatchlist")>(),
+  default: () => ({ watching: false, toggle: vi.fn() }),
 }));
 
 beforeEach(() => {

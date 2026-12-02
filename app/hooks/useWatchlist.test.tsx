@@ -1,84 +1,180 @@
 // @vitest-environment jsdom
-import { act, cleanup, renderHook } from "@testing-library/react";
+import type { ComponentProps } from "react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { WatchlistUpdateEvent } from "@/domain/types/auction-events";
+import { makePublicListing } from "@/app/test/auction-fixtures";
+import { serializeListing } from "@/domain/utils/listing-serialization";
+import type { PublicListing } from "@/domain/listing/listing-codec";
 
-const mocks = vi.hoisted(() => ({ post: vi.fn() }));
+const mocks = vi.hoisted(() => ({ post: vi.fn(), toastError: vi.fn() }));
 vi.mock("axios", async (importOriginal) => {
   const actual = await importOriginal<typeof import("axios")>();
   return { ...actual, default: { ...actual.default, post: mocks.post } };
 });
-vi.mock("react-hot-toast", () => ({ default: { error: vi.fn() } }));
+vi.mock("react-hot-toast", () => ({ default: { error: mocks.toastError } }));
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams("tab=watching"),
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/",
+}));
+vi.mock("next-cloudinary", () => ({
+  // eslint-disable-next-line @next/next/no-img-element -- Render a plain image without Cloudinary requests.
+  CldImage: ({ crop, ...props }: ComponentProps<"img"> & { crop?: string }) => <img {...props} alt={props.alt} data-crop={crop} />,
+}));
+vi.mock("@/app/account/components/AccountListingBox", () => ({
+  default: ({ listing, onRemove }: { listing: { model: string }; onRemove?: () => void }) => <>
+    <span>Row {listing.model}</span>
+    {onRemove && <button type="button" onClick={onRemove}>Remove {listing.model}</button>}
+  </>,
+}));
 import { installFakeRealtime, type FakeRealtime } from "@/server/realtime/testing";
-import useWatchlist from "./useWatchlist";
+import ListingBox from "@/app/components/ListingBox";
+import ListingsDashboard from "@/app/account/components/ListingsDashboard";
+
+type Deferred = { body: { listingId: string; watching: boolean }; resolve: () => void; reject: (error: unknown) => void };
 
 let realtime: FakeRealtime;
-beforeEach(() => { vi.clearAllMocks(); realtime = installFakeRealtime(); mocks.post.mockResolvedValue({ data: { listingId: "one", watching: true } }); });
-afterEach(() => { cleanup(); realtime.uninstall(); });
+let requests: Deferred[];
+beforeEach(() => {
+  vi.clearAllMocks();
+  realtime = installFakeRealtime();
+  requests = [];
+  // Each Watchlist request waits until the test settles it, so ordering stays observable.
+  mocks.post.mockImplementation((url: string, body: Deferred["body"]) => url !== "/api/update-watchlist"
+    ? Promise.resolve({ data: {} })
+    : new Promise((resolve, reject) => { requests.push({ body, resolve: () => resolve({ data: body }), reject }); }));
+});
+afterEach(() => {
+  cleanup();
+  realtime.uninstall();
+});
 
-describe("private watchlist synchronization", () => {
-  it("ignores other listings and accounts on the shared private user channel", () => {
-    const { result } = renderHook(() => useWatchlist({ listingId: "one", userId: "buyer", initialWatching: false }));
-    expect(realtime.subscribed("user:buyer")).toBe(true);
-    const emit = (update: WatchlistUpdateEvent) => realtime.deliver("user:buyer", "watchlist-update", update);
-    act(() => emit({ listingId: "two", userId: "buyer", watching: true }));
-    expect(result.current.watching).toBe(false);
-    act(() => emit({ listingId: "one", userId: "other", watching: true }));
-    expect(result.current.watching).toBe(false);
-    act(() => emit({ listingId: "one", userId: "buyer", watching: true }));
-    expect(result.current.watching).toBe(true);
+const cayman = makePublicListing({ id: "cayman", model: "Cayman" });
+const boxster = makePublicListing({ id: "boxster", model: "Boxster" });
+
+function renderPage({ card = cayman, watchlist = [boxster] }: { card?: PublicListing; watchlist?: PublicListing[] } = {}) {
+  render(<>
+    <ListingBox listing={card} currentUserId="buyer" />
+    <ListingsDashboard uploaded={[]} initialWatching={watchlist} currentUserId="buyer" />
+  </>);
+}
+
+const cardToggle = () => screen.getByRole("button", { name: /^Watch 2020 Porsche/ });
+const cardWatching = () => cardToggle().getAttribute("aria-pressed") === "true";
+const watchRequests = () => mocks.post.mock.calls.filter(([url]) => url === "/api/update-watchlist").map(([, body]) => body);
+const rows = () => screen.queryAllByText(/^Row /).map((row) => row.textContent);
+
+async function settleAll() {
+  await act(async () => {
+    while (requests.length) {
+      requests.shift()!.resolve();
+      await Promise.resolve();
+      await new Promise((done) => setTimeout(done, 0));
+    }
+  });
+}
+
+async function click(element: HTMLElement) {
+  await act(async () => { fireEvent.click(element); });
+}
+
+describe("one Watchlist per signed-in user", () => {
+  it("shows a Listing watched from its card on the Watchlist dashboard, and the reverse", async () => {
+    renderPage();
+    expect(cardWatching()).toBe(false);
+    expect(rows()).toEqual(["Row Boxster"]);
+
+    await click(cardToggle());
+    expect(cardWatching()).toBe(true);
+    expect(rows()).toEqual(["Row Cayman", "Row Boxster"]);
+    await settleAll();
+
+    await click(screen.getByRole("button", { name: "Remove Cayman" }));
+    expect(cardWatching()).toBe(false);
+    expect(rows()).toEqual(["Row Boxster"]);
+    await settleAll();
+    expect(watchRequests()).toEqual([
+      { listingId: "cayman", watching: true },
+      { listingId: "cayman", watching: false },
+    ]);
   });
 
-  it("does not subscribe while signed out", () => {
-    renderHook(() => useWatchlist({ listingId: "one", initialWatching: false }));
-    expect(realtime.everSubscribed()).toBe(false);
+  it("settles rapid repeated toggles on the user's last choice, one request at a time", async () => {
+    renderPage();
+    for (let i = 0; i < 3; i++) await click(cardToggle());
+    expect(cardWatching()).toBe(true);
+    expect(requests).toHaveLength(1);
+
+    await settleAll();
+    const sent = watchRequests().map((body) => body.watching);
+    expect(sent.at(-1)).toBe(true);
+    expect(cardWatching()).toBe(true);
+    expect(rows()).toEqual(["Row Cayman", "Row Boxster"]);
   });
 
-  it("adopts refreshed watch state and resets when the viewed listing changes", () => {
-    const { result, rerender } = renderHook(useWatchlist, { initialProps: { listingId: "one", userId: "buyer", initialWatching: false } });
-    rerender({ listingId: "one", userId: "buyer", initialWatching: true });
-    expect(result.current.watching).toBe(true);
-    rerender({ listingId: "two", userId: "buyer", initialWatching: false });
-    expect(result.current.watching).toBe(false);
+  it("reverts a failed change in every view and tells the user", async () => {
+    renderPage();
+    await click(cardToggle());
+    expect(rows()).toContain("Row Cayman");
+
+    await act(async () => { requests.shift()!.reject(new Error("Network unavailable")); });
+    expect(cardWatching()).toBe(false);
+    expect(rows()).toEqual(["Row Boxster"]);
+    expect(mocks.toastError).toHaveBeenCalledTimes(1);
   });
 
-  it("does not apply an earlier account's pending response to a new account", async () => {
-    let resolve!: (value: { data: { watching: boolean } }) => void;
-    mocks.post.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
-    const { result, rerender } = renderHook(useWatchlist, { initialProps: { listingId: "one", userId: "first", initialWatching: false } });
-    let pending!: Promise<void>;
-    act(() => { pending = result.current.toggle(); });
-    expect(result.current.watching).toBe(true);
-    rerender({ listingId: "one", userId: "second", initialWatching: false });
-    expect(result.current.watching).toBe(false);
-    await act(async () => { resolve({ data: { watching: true } }); await pending; });
-    expect(result.current.watching).toBe(false);
-    expect(result.current.isUpdating).toBe(false);
+  it("restores a removed Listing in every view on undo", async () => {
+    renderPage({ card: boxster, watchlist: [cayman, { ...boxster, isWatching: true }] });
+    expect(cardWatching()).toBe(true);
+
+    await click(screen.getByRole("button", { name: "Remove Boxster" }));
+    expect(cardWatching()).toBe(false);
+    expect(rows()).toEqual(["Row Cayman"]);
+
+    await click(screen.getByRole("button", { name: "Undo" }));
+    expect(cardWatching()).toBe(true);
+    expect(rows()).toEqual(["Row Cayman", "Row Boxster"]);
+    await settleAll();
+    expect(mocks.post).toHaveBeenLastCalledWith("/api/update-watchlist", { listingId: "boxster", watching: true });
   });
 
-  it("keeps the mutation lock when refreshed props arrive before the response", async () => {
-    let resolve!: (value: { data: { watching: boolean } }) => void;
-    mocks.post.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
-    const { result, rerender } = renderHook(useWatchlist, { initialProps: { listingId: "one", userId: "buyer", initialWatching: false } });
-    let pending!: Promise<void>;
-    act(() => { pending = result.current.toggle(); });
-    rerender({ listingId: "one", userId: "buyer", initialWatching: true });
-    expect(result.current.watching).toBe(true);
-    expect(result.current.isUpdating).toBe(true);
-    await act(async () => result.current.toggle());
-    expect(mocks.post).toHaveBeenCalledTimes(1);
-    await act(async () => { resolve({ data: { watching: true } }); await pending; });
-    mocks.post.mockResolvedValueOnce({ data: { watching: false } });
-    await act(async () => result.current.toggle());
-    expect(result.current.watching).toBe(false);
-    expect(result.current.isUpdating).toBe(false);
+  it("applies a Watchlist change made in another tab to every view", () => {
+    renderPage();
+    act(() => realtime.deliver("user:buyer", "watching-update", { listing: serializeListing({ ...cayman, isWatching: true }), watching: true }));
+    expect(cardWatching()).toBe(true);
+    expect(rows()).toEqual(["Row Cayman", "Row Boxster"]);
+
+    act(() => realtime.deliver("user:buyer", "watching-update", { listing: serializeListing(cayman), watching: false }));
+    expect(cardWatching()).toBe(false);
+    expect(rows()).toEqual(["Row Boxster"]);
   });
 
-  it("restores the previous watch state when persistence fails", async () => {
-    mocks.post.mockRejectedValueOnce(new Error("Network unavailable"));
-    const { result } = renderHook(() => useWatchlist({ listingId: "one", userId: "buyer", initialWatching: false }));
-    await act(async () => result.current.toggle());
-    expect(result.current.watching).toBe(false);
-    expect(result.current.isUpdating).toBe(false);
+  it("subscribes to the user's channel once for the whole page", () => {
+    renderPage();
+    expect(realtime.listeners("user:buyer")).toBe(1);
+  });
+
+  it("does not flicker when the server echoes the user's own earlier change", async () => {
+    renderPage();
+    await click(cardToggle());
+    await click(cardToggle());
+    expect(cardWatching()).toBe(false);
+
+    // The first request's echo arrives after the user already changed their mind.
+    act(() => realtime.deliver("user:buyer", "watching-update", { listing: serializeListing(cayman), watching: true }));
+    expect(cardWatching()).toBe(false);
+    expect(rows()).toEqual(["Row Boxster"]);
+
+    await settleAll();
+    act(() => realtime.deliver("user:buyer", "watching-update", { listing: serializeListing(cayman), watching: false }));
+    expect(cardWatching()).toBe(false);
+    expect(watchRequests().at(-1)).toEqual({ listingId: "cayman", watching: false });
+  });
+
+  it("asks a signed-out visitor to sign in instead of sending a request", async () => {
+    render(<ListingBox listing={cayman} />);
+    await click(cardToggle());
+    expect(watchRequests()).toEqual([]);
+    expect(mocks.toastError).toHaveBeenCalledWith("You need to be logged in!");
   });
 });
