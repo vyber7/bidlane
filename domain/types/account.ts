@@ -37,9 +37,15 @@ export type AuctionBid = {
   auction: PublicListing;
 };
 
+export const notificationKinds = ["bid", "auction", "comment"] as const;
+export type NotificationKind = (typeof notificationKinds)[number];
+export function isNotificationKind(value: unknown): value is NotificationKind {
+  return notificationKinds.some((kind) => kind === value);
+}
+
 export type AccountNotification = {
   id: string;
-  kind: "bid" | "auction" | "comment";
+  kind: NotificationKind;
   title: string;
   message: string;
   createdAt: string;

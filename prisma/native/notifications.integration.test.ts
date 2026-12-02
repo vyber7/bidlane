@@ -40,6 +40,7 @@ vi.mock("@/server/platform/logger", () => ({
 import { GET, PATCH } from "@/app/api/notifications/route";
 import { getNotificationFeed } from "@/server/queries/notifications";
 import { sendNotificationEmails } from "@/server/notifications/notification-email-delivery";
+import { emailedAs } from "@/domain/notifications/notifications";
 import { buildOutbidEmail } from "@/domain/notifications/outbid-email";
 import { EmailProviderError } from "@/server/email/email";
 import { installFakeEmail, type FakeEmail } from "@/server/email/testing";
@@ -179,14 +180,13 @@ describe.skipIf(!url)(
       await repositories.notifications.insertOnce({
         userId: buyer.id,
         eventKey,
-        kind,
+        ...emailedAs(kind === "bid" ? "outbid" : "endingSoon", { id: listingId }),
         title: "Outbid",
         message: "A new bid",
         href: `/listing/${listingId}`,
         actionLabel: "Open",
         tone: "warning",
         createdAt,
-        emailListingId: listingId,
       });
       return (await collection().findOne({
         userId: new ObjectId(buyer.id),
@@ -474,7 +474,7 @@ describe.skipIf(!url)(
       );
     });
 
-    it.each(["disabled", "no-email", "read", "leading", "ended", "expired"])(
+    it.each(["disabled", "no-email", "read", "leading", "ended", "closing"])(
       "skips a %s outbid alert before sending",
       async (scenario) => {
         const id = await queue();
@@ -496,7 +496,7 @@ describe.skipIf(!url)(
         if (scenario === "leading")
           await updateListing({ highestBidderId: new ObjectId(buyer.id) });
         if (scenario === "ended") await updateListing({ status: "ENDED" });
-        if (scenario === "expired")
+        if (scenario === "closing")
           await updateListing({ auctionEndsAt: new Date(0) });
         expect(await sendNotificationEmails()).toMatchObject({ skipped: 1 });
         expect(email.attempted).toHaveLength(0);
