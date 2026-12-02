@@ -32,11 +32,7 @@ const ListingBox: React.FC<ListingBoxProps> = ({ listing: initialListing, curren
     `${title}: ${price.label} ${price.amount === null ? "to be announced" : formatPrice(price.amount)}.`,
     price.amount,
   );
-  const { watching, isUpdating, toggle } = useWatchlist({
-    listingId: listing.id,
-    userId: currentUserId,
-    initialWatching: listing.isWatching,
-  });
+  const { watching, toggle } = useWatchlist({ listing, userId: currentUserId });
 
   return (
     <div className="flex h-full flex-wrap justify-between">
@@ -55,9 +51,8 @@ const ListingBox: React.FC<ListingBoxProps> = ({ listing: initialListing, curren
       {!isOwner && (
         <button
           type="button"
-          className="flex items-center px-3 text-xl focus-visible:outline-offset-[-2px] motion-safe:transition-transform motion-safe:hover:scale-110 aria-disabled:cursor-wait aria-disabled:opacity-40 aria-disabled:hover:scale-100"
+          className="flex items-center px-3 text-xl focus-visible:outline-offset-[-2px] motion-safe:transition-transform motion-safe:hover:scale-110"
           onClick={toggle}
-          aria-disabled={isUpdating || undefined}
           aria-pressed={watching}
           aria-label={`Watch ${title}`}
         >

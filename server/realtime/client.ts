@@ -35,6 +35,15 @@ function transport() {
   return pusherTransport;
 }
 
+function bind(channel: RealtimeChannel, event: Binding, listener: Listener) {
+  const subscription = transport().acquire(channel);
+  subscription.bind(event, listener);
+  return () => {
+    subscription.unbind(event, listener);
+    transport().release(channel);
+  };
+}
+
 function useBinding(channel: RealtimeChannel | null, event: Binding, handler: Listener) {
   const onEvent = useEffectEvent(handler);
   const kind = channel?.kind;
@@ -43,15 +52,20 @@ function useBinding(channel: RealtimeChannel | null, event: Binding, handler: Li
 
   useEffect(() => {
     if (!kind || key === undefined || !name) return;
-    const target: RealtimeChannel = { kind, key, name };
-    const subscription = transport().acquire(target);
-    const listener: Listener = (payload) => onEvent(payload);
-    subscription.bind(event, listener);
-    return () => {
-      subscription.unbind(event, listener);
-      transport().release(target);
-    };
+    return bind({ kind, key, name }, event, (payload) => onEvent(payload));
   }, [kind, key, name, event]);
+}
+
+/**
+ * Runs `listener` for each `event` on `channel` outside React, for a store
+ * shared by many components. Returns a function that stops listening.
+ */
+export function listenRealtime<K extends ChannelKind, E extends RealtimeEventName<K>>(
+  channel: RealtimeChannel<K>,
+  event: E,
+  listener: (payload: RealtimePayload<K, E>) => void,
+) {
+  return bind(channel, event, listener as Listener);
 }
 
 /** Runs `handler` for each `event` on `channel`. Pass a null channel to stay unsubscribed. */

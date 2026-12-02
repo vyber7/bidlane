@@ -19,11 +19,7 @@ import { transactionAccess } from "@/domain/listing/listing-capabilities";
 
 const AuctionStatusBar: React.FC = () => {
   const { listing, bids, comments, remainingMs, timeLeft, viewerId, display, finalization } = useAuctionView();
-  const { watching, isUpdating, toggle } = useWatchlist({
-    listingId: listing.id,
-    userId: viewerId,
-    initialWatching: listing.isWatching,
-  });
+  const { watching, toggle } = useWatchlist({ listing, userId: viewerId });
 
   const transaction = transactionAccess(listing, viewerId);
   const owner = viewerId === listing.userId;
@@ -45,7 +41,7 @@ const AuctionStatusBar: React.FC = () => {
             {display.timer === "countdown" && <span aria-hidden="true">● </span>}{headline}
           </span>
           {!owner && !ended && (
-            <button type="button" onClick={toggle} disabled={isUpdating} aria-pressed={watching}
+            <button type="button" onClick={toggle} aria-pressed={watching}
               aria-label="Watch this auction"
               className="rounded-lg p-2 text-2xl text-amber-400 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 disabled:opacity-50">
               {watching ? <GoStarFill aria-hidden="true" /> : <GoStar aria-hidden="true" />}
