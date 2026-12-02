@@ -9,6 +9,23 @@ export const bidRequestSchema = z.object({
   bidAmount: safeIntegerSchema("Bid amount"),
 });
 
+/**
+ * Whether a failed bid request was definitely rejected or might have committed.
+ * The bid command is idempotent per Idempotency-Key, so an uncertain outcome is
+ * resolved by retrying the same bid with the same key; a rejected bid is not
+ * committed and the bidder may change the amount and try again.
+ */
+export type FailedBidOutcome = "rejected" | "uncertain";
+
+/**
+ * Classifies a failed bid request by its HTTP status (undefined when no
+ * response arrived). Only a 4xx other than 408 (timeout) and 429 (rate limited)
+ * proves the bid was not placed; anything else may follow a committed bid.
+ */
+export function classifyFailedBidRequest(status: number | undefined): FailedBidOutcome {
+  return status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 429 ? "rejected" : "uncertain";
+}
+
 export const MAX_COMMENT_LENGTH = 4000;
 
 export const commentRequestSchema = z.object({
