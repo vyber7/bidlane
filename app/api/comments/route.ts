@@ -1,39 +1,18 @@
-import getCurrentUser from "@/server/queries/getCurrentUser";
-import { NextResponse } from "next/server";
-import { logger } from "@/server/platform/logger";
 import type { CommentResponse } from "@/domain/types/auction-events";
-import { apiErrorResponse, readJsonObject, errorResponse, parseApiInput } from "@/server/platform/api-request";
 import { commentRequestSchema } from "@/domain/schemas/auction";
-import { postComment, type CommentRejection } from "@/server/engagement/engagement-commands";
+import { postComment } from "@/server/engagement/engagement-commands";
+import { route } from "@/app/api/route-adapter";
 
-// POST /api/comments
-// Required fields in the body: comment, listingId
-// Optional fields in the body: image
-// Returns the public comment payload sent to real-time subscribers
-
-const rejections = {
-  "not-found": [404, "Listing not found"],
-  "not-public": [409, "Comments open after the listing is approved."],
-  busy: [503, "The listing is busy. Please try again."],
-} as const satisfies Record<CommentRejection, readonly [number, string]>;
-
-export async function POST(req: Request) {
-  try {
-    const currentUser = await getCurrentUser();
-    if (!currentUser?.id || !currentUser?.email)
-      return errorResponse("Unauthorized", 401);
-
-    const { listingId, comment, image } = parseApiInput(commentRequestSchema, await readJsonObject(req, 32768));
-    const outcome = await postComment({ author: currentUser, listingId, body: comment, image });
-    if (!outcome.ok) {
-      const [status, message] = rejections[outcome.reason];
-      return errorResponse(message, status);
-    }
-    return NextResponse.json({ comment: outcome.comment } satisfies CommentResponse, { status: 201 });
-  } catch (error: unknown) {
-    const response = apiErrorResponse(error);
-    if (response) return response;
-    logger.error("comment.create_failed", error);
-    return errorResponse("Internal Server Error", 500);
-  }
-}
+/** Posts a comment as the signed-in user and returns the public comment sent to real-time subscribers. */
+export const POST = route({
+  signIn: "user",
+  body: { schema: commentRequestSchema, maxBytes: 32768 },
+  run: ({ user, body }) => postComment({ author: user, listingId: body.listingId, body: body.comment, image: body.image }),
+  refusals: {
+    "not-found": [404, "Listing not found"],
+    "not-public": [409, "Comments open after the listing is approved."],
+    busy: [503, "The listing is busy. Please try again."],
+  },
+  respond: ({ comment }) => Response.json({ comment } satisfies CommentResponse, { status: 201 }),
+  failure: { event: "comment.create_failed", message: "Internal Server Error" },
+});

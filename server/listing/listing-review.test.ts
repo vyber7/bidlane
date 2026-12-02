@@ -68,13 +68,13 @@ beforeEach(() => {
   store.listings.set(listingId, stored());
 });
 
-const approve = (revision = 3) => reviewListing(listingId, { revision, decision: "APPROVED", reason: "" });
-const requestChanges = (reason: string) => reviewListing(listingId, { revision: 3, decision: "CHANGES_REQUESTED", reason });
-const buyer = { id: "buyer", role: "USER" };
+const approve = (revision = 3, reviewer: Parameters<typeof reviewListing>[0] = admin) => reviewListing(reviewer, listingId, { revision, decision: "APPROVED", reason: "" });
+const requestChanges = (reason: string) => reviewListing(admin, listingId, { revision: 3, decision: "CHANGES_REQUESTED", reason });
+const buyer = { id: "buyer", name: "Buyer", role: "USER" };
 
 describe("a Review decision", () => {
   it("makes an Approved Upcoming Listing public and records who decided", async () => {
-    expect(await approve()).toEqual({ reviewStatus: "APPROVED", reviewRevision: 4 });
+    expect(await approve()).toEqual({ ok: true, reviewStatus: "APPROVED", reviewRevision: 4 });
     expect(isPublicListing(listing())).toBe(true);
     expect(store.reviews).toEqual([{ listingId, decision: "APPROVED", reviewer: "admin" }]);
   });
@@ -88,37 +88,38 @@ describe("a Review decision", () => {
   });
   it("refuses a Listing whose bidding has opened, because only Upcoming Listings can be reviewed", async () => {
     store.listings.set(listingId, stored({ status: "LIVE" }));
-    await expect(approve()).rejects.toMatchObject({ status: 409, message: "Only upcoming listings can be reviewed." });
+    expect(await approve()).toEqual({ ok: false, reason: "not-upcoming" });
     expect(store.reviews).toEqual([]);
   });
   it("refuses a Listing that changes while the decision is being saved", async () => {
     store.beforeSave = () => store.listings.set(listingId, stored({ reviewRevision: 4 }));
-    await expect(approve()).rejects.toMatchObject({ status: 409, message: "This listing changed. Reload and review the latest version." });
+    expect(await approve()).toEqual({ ok: false, reason: "stale" });
     expect(store.reviews).toEqual([]);
   });
   it("asks the administrator to reload when the decision meets transaction contention", async () => {
     store.transactionError = new TransactionRetryLimitError();
-    await expect(approve()).rejects.toMatchObject({ status: 409, message: "This listing changed. Reload and review the latest version." });
+    expect(await approve()).toEqual({ ok: false, reason: "stale" });
     expect(store.reviews).toEqual([]);
   });
   it("refuses a missing Listing", async () => {
     store.listings.clear();
-    await expect(approve()).rejects.toMatchObject({ status: 404 });
+    expect(await approve()).toEqual({ ok: false, reason: "not-found" });
   });
   it("refuses a Listing that changed since the administrator opened it", async () => {
-    await expect(reviewListing(listingId, { revision: 2, decision: "APPROVED", reason: "" }))
-      .rejects.toMatchObject({ status: 409, message: "This listing changed. Reload and review the latest version." });
+    expect(await approve(2)).toEqual({ ok: false, reason: "stale" });
     expect(listing().reviewStatus).toBe("PENDING");
     expect(store.reviews).toEqual([]);
   });
 });
 
 describe("the review queue", () => {
-  it.each([[null, 401], [buyer, 403]] as const)("is only for administrators (%j gets %i)", async (user, status) => {
+  it.each([[null, "signed-out"], [buyer, "not-admin"]] as const)("is only for administrators (%j gets %s)", async (user, reason) => {
     store.user = user;
-    await expect(getReviewQueue()).rejects.toHaveProperty("status", status);
-    await expect(getListingReview(listingId)).rejects.toHaveProperty("status", status);
-    await expect(approve()).rejects.toHaveProperty("status", status);
+    expect(await getReviewQueue()).toEqual({ ok: false, reason });
+    expect(await getListingReview(listingId)).toEqual({ ok: false, reason });
+  });
+  it("refuses a decision by anyone but an administrator", async () => {
+    expect(await approve(3, buyer)).toEqual({ ok: false, reason: "not-admin" });
     expect(listing().reviewStatus).toBe("PENDING");
   });
   it("lists Listings Awaiting review oldest first, 20 per page, including legacy Listings without a review status", async () => {
@@ -129,6 +130,7 @@ describe("the review queue", () => {
     }
     store.listings.set("approved", stored({ id: "approved", reviewStatus: "APPROVED" }));
     const first = await getReviewQueue();
+    if (!first.ok) throw new Error(first.reason);
     expect(first.hasMore).toBe(true);
     expect(first.listings).toHaveLength(20);
     expect(first.listings[0].id).toBe("listing-21");
@@ -137,18 +139,18 @@ describe("the review queue", () => {
   });
   it("lets administrators revisit Approved Listings to request changes", async () => {
     store.listings.set("approved", stored({ id: "approved", reviewStatus: "APPROVED" }));
-    expect((await getReviewQueue(1, "APPROVED")).listings.map(({ id }) => id)).toEqual(["approved"]);
+    expect(await getReviewQueue(1, "APPROVED")).toMatchObject({ ok: true, listings: [{ id: "approved" }] });
   });
 });
 
 describe("a Listing's Review detail", () => {
   it("shows eligibility and phase for the revision displayed even if a later read sees bidding open", async () => {
     store.nextAuction.set(listingId, { status: "LIVE", auctionEndsAt: new Date(Date.now() + 60_000) });
-    expect(await getListingReview(listingId)).toMatchObject({ reviewRevision: 3, phase: "upcoming", canReview: true });
+    expect(await getListingReview(listingId)).toMatchObject({ ok: true, listing: { reviewRevision: 3, phase: "upcoming", canReview: true } });
   });
   it("includes its Review history", async () => {
     await approve();
-    expect(await getListingReview(listingId)).toMatchObject({ id: listingId, reviews: [{ decision: "APPROVED", reviewer: "admin" }] });
+    expect(await getListingReview(listingId)).toMatchObject({ ok: true, listing: { id: listingId, reviews: [{ decision: "APPROVED", reviewer: "admin" }] } });
   });
   it.each([
     [{ status: "UPCOMING" }, "upcoming"],
@@ -158,10 +160,10 @@ describe("a Listing's Review detail", () => {
     [{ status: "ENDED", result: "RESERVE_NOT_MET" }, "unsold"],
   ])("reports the Auction phase for %j", async (auction, phase) => {
     store.listings.set(listingId, stored(auction));
-    expect(await getListingReview(listingId)).toMatchObject({ phase, canReview: phase === "upcoming" });
+    expect(await getListingReview(listingId)).toMatchObject({ ok: true, listing: { phase, canReview: phase === "upcoming" } });
   });
   it("is not found for a missing Listing", async () => {
-    await expect(getListingReview("missing")).rejects.toMatchObject({ status: 404 });
+    expect(await getListingReview("missing")).toEqual({ ok: false, reason: "not-found" });
   });
 });
 

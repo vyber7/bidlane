@@ -1,19 +1,26 @@
-import { requireAdmin } from "@/server/auth/admin";
-import { reviewListing } from "@/server/listing/listing-review";
-import { apiErrorResponse, errorResponse, parseApiInput, readJsonObject, requireListingId } from "@/server/platform/api-request";
+import { z } from "@/domain/schemas/zod";
+import { listingIdSchema } from "@/domain/schemas/common";
 import { listingDecisionSchema } from "@/domain/schemas/listing-review";
-import { logger } from "@/server/platform/logger";
+import { reviewListing } from "@/server/listing/listing-review";
+import { administratorRequired, route } from "@/app/api/route-adapter";
 
-export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    await requireAdmin();
-    const id = requireListingId((await params).id);
-    const input = parseApiInput(listingDecisionSchema, await readJsonObject(request));
-    return Response.json(await reviewListing(id, input), { headers: { "Cache-Control": "private, no-store" } });
-  } catch (error) {
-    const response = apiErrorResponse(error);
-    if (response) return response;
-    logger.error("listing.review_failed", error);
-    return errorResponse("Could not save this review. Please try again.", 500);
-  }
-}
+/** Records an administrator's Review decision at the revision they loaded. */
+export const POST = route({
+  signIn: "admin",
+  params: z.object({ id: listingIdSchema }),
+  body: { schema: listingDecisionSchema },
+  run: ({ user, params, body }) => reviewListing(user, params.id, body),
+  refusals: {
+    "not-found": [404, "Listing not found."],
+    "not-admin": administratorRequired,
+    "not-upcoming": [409, "Only upcoming listings can be reviewed."],
+    stale: [409, "This listing changed. Reload and review the latest version."],
+  },
+  respond: ({ reviewStatus, reviewRevision }) =>
+    Response.json({ reviewStatus, reviewRevision }, { headers: { "Cache-Control": "private, no-store" } }),
+  failure: {
+    event: "listing.review_failed",
+    message: "Could not save this review. Please try again.",
+    context: ({ params }) => ({ listingId: params?.id }),
+  },
+});

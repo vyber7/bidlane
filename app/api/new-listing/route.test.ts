@@ -1,25 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { makeListing } from "@/app/test/auction-fixtures";
-import { ApiRequestError } from "@/server/platform/api-request";
 const mocks = vi.hoisted(() => ({ user: vi.fn(), submit: vi.fn() }));
 vi.mock("@/server/platform/native-repositories", () => ({
   getNativeRepositories: () => { throw new Error("Unexpected native database access in this test"); },
   withNativeTransaction: () => { throw new Error("Unexpected native transaction in this test"); },
 }));
 vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));
-vi.mock("@/server/listing/listing-submission", () => ({ submitDraft: mocks.submit }));
+vi.mock("@/server/listing/listing-submission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/server/listing/listing-submission")>(), submitDraft: mocks.submit }));
 vi.mock("@/server/platform/logger", () => ({ logger: { error: vi.fn() } }));
 import { POST } from "./route";
 const draftId = "abcdef0123456789abcdef01";
 const request = (body: unknown) => new Request("http://localhost/api/new-listing", { method: "POST", body: JSON.stringify(body) });
-beforeEach(() => { vi.clearAllMocks(); mocks.user.mockResolvedValue({ id: "seller" }); mocks.submit.mockResolvedValue({ id: "submitted" }); });
+beforeEach(() => { vi.clearAllMocks(); mocks.user.mockResolvedValue({ id: "seller" }); mocks.submit.mockResolvedValue({ ok: true, listingId: "submitted" }); });
 describe("Submission endpoint", () => {
   it("returns only the Listing ID when replaying a submitted Draft with accumulated private activity", async () => {
-    const listing = { ...makeListing({ status: "LIVE", reservePrice: 98765, watchersIds: ["private-watcher"], seenIds: ["private-viewer"], reviewNote: "Private feedback" }), futureSecret: "secret" };
-    mocks.submit.mockResolvedValueOnce(listing);
+    mocks.submit.mockResolvedValueOnce({ ok: true, listingId: "submitted", reviewNote: "Private feedback", watchersIds: ["private-watcher"] });
     const response = await POST(request({ draftId, revision: 3 }));
     expect(response.status).toBe(201);
-    await expect(response.json()).resolves.toEqual({ id: listing.id });
+    await expect(response.json()).resolves.toEqual({ id: "submitted" });
   });
   it("submits the authenticated owner’s saved Draft", async () => {
     const response = await POST(request({ draftId, revision: 3 }));
@@ -46,10 +43,15 @@ describe("Submission endpoint", () => {
   it("requires a valid draft ID and revision", async () => {
     expect((await POST(request({ draftId, revision: 0 }))).status).toBe(400); expect(mocks.submit).not.toHaveBeenCalled();
   });
-  it("passes Submission's retryable contention refusal through to the seller", async () => {
-    const message = "The listing changed while submitting. Retry with the same draft.";
-    mocks.submit.mockRejectedValueOnce(new ApiRequestError(503, message));
+  it.each([
+    [{ reason: "not-found" }, 404, "Draft not found."],
+    [{ reason: "stale" }, 409, "This draft changed in another tab or device. Reload to see the latest saved version before editing again."],
+    [{ reason: "unverified" }, 403, "Verify your email in Account → Profile to continue."],
+    [{ reason: "incomplete", message: "Add at least one photo." }, 400, "Add at least one photo."],
+    [{ reason: "busy" }, 503, "The listing changed while submitting. Retry with the same draft."],
+  ])("answers Submission's %j refusal with %i", async (refusal, status, error) => {
+    mocks.submit.mockResolvedValueOnce({ ok: false, ...refusal });
     const response = await POST(request({ draftId, revision: 3 }));
-    expect(response.status).toBe(503); expect(await response.json()).toEqual({ error: message });
+    expect(response.status).toBe(status); expect(await response.json()).toEqual({ error });
   });
 });
