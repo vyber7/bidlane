@@ -24,11 +24,10 @@ vi.mock("@/server/platform/native-repositories", () => ({
   withNativeTransaction: mocks.transaction,
   getNativeRepositories: () => ({ engagement: { find: mocks.find, watchSnapshot: mocks.watchSnapshot } }),
 }));
-vi.mock("@/server/quotas/abuse-limits", () => ({ enforceAbuseLimit: mocks.limit }));
-vi.mock("@/server/uploads/uploaded-assets", () => ({ assertOwnedAssets: mocks.ownedAssets }));
+vi.mock("@/server/quotas/abuse-limits", () => ({ checkAbuseLimit: mocks.limit }));
+vi.mock("@/server/uploads/uploaded-assets", () => ({ checkOwnedAssets: mocks.ownedAssets }));
 vi.mock("@/server/platform/logger", () => ({ logger: { warn: mocks.warn } }));
 
-import { ApiRequestError } from "@/server/platform/api-request";
 import { toPublicListing } from "@/domain/listing/listing-codec";
 import { installFakeRealtime, type FakeRealtime } from "@/server/realtime/testing";
 import { postComment, recordView, setWatch } from "./engagement-commands";
@@ -54,6 +53,8 @@ beforeEach(() => {
     comments: { create: mocks.createComment },
     notifications: { insertOnce: mocks.insertOnce },
   }));
+  mocks.limit.mockResolvedValue({ ok: true });
+  mocks.ownedAssets.mockResolvedValue({ ok: true });
   mocks.find.mockResolvedValue(listing);
   mocks.createComment.mockResolvedValue(savedComment);
   mocks.touchComment.mockResolvedValue({ count: 1 });
@@ -86,16 +87,17 @@ describe("posting a comment", () => {
   });
 
   it("enforces the comment quota before any transaction work", async () => {
-    mocks.limit.mockRejectedValueOnce(new Error("quota exceeded"));
-    await expect(postComment(comment)).rejects.toThrow("quota exceeded");
+    const limited = { ok: false, reason: "rate-limited", retryAfter: 23 };
+    mocks.limit.mockResolvedValueOnce(limited);
+    await expect(postComment(comment)).resolves.toEqual(limited);
     expect(mocks.transaction).not.toHaveBeenCalled();
     expect(realtime.published).toEqual([]);
   });
 
   it("saves and sends nothing when the attached image isn't the commenter's", async () => {
-    const notOwned = new ApiRequestError(400, "Use files uploaded through your BidLane account.");
-    mocks.ownedAssets.mockRejectedValueOnce(notOwned);
-    await expect(postComment({ ...comment, image: "https://res.cloudinary.com/x/borrowed.jpg" })).rejects.toBe(notOwned);
+    const notOwned = { ok: false, reason: "file-not-owned" };
+    mocks.ownedAssets.mockResolvedValueOnce(notOwned);
+    await expect(postComment({ ...comment, image: "https://res.cloudinary.com/x/borrowed.jpg" })).resolves.toEqual(notOwned);
     expect(mocks.createComment).not.toHaveBeenCalled();
     expect(realtime.published).toEqual([]);
   });
@@ -148,13 +150,14 @@ describe("posting a comment", () => {
 const watch = { watcher: { id: "buyer" }, listingId: listing.id, watching: true };
 
 describe("watching a Listing", () => {
-  it("records the Watcher and publishes the Watchlist updates and watcher count", async () => {
+  it("records the Watcher and publishes one Watchlist update and the watcher count", async () => {
     await expect(setWatch(watch)).resolves.toEqual({ ok: true, watching: true });
     expect(mocks.setWatch).toHaveBeenCalledWith(listing.id, "buyer", true);
-    expect(realtime.sent("user:buyer", "watchlist-update")).toEqual([{ listingId: listing.id, userId: "buyer", watching: true }]);
-    expect(realtime.sent("user:buyer", "watching-update")).toEqual([
-      expect.objectContaining({ watching: true, listing: expect.objectContaining({ id: listing.id, watcherCount: 2 }) }),
-    ]);
+    expect(realtime.published.filter(({ channel }) => channel === "user:buyer")).toEqual([{
+      channel: "user:buyer",
+      event: "watching-update",
+      payload: expect.objectContaining({ watching: true, listing: expect.objectContaining({ id: listing.id, watcherCount: 2 }) }),
+    }]);
     expect(realtime.sent(`listing:${listing.id}`, "watcher-count-update")).toEqual([{ listingId: listing.id, watcherCount: 2 }]);
   });
 

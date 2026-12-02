@@ -15,7 +15,9 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 describe("trusted server upload", () => {
   it("signs server-chosen bytes/options and persists the canonical owner-bound result", async () => {
-    const url = await saveUploadedFile({ ...input, listingId: "listing" });
+    const saved = await saveUploadedFile({ ...input, listingId: "listing" });
+    const url = `https://res.cloudinary.com/demo/image/upload/v1/${mocks.upload.mock.calls[0][1].public_id}.jpg`;
+    expect(saved).toEqual({ ok: true, url });
     const [data, options] = mocks.upload.mock.calls[0];
     expect(data).toBe(`data:application/octet-stream;base64,${Buffer.from("image bytes").toString("base64")}`);
     expect(options).toMatchObject({ resource_type: "image", type: "upload", overwrite: false, allowed_formats: ["jpg", "png", "webp"] });
@@ -30,28 +32,33 @@ describe("trusted server upload", () => {
     expect(mocks.upload.mock.calls[1][1].allowed_formats).not.toContain("pdf");
   });
   it.each([0, MAX_UPLOAD_BYTES + 1])("rejects %s bytes before contacting Cloudinary", async (size) => {
-    await expect(saveUploadedFile({ ...input, file: new File([new Uint8Array(size)], "image.jpg") })).rejects.toMatchObject({ status: 413 });
+    await expect(saveUploadedFile({ ...input, file: new File([new Uint8Array(size)], "image.jpg") })).resolves.toEqual({ ok: false, reason: "too-large" });
     expect(mocks.upload).not.toHaveBeenCalled(); expect(mocks.register).not.toHaveBeenCalled();
   });
   it.each([{ bytes: MAX_UPLOAD_BYTES + 1 }, { format: "svg" }, { resource_type: "raw" }, { secure_url: "https://evil.test/image.jpg" }, { public_id: "other" }])("rejects unexpected provider metadata and cleans up: %j", async (change) => {
     const upload = mocks.upload.getMockImplementation()!;
     mocks.upload.mockImplementation(async (...args) => ({ ...await upload(...args), ...change }));
-    await expect(saveUploadedFile(input)).rejects.toMatchObject({ status: 400 });
+    await expect(saveUploadedFile(input)).resolves.toEqual({ ok: false, reason: "unexpected-file" });
     expect(mocks.register).not.toHaveBeenCalled(); expect(mocks.destroy).toHaveBeenCalled();
   });
   it("does not return an unregistered URL on DB failure", async () => {
     mocks.register.mockRejectedValueOnce(new Error("secret database details"));
-    await expect(saveUploadedFile(input)).rejects.toMatchObject({ status: 503 });
+    await expect(saveUploadedFile(input)).resolves.toEqual({ ok: false, reason: "storage-failed" });
     expect(mocks.destroy).toHaveBeenCalledWith(expect.stringMatching(/^bidlane\/seller\/photo\//), { resource_type: "image", type: "upload", invalidate: true });
     expect(JSON.stringify(mocks.warn.mock.calls)).not.toContain("secret database");
   });
   it("cleans up an uncertain provider timeout without leaking private provider errors", async () => {
     mocks.upload.mockRejectedValueOnce({ http_code: 500, message: "secret provider details" });
-    await expect(saveUploadedFile(input)).rejects.toMatchObject({ status: 503 });
+    await expect(saveUploadedFile(input)).resolves.toEqual({ ok: false, reason: "storage-failed" });
     expect(mocks.destroy).toHaveBeenCalled(); expect(mocks.register).not.toHaveBeenCalled();
   });
   it("returns a safe validation error when Cloudinary rejects the decoded format", async () => {
     mocks.upload.mockRejectedValueOnce({ http_code: 400, message: "private" });
-    await expect(saveUploadedFile(input)).rejects.toMatchObject({ status: 400, message: "Choose a valid JPG, PNG, or WebP photo." });
+    await expect(saveUploadedFile(input)).resolves.toEqual({ ok: false, reason: "unreadable-file", kind: "PHOTO" });
+  });
+  it("refuses before contacting Cloudinary when uploads are not configured", async () => {
+    vi.stubEnv("CLOUDINARY_API_SECRET", "");
+    await expect(saveUploadedFile(input)).resolves.toEqual({ ok: false, reason: "unconfigured" });
+    expect(mocks.upload).not.toHaveBeenCalled();
   });
 });

@@ -1,8 +1,7 @@
 import { Long, ObjectId, type ClientSession, type Db } from "mongodb";
 import type { AcceptedBidResponse } from "@/domain/types/auction-events";
-import { approvedFilter } from "../listing-visibility";
-import { upcomingRevisionFilter } from "./listing-guards";
-import { decodeListing, listingProjection, type ListingField } from "@/domain/listing/listing-codec";
+import { listingPredicates } from "./listing-guards";
+import { decodeListing, listingProjection, type ListingField, type ReviewStatus } from "@/domain/listing/listing-codec";
 
 type AuctionDocument = {
   _id: ObjectId;
@@ -12,7 +11,7 @@ type AuctionDocument = {
   model: string;
   status?: string | null;
   result?: string | null;
-  reviewStatus?: "PENDING" | "APPROVED" | "CHANGES_REQUESTED" | null;
+  reviewStatus?: ReviewStatus | null;
   reviewRevision?: number | Long | null;
   auctionStartsAt?: Date | null;
   auctionEndsAt?: Date | null;
@@ -112,9 +111,7 @@ export function auctionRepositories(database: Db, session?: ClientSession) {
         const result = await listings.updateOne(
           {
             _id: new ObjectId(listing.id),
-            userId: new ObjectId(listing.userId),
-            ...upcomingRevisionFilter(listing.reviewRevision),
-            ...approvedFilter(),
+            ...listingPredicates.startable(listing),
           },
           {
             $set: {

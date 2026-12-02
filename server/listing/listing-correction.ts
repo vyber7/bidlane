@@ -1,124 +1,53 @@
-import { z } from "@/domain/schemas/zod";
-import { reviewRevisionSchema } from "@/domain/schemas/listing-review";
-import { isCloudinaryImageUrl, listingSchema, MAX_LISTING_PHOTOS } from "@/domain/schemas/listing";
-import { vehicleRecordsSchema, vinSchema } from "@/domain/schemas/vehicle-trust";
-import { ApiRequestError, parseApiInput } from "@/server/platform/api-request";
-import type { AuthoredListing } from "@/prisma/native/listing-authoring";
+import type { z } from "@/domain/schemas/zod";
+import type { listingCorrectionSchema } from "@/domain/schemas/listing";
+import type { ReviewStatus } from "@/domain/listing/listing-codec";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
 import { listingCapabilities } from "@/domain/listing/listing-capabilities";
-import { assertListingAssets, assertOwnedAssets, recordUrls } from "@/server/uploads/uploaded-assets";
+import { type AssetRejection, checkListingAssets } from "@/server/uploads/uploaded-assets";
 
 /** The Listing to correct and the user asking to correct it. */
 export type CorrectionTarget = { listingId: string; sellerId: string };
 
-/** One seller change to a submitted Listing. Input is untrusted; each kind validates its own. */
-export type Correction =
-  | { kind: "details"; revision: unknown; data: unknown; coverImage?: unknown }
-  | { kind: "records"; vin: unknown; vehicleRecords: unknown }
-  | { kind: "coverPhoto"; url: unknown }
-  | { kind: "galleryPhoto"; url: unknown };
+/**
+ * A seller's Correction: the Listing's full authored details, including its
+ * photos and vehicle records, saved at the revision the seller loaded.
+ */
+export type Correction = z.output<typeof listingCorrectionSchema>;
 
+export type CorrectionRefusal = { ok: false; reason: "not-found" | "not-seller" | "not-correctable" | "stale" | AssetRejection };
+export type CorrectionOutcome =
+  | { ok: true; reviewStatus: ReviewStatus; reviewRevision: number }
+  | CorrectionRefusal;
 
-export const correctionRefusals = {
-  missing: "Listing not found.",
-  forbidden: "Only the seller can edit this listing.",
-  closed: "Listings cannot be edited after bidding opens.",
+/** What the seller is told when the Listing itself refuses the Correction. */
+export const correctionRefusalMessages = {
+  "not-found": "Listing not found.",
+  "not-seller": "Only the seller can edit this listing.",
+  "not-correctable": "Listings cannot be edited after bidding opens.",
   stale: "This listing changed. Reload before editing again.",
-};
-const refusals = correctionRefusals;
+} as const satisfies Record<Exclude<CorrectionRefusal["reason"], AssetRejection>, string>;
 
-const recordsSchema = z.object({ vin: vinSchema, vehicleRecords: vehicleRecordsSchema });
-
-function assertPhotoUrl(url: unknown): asserts url is string {
-  if (!isCloudinaryImageUrl(url)) throw new ApiRequestError(400, "Invalid listing image URL");
-}
-
-function assertPhotoCapacity(images: readonly string[]) {
-  if (images.length >= MAX_LISTING_PHOTOS) {
-    throw new ApiRequestError(409, "This listing already has the maximum number of images");
-  }
-}
+const refuse = (reason: CorrectionRefusal["reason"]): CorrectionRefusal => ({ ok: false, reason });
 
 /**
- * Validates one Correction against the loaded Listing and returns the fields it
- * changes, or null when the Listing already has them.
+ * Replaces the Listing's authored details and returns it to Awaiting review in
+ * the same guarded save. Refused unless the user is the seller, bidding has not
+ * opened and the Listing is unchanged since the seller loaded it.
  */
-async function changesFor(correction: Correction, listing: AuthoredListing, { listingId, sellerId }: CorrectionTarget) {
-  switch (correction.kind) {
-    case "details": {
-      if (parseApiInput(reviewRevisionSchema, correction.revision) !== listing.reviewRevision) {
-        throw new ApiRequestError(409, refusals.stale);
-      }
-      const data = parseApiInput(listingSchema, correction.data);
-      await assertListingAssets(sellerId, data, { images: listing.images, vehicleRecords: listing.vehicleRecords, listingId });
-      const coverImage = typeof correction.coverImage === "string" && data.images.includes(correction.coverImage)
-        ? correction.coverImage
-        : data.images[0];
-      return { ...data, vin: data.vin || null, coverImage };
-    }
-    case "records": {
-      const { vin, vehicleRecords } = parseApiInput(recordsSchema, { vin: correction.vin, vehicleRecords: correction.vehicleRecords });
-      await assertOwnedAssets({
-        userId: sellerId,
-        kind: "RECORD",
-        urls: recordUrls(vehicleRecords),
-        existingUrls: recordUrls(listing.vehicleRecords),
-        listingId,
-      });
-      return { vin: vin || null, vehicleRecords };
-    }
-    case "coverPhoto": {
-      const { url } = correction;
-      assertPhotoUrl(url);
-      const { images, coverImage } = listing;
-      await assertOwnedAssets({
-        userId: sellerId,
-        kind: "PHOTO",
-        urls: [url],
-        existingUrls: coverImage ? [...images, coverImage] : images,
-        listingId,
-      });
-      if (images.includes(url)) return { coverImage: url };
-      assertPhotoCapacity(images);
-      return { coverImage: url, images: [...images, url] };
-    }
-    case "galleryPhoto": {
-      const { url } = correction;
-      assertPhotoUrl(url);
-      const { images } = listing;
-      if (images.includes(url)) return null;
-      assertPhotoCapacity(images);
-      await assertOwnedAssets({ userId: sellerId, kind: "PHOTO", urls: [url], listingId });
-      return { images: [...images, url] };
-    }
-  }
-}
-
-export type CorrectionResult = Awaited<ReturnType<typeof correctListing>>;
-
-/**
- * Applies one Correction and returns the Listing to Awaiting review in the same
- * guarded save. Refused unless the user is the seller, bidding has not opened
- * and the Listing is unchanged since it was loaded.
- */
-export async function correctListing(target: CorrectionTarget, correction: Correction) {
-  const { listingId, sellerId } = target;
+export async function correctListing({ listingId, sellerId }: CorrectionTarget, { revision, data, coverImage }: Correction): Promise<CorrectionOutcome> {
   const repository = getNativeRepositories().listingAuthoring;
   const listing = await repository.find(listingId);
-  if (!listing) throw new ApiRequestError(404, refusals.missing);
+  if (!listing) return refuse("not-found");
   const { correct } = listingCapabilities(listing, { id: sellerId }, Date.now());
-  if (!correct.allowed) {
-    throw correct.reason === "not-seller"
-      ? new ApiRequestError(403, refusals.forbidden)
-      : new ApiRequestError(409, refusals.closed);
-  }
+  if (!correct.allowed) return refuse(correct.reason === "not-seller" ? correct.reason : "not-correctable");
+  if (revision !== listing.reviewRevision) return refuse("stale");
 
-  const changes = await changesFor(correction, listing, target);
-  const revision = listing.reviewRevision;
-  if (!changes) return { changed: false, reviewStatus: listing.reviewStatus, reviewRevision: revision };
-
+  const assets = await checkListingAssets(sellerId, data, { images: listing.images, vehicleRecords: listing.vehicleRecords, listingId });
+  if (!assets.ok) return assets;
+  const cover = coverImage && data.images.includes(coverImage) ? coverImage : data.images[0];
   const awaitingReview = { reviewStatus: "PENDING" as const, reviewNote: null, reviewRevision: revision + 1 };
-  const saved = await repository.saveCorrection(listingId, sellerId, revision, { ...changes, ...awaitingReview }, new Date());
-  if (saved.count !== 1) throw new ApiRequestError(409, refusals.stale);
-  return { changed: true, reviewStatus: awaitingReview.reviewStatus, reviewRevision: awaitingReview.reviewRevision };
+  const changes = { ...data, vin: data.vin || null, coverImage: cover, ...awaitingReview };
+  const saved = await repository.saveCorrection(listingId, sellerId, revision, changes, new Date());
+  if (saved.count !== 1) return refuse("stale");
+  return { ok: true, reviewStatus: awaitingReview.reviewStatus, reviewRevision: awaitingReview.reviewRevision };
 }

@@ -21,7 +21,6 @@ import type { AuthUser } from "./auth";
 
 const state = vi.hoisted(() => ({
   connection: undefined as DatabaseV8 | undefined,
-  send: vi.fn(),
   trigger: vi.fn(),
 }));
 const sessions = new AsyncLocalStorage<{ user: { email: string } } | null>();
@@ -38,16 +37,13 @@ vi.mock("@/server/queries/getSession", () => ({
 vi.mock("@/server/platform/logger", () => ({
   logger: { error: vi.fn(), warn: vi.fn() },
 }));
-vi.mock("@/server/notifications/outbid-email", async (original) => ({
-  ...(await original<typeof import("@/server/notifications/outbid-email")>()),
-  sendEmail: state.send,
-  sendOutbidEmail: state.send,
-}));
 import { GET, PATCH } from "@/app/api/notifications/route";
 import { getNotificationFeed } from "@/server/queries/notifications";
 import { sendNotificationEmails } from "@/server/notifications/notification-email-delivery";
+import { emailedAs } from "@/domain/notifications/notifications";
 import { buildOutbidEmail } from "@/domain/notifications/outbid-email";
-import { EmailProviderError } from "@/server/notifications/outbid-email";
+import { EmailProviderError } from "@/server/email/email";
+import { installFakeEmail, type FakeEmail } from "@/server/email/testing";
 import * as provider from "@/server/platform/native-repositories";
 import { makeListing } from "@/app/test/auction-fixtures";
 import { installServerTransport } from "@/server/realtime/server";
@@ -59,11 +55,18 @@ installServerTransport({
   authorize: () => ({}),
 });
 
+async function loadFeed(...args: Parameters<typeof getNotificationFeed>) {
+  const outcome = await getNotificationFeed(...args);
+  if (!outcome.ok) throw new Error(outcome.reason);
+  return outcome.feed;
+}
+
 const url = process.env.NATIVE_TEST_DATABASE_URL;
 describe.skipIf(!url)(
   "native notification reads and delivery on a local replica set",
   () => {
     let connection: DatabaseV8, repositories: NativeRepositories;
+    let email: FakeEmail;
     let buyer: AuthUser, other: AuthUser, listingId: string;
     const createdAt = new Date("2026-01-01T12:00:00Z");
     beforeAll(async () => {
@@ -87,12 +90,10 @@ describe.skipIf(!url)(
     }, 30_000);
     beforeEach(async () => {
       vi.clearAllMocks();
-      state.send.mockResolvedValue("local-provider-id");
+      email = installFakeEmail({ from: "alerts@bidlane.net" });
       state.trigger.mockResolvedValue(undefined);
       for (const item of await connection.database.listCollections().toArray())
         await connection.database.collection(item.name).deleteMany({});
-      vi.stubEnv("RESEND_API_KEY", "local-test-no-email-sent");
-      vi.stubEnv("EMAIL_FROM", "alerts@bidlane.net");
       vi.stubEnv("NEXTAUTH_URL", "https://bidlane.net");
       buyer = await repositories.users.create({
         email: "buyer@example.com",
@@ -124,6 +125,7 @@ describe.skipIf(!url)(
         });
     });
     afterEach(() => {
+      email.uninstall();
       vi.restoreAllMocks();
       vi.unstubAllEnvs();
     });
@@ -174,18 +176,17 @@ describe.skipIf(!url)(
       connection.database
         .collection("Listing")
         .updateOne({ _id: new ObjectId(listingId) }, { $set: fields });
-    async function queue(eventKey = "outbid:fixture") {
+    async function queue(eventKey = "outbid:fixture", kind: "bid" | "auction" = "bid") {
       await repositories.notifications.insertOnce({
         userId: buyer.id,
         eventKey,
-        kind: "bid",
+        ...emailedAs(kind === "bid" ? "outbid" : "endingSoon", { id: listingId }),
         title: "Outbid",
         message: "A new bid",
         href: `/listing/${listingId}`,
         actionLabel: "Open",
         tone: "warning",
         createdAt,
-        emailListingId: listingId,
       });
       return (await collection().findOne({
         userId: new ObjectId(buyer.id),
@@ -209,7 +210,7 @@ describe.skipIf(!url)(
       const second = await (
         await get(`?view=unread&cursor=${first.nextCursor}`)
       ).json();
-      const third = await getNotificationFeed(buyer.id, {
+      const third = await loadFeed(buyer.id, {
         cursor: second.nextCursor,
         unreadOnly: true,
       });
@@ -291,7 +292,7 @@ describe.skipIf(!url)(
     it("keeps missing readAt outside unread counts and writes, matching Prisma's explicit-null filter", async () => {
       await collection().insertMany([record(1), record(2)]);
       await collection().updateOne({ _id: oid(2) }, { $unset: { readAt: "" } });
-      const feed = await getNotificationFeed(buyer.id);
+      const feed = await loadFeed(buyer.id);
       expect(feed.total).toBe(2);
       expect(feed.unreadCount).toBe(1);
       expect(feed.items.every((item) => item.readAt === null)).toBe(true);
@@ -326,13 +327,12 @@ describe.skipIf(!url)(
 
     it("freezes the payload before provider HTTP, preserves BSON types, and records acceptance", async () => {
       const id = await queue();
-      state.send.mockImplementation(async (_key, payload) => {
+      email.onSend(async (payload) => {
         const saved = (await raw(id))!;
         expect(saved.emailStatus).toBe("SENDING");
         expect(saved.emailPayload).toEqual(payload);
         expect(saved.emailFirstAttemptAt).toBeInstanceOf(Date);
         expect(saved.emailLockToken).toEqual(expect.any(String));
-        return "accepted";
       });
       expect(await sendNotificationEmails()).toMatchObject({
         checked: 1,
@@ -345,15 +345,13 @@ describe.skipIf(!url)(
       expect(saved.emailAttempts).toEqual(Long.ONE);
       expect(saved).toMatchObject({
         emailStatus: "SENT",
-        emailProviderId: "accepted",
+        emailProviderId: "fake-email-1",
         emailLockToken: null,
         emailLockedUntil: null,
       });
-      expect(state.send).toHaveBeenCalledWith(
-        "local-test-no-email-sent",
-        saved.emailPayload,
-        id,
-      );
+      expect(email.sent).toEqual([
+        { message: saved.emailPayload, idempotencyKey: `outbid/${id}`, id: "fake-email-1" },
+      ]);
       expect(
         await connection.database
           .collection("Notification")
@@ -381,7 +379,7 @@ describe.skipIf(!url)(
       ]);
       expect(summaries.reduce((sum, item) => sum + item.checked, 0)).toBe(1);
       expect(summaries.reduce((sum, item) => sum + item.sent, 0)).toBe(1);
-      expect(state.send).toHaveBeenCalledTimes(1);
+      expect(email.attempted).toHaveLength(1);
     });
 
     it("fences stale preparation and completion after an expired lease is reclaimed", async () => {
@@ -426,9 +424,7 @@ describe.skipIf(!url)(
 
     it("waits for retry eligibility and reuses exactly the frozen payload and provider key", async () => {
       const id = await queue();
-      state.send.mockRejectedValueOnce(
-        new EmailProviderError("network_error", true),
-      );
+      email.failNext(new EmailProviderError("network_error", true));
       expect(await sendNotificationEmails()).toMatchObject({ retried: 1 });
       const frozen = (await raw(id))!;
       expect(frozen.emailStatus).toBe("PENDING");
@@ -436,18 +432,15 @@ describe.skipIf(!url)(
         Date.now() + 55_000,
       );
       expect(await sendNotificationEmails()).toMatchObject({ checked: 0 });
-      expect(state.send).toHaveBeenCalledTimes(1);
-      vi.stubEnv("EMAIL_FROM", "changed@example.com");
+      expect(email.attempted).toHaveLength(1);
+      email.setSender("changed@example.com");
       vi.stubEnv("NEXTAUTH_URL", "https://changed.example");
-      vi.stubEnv("RESEND_API_KEY", "changed-key");
       await update(id, { emailNextAttemptAt: new Date(0) });
-      await updateListing({ status: "ENDED" });
       expect(await sendNotificationEmails()).toMatchObject({ sent: 1 });
-      expect(state.send.mock.calls[1]).toEqual([
-        "changed-key",
-        frozen.emailPayload,
-        id,
-      ]);
+      expect(email.attempted[1]).toEqual({
+        message: frozen.emailPayload,
+        idempotencyKey: `outbid/${id}`,
+      });
       expect((await raw(id))?.emailFirstAttemptAt).toEqual(
         frozen.emailFirstAttemptAt,
       );
@@ -475,13 +468,13 @@ describe.skipIf(!url)(
       fail = false;
       await update(id, { emailLockedUntil: new Date(0) });
       expect(await sendNotificationEmails()).toMatchObject({ sent: 1 });
-      expect(state.send.mock.calls[1]).toEqual(state.send.mock.calls[0]);
+      expect(email.attempted[1]).toEqual(email.attempted[0]);
       expect((await raw(id))?.emailFirstAttemptAt).toEqual(
         frozen.emailFirstAttemptAt,
       );
     });
 
-    it.each(["disabled", "no-email", "read", "leading", "ended", "expired"])(
+    it.each(["disabled", "no-email", "read", "leading", "ended", "closing"])(
       "skips a %s outbid alert before sending",
       async (scenario) => {
         const id = await queue();
@@ -503,31 +496,57 @@ describe.skipIf(!url)(
         if (scenario === "leading")
           await updateListing({ highestBidderId: new ObjectId(buyer.id) });
         if (scenario === "ended") await updateListing({ status: "ENDED" });
-        if (scenario === "expired")
+        if (scenario === "closing")
           await updateListing({ auctionEndsAt: new Date(0) });
         expect(await sendNotificationEmails()).toMatchObject({ skipped: 1 });
-        expect(state.send).not.toHaveBeenCalled();
+        expect(email.attempted).toHaveLength(0);
         expect((await raw(id))?.emailStatus).toBe("SKIPPED");
       },
     );
 
-    it("rechecks reminder membership on retry while preserving its frozen content and key", async () => {
-      const id = await queue(`ending-soon:${listingId}`);
-      state.send.mockRejectedValueOnce(
-        new EmailProviderError("network_error", true),
-      );
-      expect(await sendNotificationEmails()).toMatchObject({ retried: 1 });
-      const frozen = (await raw(id))!;
-      expect(state.send.mock.calls[0][2]).toBe(`ending-soon/${id}`);
-      await update(id, { emailNextAttemptAt: new Date(0) });
-      await updateListing({ watchersIds: [] });
+    it.each([
+      ["outbid", "bid"],
+      ["ending-soon", "auction"],
+    ] as const)(
+      "skips a %s retry once its Auction has ended, keeping the frozen content",
+      async (namespace, kind) => {
+        const id = await queue(`${namespace}:${listingId}`, kind);
+        email.failNext(new EmailProviderError("network_error", true));
+        expect(await sendNotificationEmails()).toMatchObject({ retried: 1 });
+        const frozen = (await raw(id))!;
+        expect(email.attempted[0].idempotencyKey).toBe(`${namespace}/${id}`);
+        await update(id, { emailNextAttemptAt: new Date(0) });
+        await updateListing({ status: "ENDED", result: "SOLD" });
+        expect(await sendNotificationEmails()).toMatchObject({ skipped: 1 });
+        expect(email.attempted).toHaveLength(1);
+        expect(await raw(id)).toMatchObject({
+          emailStatus: "SKIPPED",
+          emailLastError: "alert_no_longer_relevant",
+          emailPayload: frozen.emailPayload,
+        });
+      },
+    );
+
+    it("skips a first ending-soon delivery once the deadline has passed", async () => {
+      const id = await queue(`ending-soon:${listingId}`, "auction");
+      await updateListing({ auctionEndsAt: new Date(Date.now() - 1000) });
       expect(await sendNotificationEmails()).toMatchObject({ skipped: 1 });
-      expect(state.send).toHaveBeenCalledTimes(1);
-      expect((await raw(id))?.emailPayload).toEqual(frozen.emailPayload);
+      expect(email.attempted).toHaveLength(0);
+      expect((await raw(id))?.emailStatus).toBe("SKIPPED");
+    });
+
+    it("sends a reminder to the audience its builder chose, choosing the policy by kind rather than event key", async () => {
+      const id = await queue("reminder-fixture", "auction");
+      await updateListing({ watchersIds: [] });
+      expect(await sendNotificationEmails()).toMatchObject({ sent: 1 });
+      expect(email.sent[0]).toMatchObject({
+        idempotencyKey: `ending-soon/${id}`,
+        message: { subject: expect.stringMatching(/^Auction ending soon/) },
+      });
     });
 
     it("honors reminder preferences independently of outbid preferences", async () => {
-      await queue(`ending-soon:${listingId}`);
+      await queue(`ending-soon:${listingId}`, "auction");
       await connection.database
         .collection("User")
         .updateOne(
@@ -537,7 +556,7 @@ describe.skipIf(!url)(
           },
         );
       expect(await sendNotificationEmails()).toMatchObject({ sent: 1 });
-      await queue(`ending-soon:${listingId}:disabled`);
+      await queue(`ending-soon:${listingId}:disabled`, "auction");
       await connection.database
         .collection("User")
         .updateOne(
@@ -545,16 +564,14 @@ describe.skipIf(!url)(
           { $set: { endingSoonEmailsEnabled: false } },
         );
       expect(await sendNotificationEmails()).toMatchObject({ skipped: 1 });
-      expect(state.send).toHaveBeenCalledTimes(1);
+      expect(email.attempted).toHaveLength(1);
     });
 
     it("stops after a rate limit and preserves the provider's retry delay", async () => {
       const first = await queue("outbid:first"),
         second = await queue("outbid:second");
       await update(second, { createdAt: new Date(createdAt.getTime() + 1) });
-      state.send.mockRejectedValueOnce(
-        new EmailProviderError("rate_limit_exceeded", true, 120_000, true),
-      );
+      email.failNext(new EmailProviderError("rate_limit_exceeded", true, 120_000, true));
       expect(await sendNotificationEmails()).toMatchObject({
         checked: 1,
         retried: 1,
@@ -564,7 +581,7 @@ describe.skipIf(!url)(
         Date.now() + 115_000,
       );
       expect((await raw(second))?.emailAttempts).toEqual(Long.ZERO);
-      expect(state.send).toHaveBeenCalledTimes(1);
+      expect(email.attempted).toHaveLength(1);
     });
 
     it.each(["window", "recipient", "attempts"])(
@@ -589,7 +606,7 @@ describe.skipIf(!url)(
         expect(await sendNotificationEmails()).toMatchObject(
           kind === "recipient" ? { skipped: 1 } : { failed: 1 },
         );
-        expect(state.send).not.toHaveBeenCalled();
+        expect(email.attempted).toHaveLength(0);
         expect((await raw(id))?.emailLockToken).toBeNull();
       },
     );
@@ -599,12 +616,10 @@ describe.skipIf(!url)(
       async (retryable) => {
         const id = await queue();
         await update(id, { emailAttempts: Long.fromNumber(7) });
-        state.send.mockRejectedValueOnce(
-          new EmailProviderError(
+        email.failNext(new EmailProviderError(
             retryable ? "network_error" : "validation_error",
             retryable,
-          ),
-        );
+          ));
         expect(await sendNotificationEmails()).toMatchObject({
           failed: 1,
           retried: 0,

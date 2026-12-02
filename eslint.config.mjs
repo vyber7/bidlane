@@ -41,6 +41,27 @@ const serverLayerRule = {
   message: "The server layer imports only domain/ and prisma/. Move the code you need into server/ or domain/.",
 };
 
+// HTTP is decided only in app/ (see ADR 0001). Commands and queries report
+// typed outcomes, and the route adapter maps them to HTTP.
+const httpMessage = "The server layer does not decide HTTP. Return a typed outcome ({ ok: false, reason }) and map it to a response with the route adapter (app/api/route-adapter).";
+const httpRestrictions = [
+  // Building responses.
+  "NewExpression[callee.name=/^(Next)?Response$/]",
+  "MemberExpression[object.name=/^(Next)?Response$/]",
+  // Errors and outcomes that carry an HTTP status.
+  "ClassDeclaration[superClass] TSParameterProperty Identifier[name=/^(http)?status(Code)?$/i]",
+  "ClassDeclaration[superClass] PropertyDefinition[key.name=/^(http)?status(Code)?$/i]",
+  "Property[key.name=/^(http)?status(Code)?$/i] > Literal[raw=/^[1-5]\\d\\d$/]",
+  "PropertyDefinition[key.name=/^(http)?status(Code)?$/i] > Literal[raw=/^[1-5]\\d\\d$/]",
+  "AssignmentExpression[left.property.name=/^(http)?status(Code)?$/i] > Literal[raw=/^[1-5]\\d\\d$/]",
+].map((selector) => ({ selector, message: httpMessage }));
+// Branching on a status someone else answered with.
+const statusHandlingRestriction = {
+  selector: "BinaryExpression[left.property.name=/^status(Code)?$/] > Literal.right[raw=/^[1-5]\\d\\d$/]",
+  message: httpMessage,
+};
+const nextServerRestriction = { regex: "^next/server(\\.js)?$", message: httpMessage };
+
 const testFiles = ["**/*.test.{ts,tsx}"];
 const realtimeTransports = ["server/realtime/pusher-*-transport.ts"];
 const contract = "v8/contract(\\.d)?(\\.ts)?$";
@@ -99,13 +120,27 @@ export default defineConfig([
     files: ["server/**/*.{js,jsx,mjs,ts,tsx}"],
     ignores: [...testFiles, ...realtimeTransports],
     rules: {
-      "no-restricted-imports": restrictImports(serverLayerRule),
+      "no-restricted-imports": restrictImports(serverLayerRule, nextServerRestriction),
     },
   },
   {
     files: realtimeTransports,
     rules: {
-      "no-restricted-imports": restrictImportsAllowingPusher(serverLayerRule),
+      "no-restricted-imports": restrictImportsAllowingPusher(serverLayerRule, nextServerRestriction),
+    },
+  },
+  {
+    files: ["server/**/*.{js,jsx,mjs,ts,tsx}"],
+    ignores: testFiles,
+    rules: {
+      "no-restricted-syntax": ["error", ...httpRestrictions, statusHandlingRestriction],
+    },
+  },
+  {
+    // The email provider adapter is an HTTP client, so it reads the provider's statuses.
+    files: ["server/email/resend-email.ts"],
+    rules: {
+      "no-restricted-syntax": ["error", ...httpRestrictions],
     },
   },
   {

@@ -1,7 +1,10 @@
 import type { Listing } from "@/domain/types/database";
-import type { AccountNotification } from "@/domain/types/account";
+import type { AccountNotification, NotificationKind } from "@/domain/types/account";
 import { soldAuction, transactionHref } from "@/domain/listing/transaction-completion";
 import { transactionAccess } from "@/domain/listing/listing-capabilities";
+import type { ListingField } from "@/domain/listing/listing-codec";
+import { auctionPhase } from "@/domain/auction/auction-lifecycle";
+import { buildOutbidEmail, type NotificationEmail } from "@/domain/notifications/outbid-email";
 
 type Vehicle = Pick<Listing, "id" | "year" | "make" | "model" | "userId">;
 export type NotificationDraft = Omit<
@@ -11,9 +14,10 @@ export type NotificationDraft = Omit<
   userId: string;
   eventKey: string;
   createdAt: Date;
-  emailListingId?: string;
+  /** Makes the Notification emailable. Only `emailedAs` makes one, so a builder always names its email policy. */
+  emailListingId?: EmailListingId;
 };
-const vehicleName = (listing: Vehicle) =>
+const vehicleName = (listing: Pick<Listing, "year" | "make" | "model">) =>
   `${listing.year} ${listing.make} ${listing.model}`;
 
 export function outbidNotifications(
@@ -26,14 +30,13 @@ export function outbidNotifications(
     {
       userId: listing.highestBidderId,
       eventKey: `outbid:${bid.id}`,
-      kind: "bid",
+      ...emailedAs("outbid", listing),
       title: "You’ve been outbid",
       message: `Another bidder has taken the lead on the ${vehicleName(listing)}. There’s still time to bid again.`,
       href: `/listing/${listing.id}#bids`,
       actionLabel: "Bid again",
       tone: "warning",
       createdAt: bid.createdAt,
-      emailListingId: listing.id,
     },
   ];
 }
@@ -118,14 +121,13 @@ export function endingSoonNotifications(
     .map((userId) => ({
       userId,
       eventKey: `ending-soon:${listing.id}`,
-      kind: "auction",
+      ...emailedAs("endingSoon", listing),
       title: "Auction ending soon",
       message: `The ${vehicleName(listing)} is in its final hour. Check the latest bid and time remaining.`,
       createdAt,
       href: `/listing/${listing.id}#bids`,
       actionLabel: "View auction",
       tone: "warning",
-      emailListingId: listing.id,
     }));
 }
 
@@ -153,4 +155,108 @@ export function commentNotifications(
       tone: "neutral",
     },
   ];
+}
+
+// Email policies. A builder makes its Notification emailable with `emailedAs`,
+// naming its policy, which sets the kind and Listing that delivery looks the
+// policy up by. To add an emailable kind, add its policy to
+// `emailedNotifications` and name it in the builder. Other Notifications may
+// share the kind, but only one policy may own it.
+
+/** What an email policy reads about the Listing behind a Notification. */
+export const emailedListingFields = [
+  "year",
+  "make",
+  "model",
+  "status",
+  "result",
+  "auctionStartsAt",
+  "auctionEndsAt",
+  "startingBid",
+  "currentBid",
+  "bidIncrement",
+  "highestBidderId",
+] as const satisfies readonly ListingField[];
+export type EmailedListing = Pick<Listing, "id" | (typeof emailedListingFields)[number]>;
+
+/** The user preference flags that allow a kind's emails. */
+export type EmailPreference = "outbidEmailsEnabled" | "endingSoonEmailsEnabled";
+
+/** The delivery attempt an email's relevance is judged for. */
+export interface EmailAttempt {
+  userId: string;
+  /** The recipient has read the Notification. */
+  read: boolean;
+  /** The content is frozen: the provider may already have accepted this email. */
+  retry: boolean;
+}
+
+export interface NotificationEmailPolicy {
+  /** The Notification kind that owns this policy. */
+  kind: NotificationKind;
+  /** The user preference that allows this email. */
+  preference: EmailPreference;
+  /** Prefixes the provider idempotency key, so kinds never share keys. */
+  namespace: string;
+  /** Whether the email is still worth sending to this recipient now. Asked on every attempt. */
+  isRelevant(listing: EmailedListing, attempt: EmailAttempt, now: Date): boolean;
+  /** The email for this recipient. */
+  email(
+    listing: EmailedListing,
+    delivery: { from: string; origin: string; to: string },
+  ): NotificationEmail;
+}
+
+const isOpen = (listing: EmailedListing, now: Date) =>
+  auctionPhase(listing, now.getTime()).phase === "open";
+
+const auctionEmail = (endingSoon: boolean): NotificationEmailPolicy["email"] =>
+  (listing, delivery) =>
+    buildOutbidEmail({ ...delivery, vehicle: vehicleName(listing), listingId: listing.id, endingSoon });
+
+/** Goes with `outbidNotifications`. */
+const outbidEmail = {
+  kind: "bid",
+  preference: "outbidEmailsEnabled",
+  namespace: "outbid",
+  isRelevant: (listing, { userId, read, retry }, now) =>
+    isOpen(listing, now) && (retry || (!read && listing.highestBidderId !== userId)),
+  email: auctionEmail(false),
+} as const satisfies NotificationEmailPolicy;
+
+/** Goes with `endingSoonNotifications`, which alone decides the audience. */
+const endingSoonEmail = {
+  kind: "auction",
+  preference: "endingSoonEmailsEnabled",
+  namespace: "ending-soon",
+  isRelevant: (listing, { read }, now) => isOpen(listing, now) && !read,
+  email: auctionEmail(true),
+} as const satisfies NotificationEmailPolicy;
+
+const emailedNotifications = { outbid: outbidEmail, endingSoon: endingSoonEmail };
+
+declare const emailable: unique symbol;
+/** A Listing id that makes a Notification emailable under its kind's policy. */
+export type EmailListingId = string & { [emailable]: true };
+
+/** The kind and Listing that make a Notification emailable under the named policy. */
+export function emailedAs(name: keyof typeof emailedNotifications, listing: { id: string }) {
+  return { kind: emailedNotifications[name].kind, emailListingId: listing.id as EmailListingId };
+}
+
+/** Indexes email policies by kind. Throws when two share one, since delivery could not tell them apart. */
+export function policiesByKind(policies: readonly NotificationEmailPolicy[]) {
+  const byKind = new Map<NotificationKind, NotificationEmailPolicy>();
+  for (const policy of policies) {
+    if (byKind.has(policy.kind)) throw new Error(`Two email policies share the Notification kind "${policy.kind}"`);
+    byKind.set(policy.kind, policy);
+  }
+  return byKind;
+}
+
+const emailPolicies = policiesByKind(Object.values(emailedNotifications));
+
+/** The email policy a Notification kind owns, or null when it is never emailed. */
+export function emailPolicy(kind: NotificationKind | null): NotificationEmailPolicy | null {
+  return (kind && emailPolicies.get(kind)) ?? null;
 }

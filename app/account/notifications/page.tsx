@@ -14,15 +14,17 @@ export default async function Notifications({ searchParams }: {
   if (!currentUser) return null;
   const { view } = await searchParams;
   const initialView = (Array.isArray(view) ? view[0] : view) === "unread" ? "unread" : "all";
-  const [initialFeed, preferences] = await Promise.all([
+  const [first, preferences] = await Promise.all([
     getNotificationFeed(currentUser.id, { unreadOnly: initialView === "unread" }),
     getNativeRepositories().users.preferences(currentUser.id),
   ]);
+  // The first page has no cursor to refuse.
+  if (!first.ok) throw new Error(`Unable to load notifications: ${first.reason}`);
   return (
     <div key={currentUser.id}>
       <EmailNotificationSettings initialEnabled={preferences?.outbidEmailsEnabled ?? true} />
       <EmailNotificationSettings preference="endingSoonEmailsEnabled" initialEnabled={preferences?.endingSoonEmailsEnabled ?? true} />
-      <NotificationsCenter initialFeed={initialFeed} initialView={initialView} userId={currentUser.id} />
+      <NotificationsCenter initialFeed={first.feed} initialView={initialView} userId={currentUser.id} />
     </div>
   );
 }

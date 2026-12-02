@@ -1,7 +1,7 @@
 import NextAuth from "next-auth";
 import { NextRequest } from "next/server";
 import { authOptions } from "@/server/auth/auth-config";
-import { ApiRequestError, readBoundedBody } from "@/server/platform/api-request";
+import { bodyRefusals, readBoundedBody } from "@/app/api/request-body";
 
 const handler = NextAuth(authOptions);
 type AuthContext = { params: Promise<{ nextauth: string[] }> };
@@ -17,8 +17,12 @@ export async function POST(request: NextRequest, context: AuthContext) {
   try {
     // Bound JSON and URL-encoded bodies before NextAuth parses them; retain
     // NextRequest.nextUrl and NextAuth's CSRF/cookie handling.
-    const bytes = await readBoundedBody(request, 16384);
-    const bounded = new NextRequest(request.url, { method: "POST", headers: request.headers, body: bytes });
+    const body = await readBoundedBody(request, 16384);
+    if (!body.ok) {
+      const [status, message] = bodyRefusals[body.reason];
+      return authError(request, "RequestTooLarge", message, status);
+    }
+    const bounded = new NextRequest(request.url, { method: "POST", headers: request.headers, body: body.bytes });
     const response: Response = await handler(bounded, context);
     const { nextauth } = await context.params;
     // Only an unsuccessful JSON callback carries a credentials failure.
@@ -34,7 +38,6 @@ export async function POST(request: NextRequest, context: AuthContext) {
     }
     return response;
   } catch (error) {
-    if (error instanceof ApiRequestError) return authError(request, "RequestTooLarge", error.message, error.status);
     if (error instanceof SyntaxError) return authError(request, "InvalidRequest", "Invalid sign-in request.", 400);
     return authError(request, "AuthUnavailable", "Sign-in is temporarily unavailable. Please try again later.", 503);
   }

@@ -40,18 +40,15 @@ export type ListingEvent = Omit<PublicListing,
   auctionEndsAt: string | null;
 };
 
-export interface WatchingUpdateEvent {
-  listing: ListingEvent;
-  watching: boolean;
-}
-
 export interface WatchlistResponse {
   listingId: string;
   watching: boolean;
 }
 
-export interface WatchlistUpdateEvent extends WatchlistResponse {
-  userId: string;
+/** One change to a user's Watchlist: the Listing's snapshot and whether the user now watches it. */
+export interface WatchlistUpdateEvent {
+  listing: ListingEvent;
+  watching: boolean;
 }
 
 export interface WatcherCountEvent {

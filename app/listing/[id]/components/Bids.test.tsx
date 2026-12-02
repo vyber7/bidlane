@@ -6,7 +6,7 @@ import { AuctionProvider } from "@/app/context/AuctionContext";
 import { auctionNow, makeBid, makePublicListing as makeListing } from "@/app/test/auction-fixtures";
 import Bids from "./Bids";
 
-const mocks = vi.hoisted(() => ({ post: vi.fn(), recordView: vi.fn<(...args: unknown[]) => Promise<unknown>>(() => Promise.resolve({ data: {} })), refresh: vi.fn(), useSession: vi.fn() }));
+const mocks = vi.hoisted(() => ({ post: vi.fn(), recordView: vi.fn<(...args: unknown[]) => Promise<unknown>>(() => Promise.resolve({ data: {} })), refresh: vi.fn() }));
 vi.mock("axios", async (importOriginal) => {
   const actual = await importOriginal<typeof import("axios")>();
   // The listing page records a view on mount; keep it out of the requests under test.
@@ -14,7 +14,6 @@ vi.mock("axios", async (importOriginal) => {
   return { ...actual, default: { ...actual.default, post } };
 });
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
-vi.mock("next-auth/react", () => ({ useSession: mocks.useSession }));
 vi.mock("react-hot-toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 import { installFakeRealtime } from "@/server/realtime/testing";
 
@@ -26,7 +25,6 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(auctionNow);
   vi.clearAllMocks();
-  mocks.useSession.mockReturnValue({ data: { user: { name: "Buyer" } } });
   mocks.post.mockResolvedValue({ data: {
     bid: makeBid(), currentBid: 12000,
     auctionEndsAt: new Date(auctionNow.getTime() + 120000).toISOString(),
@@ -109,9 +107,8 @@ describe("auction description in the bids panel", () => {
 
 describe("bid review", () => {
   it("links signed-out bidders back to this auction and shows a closing time with a time zone", () => {
-    mocks.useSession.mockReturnValue({ data: null });
     const listing = makeListing();
-    const { container } = render(view(listing));
+    const { container } = render(<AuctionProvider listing={listing} bids={[]} comments={[]} viewerId={null}><Bids /></AuctionProvider>);
     const href = screen.getByRole("link", { name: "Sign In to Bid" }).getAttribute("href")!;
     expect(new URL(href, "https://bidlane.invalid").searchParams.get("callbackUrl")).toBe(`/listing/${listing.id}#bids`);
     const time = container.querySelector("time");
@@ -129,6 +126,8 @@ describe("bid review", () => {
     new Error("Network response lost"),
     { isAxiosError: true, response: { status: 500 } },
     { isAxiosError: true, response: { status: 503 } },
+    { isAxiosError: true, response: { status: 408 } },
+    { isAxiosError: true, response: { status: 429 } },
   ])("retains the request key and amount after an uncertain outcome, even after auction end (%j)", async (error) => {
     mocks.post.mockRejectedValueOnce(error);
     const listing = makeListing();
@@ -156,6 +155,23 @@ describe("bid review", () => {
     await reviewBid("14000");
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirm Bid of $14,000" })); });
     expect(mocks.post.mock.calls[1][2].headers["Idempotency-Key"]).not.toBe(mocks.post.mock.calls[0][2].headers["Idempotency-Key"]);
+  });
+
+  it.each([
+    { status: 400, error: "Bid amount must be a whole number", why: "validation" },
+    { status: 401, error: "Please sign in", why: "sign-in" },
+    { status: 409, error: "This auction is not open for bidding", why: "Auction not open" },
+  ])("shows a rejected bid's error and lets the bidder change the amount ($why)", async ({ status, error }) => {
+    mocks.post.mockRejectedValueOnce({ isAxiosError: true, response: { status, data: { error } } });
+    render(view());
+    const input = await reviewBid();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirm Bid of $12,000" })); });
+    expect(screen.getByRole("alert").textContent).toBe(error);
+    expect(screen.queryByRole("button", { name: "Retry Same Bid" })).toBeNull();
+    expect(input).toHaveProperty("disabled", false);
+    await reviewBid("13000");
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirm Bid of $13,000" })); });
+    expect(mocks.post.mock.calls[1][1]).toEqual({ listingId: makeListing().id, bidAmount: 13000 });
   });
 
   it("uses a new key for a new confirmation after a definitive rejection", async () => {

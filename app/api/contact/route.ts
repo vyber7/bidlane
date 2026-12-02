@@ -1,60 +1,60 @@
 import { createHash } from "node:crypto";
+import type { z } from "@/domain/schemas/zod";
 import { contactSchema } from "@/domain/schemas/contact";
-import { apiErrorResponse, errorResponse, parseApiInput, readJsonObject } from "@/server/platform/api-request";
 import { contactRetryAfter } from "@/server/quotas/contact-rate-limit";
 import { logger } from "@/server/platform/logger";
+import { EmailProviderError, emailSender, sendEmail } from "@/server/email/email";
+import { route } from "@/app/api/route-adapter";
 
-export async function POST(request: Request) {
+type ContactOutcome =
+  | { ok: true }
+  | { ok: false; reason: "unconfigured" | "rejected" }
+  | { ok: false; reason: "rate-limited"; retryAfter: number };
+
+async function sendContactMessage(input: z.output<typeof contactSchema>): Promise<ContactOutcome> {
+  // Silently accept the spam trap without emailing or consuming quotas.
+  if (input.website) return { ok: true };
+
+  const from = emailSender();
+  if (!from) return { ok: false, reason: "unconfigured" };
+
+  const retryAfter = await contactRetryAfter(input.email);
+  if (retryAfter) return { ok: false, reason: "rate-limited", retryAfter };
+
+  const payload = {
+    from,
+    to: ["support@bidlane.net"],
+    reply_to: input.email,
+    subject: `[BidLane support] ${input.topic} — ${input.name}`,
+    text: `Name: ${input.name}\nEmail: ${input.email}\nTopic: ${input.topic}\n\n${input.message}`,
+  };
+  // Preserve the same provider key on retries after an uncertain timeout.
+  // Include the payload hash so edited messages never reuse a different body.
+  const hash = createHash("sha256").update(JSON.stringify(payload)).digest("hex");
   try {
-    const input = parseApiInput(contactSchema, await readJsonObject(request));
-    // Silently accept the spam trap without emailing or consuming quotas.
-    if (input.website) return Response.json({ success: true });
-
-    const apiKey = process.env.RESEND_API_KEY?.trim();
-    const from = process.env.EMAIL_FROM?.trim();
-    if (!apiKey || !from || /[\r\n]/.test(from)) {
-      return errorResponse("Messaging is temporarily unavailable. Please email support@bidlane.net directly.", 503);
-    }
-
-    const retryAfter = await contactRetryAfter(input.email);
-    if (retryAfter) {
-      return Response.json({ error: "Too many messages. Please wait before trying again." }, {
-        status: 429, headers: { "Retry-After": String(retryAfter) },
-      });
-    }
-
-    const payload = {
-      from,
-      to: ["support@bidlane.net"],
-      reply_to: input.email,
-      subject: `[BidLane support] ${input.topic} — ${input.name}`,
-      text: `Name: ${input.name}\nEmail: ${input.email}\nTopic: ${input.topic}\n\n${input.message}`,
-    };
-    // Preserve the same provider key on retries after an uncertain timeout.
-    // Include the payload hash so edited messages never reuse a different body.
-    const hash = createHash("sha256").update(JSON.stringify(payload)).digest("hex");
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-        "Idempotency-Key": `contact/${input.submissionId}/${hash}`,
-      },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(8000),
-    });
-    const result = await response.json().catch(() => null);
-    if (!response.ok || typeof result?.id !== "string" || !result.id) {
-      // Do not log provider bodies, which may contain the visitor's details.
-      logger.warn("contact.email_rejected", { status: response.status });
-      return errorResponse("We couldn’t send your message. Please try again or email support@bidlane.net.", 502);
-    }
-    return Response.json({ success: true });
+    await sendEmail(payload, `contact/${input.submissionId}/${hash}`);
   } catch (error) {
-    const response = apiErrorResponse(error);
-    if (response) return response;
-    // Database/network errors can contain request data; keep contact logs private.
-    logger.warn("contact.send_failed");
-    return errorResponse("We couldn’t send your message. Please try again or email support@bidlane.net.", 503);
+    // A request that never reached the provider is handled as unexpected.
+    if (!(error instanceof EmailProviderError) || error.code === "network_error") throw error;
+    // Provider errors carry codes only, never bodies with the visitor's details.
+    logger.warn("contact.email_rejected", { code: error.code });
+    return { ok: false, reason: "rejected" };
   }
+  return { ok: true };
 }
+
+const sendFailed = "We couldn’t send your message. Please try again or email support@bidlane.net.";
+
+export const POST = route({
+  signIn: "none",
+  body: { schema: contactSchema },
+  run: ({ body }) => sendContactMessage(body),
+  refusals: {
+    unconfigured: [503, "Messaging is temporarily unavailable. Please email support@bidlane.net directly."],
+    "rate-limited": ({ retryAfter }) => [429, "Too many messages. Please wait before trying again.", { "Retry-After": String(retryAfter) }],
+    rejected: [502, sendFailed],
+  },
+  respond: () => Response.json({ success: true }),
+  // Database/network errors can contain request data; keep contact logs private.
+  failure: { event: "contact.send_failed", message: sendFailed, private: true },
+});

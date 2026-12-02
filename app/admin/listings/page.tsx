@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getReviewQueue } from "@/server/listing/listing-review";
 import { reviewLabel, reviewLabels } from "@/domain/listing/listing-review-rules";
-import { ApiRequestError } from "@/server/platform/api-request";
+import { isReviewStatus } from "@/domain/listing/listing-codec";
 
 export const dynamic = "force-dynamic";
 
@@ -12,15 +12,13 @@ export const metadata: Metadata = { title: "Listing Reviews", robots: { index: f
 
 export default async function ReviewQueue({ searchParams }: { searchParams: Promise<{ page?: string; review?: string }> }) {
   const query = await searchParams;
-  const filter = query.review === "APPROVED" || query.review === "CHANGES_REQUESTED" ? query.review : "PENDING";
+  const filter = isReviewStatus(query.review) ? query.review : "PENDING";
   const page = /^\d+$/.test(query.page || "") ? Math.min(10000, Math.max(1, Number(query.page))) : 1;
-  const result = await getReviewQueue(page, filter).catch((error: unknown) => {
-    if (error instanceof ApiRequestError) {
-      if (error.status === 401) redirect("/signin");
-      if (error.status === 403) notFound();
-    }
-    throw error;
-  });
+  const result = await getReviewQueue(page, filter);
+  if (!result.ok) {
+    if (result.reason === "signed-out") redirect("/signin");
+    notFound();
+  }
 
   return <div className="mx-auto max-w-6xl px-4 pb-12 pt-24 sm:px-6 lg:px-8">
     <Link href="/admin" className="text-sm font-bold underline"><span aria-hidden="true">←</span> Administration</Link>

@@ -6,26 +6,17 @@ import {
   type Document,
   type Filter,
 } from "mongodb";
-import type { OutbidEmailPayload } from "@/domain/notifications/outbid-email";
-import { decodeListing, listingProjection, type ListingField } from "@/domain/listing/listing-codec";
-
-// What an email needs to know about its Listing to check it is still relevant.
-const emailedListingFields = [
-  "year",
-  "make",
-  "model",
-  "status",
-  "auctionEndsAt",
-  "highestBidderId",
-  "watchersIds",
-  "biddersIds",
-] as const satisfies readonly ListingField[];
+import type { NotificationEmail } from "@/domain/notifications/outbid-email";
+import { isNotificationKind } from "@/domain/types/account";
+import { decodeListing, listingProjection } from "@/domain/listing/listing-codec";
+import { emailedListingFields, type EmailedListing } from "@/domain/notifications/notifications";
 
 type EmailStatus = "PENDING" | "SENDING" | "SENT" | "SKIPPED" | "FAILED";
 type EmailDocument = {
   _id: ObjectId;
   userId: ObjectId;
   eventKey: string;
+  kind: string;
   createdAt: Date;
   readAt?: Date | null;
   emailListingId?: ObjectId | null;
@@ -35,7 +26,7 @@ type EmailDocument = {
   emailLockedUntil?: Date | null;
   emailLockToken?: string | null;
   emailFirstAttemptAt?: Date | null;
-  emailPayload?: OutbidEmailPayload | null;
+  emailPayload?: NotificationEmail | null;
 };
 export type NotificationEmailFinish = {
   emailStatus: EmailStatus;
@@ -134,6 +125,7 @@ export function notificationEmailRepository(
               $project: {
                 userId: 1,
                 eventKey: 1,
+                kind: 1,
                 readAt: 1,
                 emailListingId: 1,
                 emailAttempts: 1,
@@ -170,6 +162,7 @@ export function notificationEmailRepository(
         id: document._id.toHexString(),
         userId: document.userId.toHexString(),
         eventKey: text(document.eventKey),
+        kind: isNotificationKind(document.kind) ? document.kind : null,
         readAt: date(document.readAt),
         emailListingId: document.emailListingId?.toHexString() ?? null,
         emailAttempts:
@@ -180,7 +173,7 @@ export function notificationEmailRepository(
             : text(document.emailLockToken),
         emailFirstAttemptAt: date(document.emailFirstAttemptAt),
         emailPayload: (document.emailPayload ??
-          null) as OutbidEmailPayload | null,
+          null) as NotificationEmail | null,
         user: user
           ? {
               email: user.email == null ? null : text(user.email),
@@ -193,7 +186,7 @@ export function notificationEmailRepository(
     async prepare(
       id: string,
       token: string,
-      payload: OutbidEmailPayload,
+      payload: NotificationEmail,
       now: Date,
     ) {
       const result = await collection.updateOne(
@@ -222,7 +215,7 @@ export function notificationEmailRepository(
           : integer(document.emailAttempts)
         : null;
     },
-    async listing(id: string) {
+    async listing(id: string): Promise<EmailedListing | null> {
       const document: Document | null = await database
         .collection("Listing")
         .findOne(

@@ -5,7 +5,6 @@ import type {
   BidEvent,
   CommentEvent,
   WatcherCountEvent,
-  WatchingUpdateEvent,
   WatchlistUpdateEvent,
 } from "@/domain/types/auction-events";
 
@@ -29,8 +28,11 @@ export interface RealtimeCatalog {
   /** A user's private channel. Only that user is authorized to subscribe. */
   user: {
     "notifications-changed": Record<string, never>;
-    "watchlist-update": WatchlistUpdateEvent;
-    "watching-update": WatchingUpdateEvent;
+    /**
+     * A change to the user's Watchlist, from any tab or device. Its wire name
+     * predates the single Watchlist update and stays for earlier deploys.
+     */
+    "watching-update": WatchlistUpdateEvent;
   };
 }
 

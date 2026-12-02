@@ -9,7 +9,12 @@ import {
   auctionLiveNotifications,
   auctionResultNotifications,
   commentNotifications,
+  emailedAs,
+  emailPolicy,
+  endingSoonNotifications,
   outbidNotifications,
+  policiesByKind,
+  type NotificationDraft,
 } from "./notifications";
 
 describe("notification events", () => {
@@ -107,5 +112,79 @@ describe("notification events", () => {
       eventKey: "comment:comment-1",
       message: `Buyer commented on your 2020 Porsche 911: “${"x".repeat(100)}…”`,
     });
+  });
+});
+
+describe("notification email policies", () => {
+  const ended = { status: "ENDED" as const, result: "SOLD" as const, highestBidderId: "winner" };
+  const outbid = outbidNotifications(makeListing({ highestBidderId: "buyer" }), {
+    id: "bid-1",
+    userId: "rival",
+    createdAt: auctionNow,
+  })[0];
+  const endingSoon = endingSoonNotifications(makeListing({ watchersIds: ["watcher"] }), auctionNow)[0];
+
+  it("looks up the policy that each emailable builder's Notification kind owns", () => {
+    expect(emailPolicy(outbid.kind)).toMatchObject({ preference: "outbidEmailsEnabled", namespace: "outbid" });
+    expect(emailPolicy(endingSoon.kind)).toMatchObject({ preference: "endingSoonEmailsEnabled", namespace: "ending-soon" });
+    expect(emailPolicy("comment")).toBeNull();
+  });
+
+  it("refuses two email policies that share a kind", () => {
+    const policy = emailPolicy("auction")!;
+    expect(() => policiesByKind([policy, { ...policy, namespace: "auction-live" }])).toThrow("auction");
+  });
+
+  it("makes a builder name its email policy to become emailable", () => {
+    // @ts-expect-error -- a plain Listing id would leave the policy to whichever one owns the kind
+    const draft: NotificationDraft = { ...outbid, emailListingId: "abcdef0123456789abcdef01" };
+    // @ts-expect-error -- "auction-live" has no email policy
+    expect(() => emailedAs("auctionLive", makeListing())).toThrow();
+    expect(draft.kind).toBe("bid");
+  });
+
+  const first = { userId: "buyer", read: false, retry: false };
+  const retry = { ...first, retry: true };
+
+  it("keeps an outbid email relevant only while the Auction is Open and the recipient is not leading", () => {
+    const policy = emailPolicy(outbid.kind)!;
+    const now = auctionNow;
+    expect(policy.isRelevant(makeListing({ highestBidderId: "rival" }), first, now)).toBe(true);
+    expect(policy.isRelevant(makeListing({ highestBidderId: "buyer" }), first, now)).toBe(false);
+    expect(policy.isRelevant(makeListing({ highestBidderId: "rival" }), { ...first, read: true }, now)).toBe(false);
+    for (const attempt of [first, retry]) {
+      expect(policy.isRelevant(makeListing({ auctionEndsAt: now }), attempt, now)).toBe(false);
+      expect(policy.isRelevant(makeListing(ended), attempt, now)).toBe(false);
+      expect(policy.isRelevant(makeListing({ status: "UPCOMING" }), attempt, now)).toBe(false);
+    }
+  });
+
+  it("retries an outbid email whose provider may have accepted it, whatever the recipient did since", () => {
+    const policy = emailPolicy(outbid.kind)!;
+    expect(policy.isRelevant(makeListing({ highestBidderId: "buyer" }), { ...retry, read: true }, auctionNow)).toBe(true);
+  });
+
+  it("keeps an ending-soon email relevant while unread and the Auction is Open, for the audience its builder chose", () => {
+    const policy = emailPolicy(endingSoon.kind)!;
+    const now = auctionNow;
+    for (const attempt of [first, retry]) {
+      expect(policy.isRelevant(makeListing(), attempt, now)).toBe(true);
+      expect(policy.isRelevant(makeListing({ highestBidderId: "buyer" }), attempt, now)).toBe(true);
+      expect(policy.isRelevant(makeListing(), { ...attempt, read: true }, now)).toBe(false);
+      expect(policy.isRelevant(makeListing({ auctionEndsAt: now }), attempt, now)).toBe(false);
+      expect(policy.isRelevant(makeListing(ended), attempt, now)).toBe(false);
+    }
+  });
+
+  it("builds each kind's email for its recipient", () => {
+    const delivery = { from: "alerts@example.com", origin: "https://bidlane.example", to: "buyer@example.com" };
+    expect(emailPolicy(outbid.kind)!.email(makeListing(), delivery)).toMatchObject({
+      from: "alerts@example.com",
+      to: ["buyer@example.com"],
+      subject: "You’ve been outbid — 2020 Porsche 911",
+    });
+    expect(emailPolicy(endingSoon.kind)!.email(makeListing(), delivery).subject).toBe(
+      "Auction ending soon — 2020 Porsche 911",
+    );
   });
 });

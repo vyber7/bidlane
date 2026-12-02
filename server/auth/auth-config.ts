@@ -8,9 +8,8 @@ import { nativeAuthAdapter } from "./auth-adapter";
 
 import { getNativeRepositories } from "@/server/platform/native-repositories";
 import { githubUserinfo } from "./github-userinfo";
-import { enforceAbuseLimit } from "@/server/quotas/abuse-limits";
+import { checkAbuseLimit } from "@/server/quotas/abuse-limits";
 import { loginCredentialsSchema } from "@/domain/schemas/account";
-import { ApiRequestError } from "@/server/platform/api-request";
 import { findUsersByEmailIdentity } from "./email-identity";
 
 export const authOptions: AuthOptions = {
@@ -36,13 +35,9 @@ export const authOptions: AuthOptions = {
         const parsed = loginCredentialsSchema.safeParse(credentials);
         if (!parsed.success) throw new Error("Invalid Credentials");
         const { email, password } = parsed.data;
-        try {
-          await enforceAbuseLimit("login", email);
-        } catch (error) {
-          // NextAuth transports only error.message for credentials failures.
-          if (error instanceof ApiRequestError && error.status === 429) throw new Error(`RateLimited:${error.retryAfter}`);
-          throw new Error("AuthUnavailable");
-        }
+        const quota = await checkAbuseLimit("login", email);
+        // NextAuth transports only error.message for credentials failures.
+        if (!quota.ok) throw new Error(quota.reason === "rate-limited" ? `RateLimited:${quota.retryAfter}` : "AuthUnavailable");
 
         let user = await getNativeRepositories().users.byEmail(email);
         if (!user) {

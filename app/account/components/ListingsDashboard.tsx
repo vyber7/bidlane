@@ -3,9 +3,7 @@
 import type { PublicListing } from "@/domain/listing/listing-codec";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { startTransition, useOptimistic, useRef, useState } from "react";
-import axios from "axios";
-import toast from "react-hot-toast";
+import { startTransition, useLayoutEffect, useOptimistic, useRef, useSyncExternalStore } from "react";
 import {
   FiArrowUpRight,
   FiEye,
@@ -14,33 +12,13 @@ import {
   FiSearch,
   FiZap,
 } from "react-icons/fi";
-import { userChannel } from "@/server/realtime/catalog";
-import { useRealtimeEvent } from "@/server/realtime/client";
-import { deserializeListing } from "@/domain/utils/listing-serialization";
 import type { AuctionGroup } from "@/domain/listing/listing-capabilities";
-import useTrackedAuctions, { type TrackedAuction } from "./useTrackedAuctions";
+import { useAuctionViews, type FiledAuction } from "@/app/hooks/useAuction";
 import AccountListingBox, { type AccountListing } from "./AccountListingBox";
 import AccountTabs, { updateAccountUrl } from "./AccountTabs";
 import useUndo from "@/app/hooks/useUndo";
 import UndoNotice from "@/app/components/UndoNotice";
-import { getApiErrorMessage } from "@/server/platform/api-error";
-import type { WatchlistResponse } from "@/domain/types/auction-events";
-
-/** How long a local Watchlist change outranks contradicting Real-time updates. */
-const WATCH_INTENT_MS = 30_000;
-type WatchIntents = Map<string, { watching: boolean; until: number }>;
-
-function recordIntent(intents: WatchIntents, listingId: string, watching: boolean) {
-  intents.set(listingId, { watching, until: Date.now() + WATCH_INTENT_MS });
-}
-
-/** A Real-time update that contradicts the latest local change is a stale echo of an earlier one. */
-function isStaleEcho(intents: WatchIntents, listingId: string, watching: boolean) {
-  const intent = intents.get(listingId);
-  if (intent && intent.until > Date.now() && intent.watching !== watching) return true;
-  intents.delete(listingId);
-  return false;
-}
+import { useWatchlistStore } from "@/app/hooks/useWatchlist";
 
 interface ListingsDashboardProps {
   uploaded: AccountListing[];
@@ -57,6 +35,7 @@ const filters = [
   { id: "upcoming", label: "Upcoming", group: "upcoming" },
   { id: "ended", label: "Ended", group: "results" },
 ] as const satisfies readonly { id: string; label: string; group: AuctionGroup | null }[];
+const noSubscription = () => () => {};
 const focusRing = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900";
 
 const ListingsDashboard: React.FC<ListingsDashboardProps> = ({
@@ -70,78 +49,30 @@ const ListingsDashboard: React.FC<ListingsDashboardProps> = ({
   const statusFilter = filters.find((filter) => filter.id === params.get("status")) ?? filters[0];
   const status = statusFilter.id;
   const [query, setOptimisticQuery] = useOptimistic(params.get("q") ?? "");
-  const [watchlist, setWatchlist] = useState({ source: initialWatching, listings: initialWatching });
-  if (watchlist.source !== initialWatching) {
-    setWatchlist({ source: initialWatching, listings: initialWatching });
-  }
-  const watching = watchlist.listings;
+  const watchlistStore = useWatchlistStore(currentUserId);
+  useLayoutEffect(() => {
+    watchlistStore?.seedWatchlist(initialWatching);
+  }, [watchlistStore, initialWatching]);
+  const watching = useSyncExternalStore(
+    watchlistStore?.subscribe ?? noSubscription,
+    () => watchlistStore?.watchlist() ?? initialWatching,
+    () => initialWatching,
+  );
   const watchUndo = useUndo();
-  // Local removals and undos run in order per Listing, and Real-time updates
-  // that contradict the latest local change are stale echoes of an earlier one.
-  const watchIntents = useRef<WatchIntents>(new Map());
-  const watchRequests = useRef(new Map<string, Promise<unknown>>());
-
-  function insertWatched(listing: PublicListing, index: number) {
-    setWatchlist((current) => current.listings.some((item) => item.id === listing.id) ? current : {
-      ...current,
-      listings: [...current.listings.slice(0, index), listing, ...current.listings.slice(index)],
-    });
-  }
-
-  function dropWatched(listingId: string) {
-    setWatchlist((current) => ({ ...current, listings: current.listings.filter((item) => item.id !== listingId) }));
-  }
-
-  function saveWatching(listingId: string, desired: boolean) {
-    recordIntent(watchIntents.current, listingId, desired);
-    const previous = watchRequests.current.get(listingId) ?? Promise.resolve();
-    const request = previous.catch(() => undefined).then(() =>
-      axios.post<WatchlistResponse>("/api/update-watchlist", { listingId, watching: desired }));
-    watchRequests.current.set(listingId, request);
-    return request.catch((error: unknown) => {
-      if (watchIntents.current.get(listingId)?.watching === desired) watchIntents.current.delete(listingId);
-      throw error;
-    });
-  }
 
   function removeFromWatchlist(listing: PublicListing) {
-    const index = watching.findIndex((item) => item.id === listing.id);
+    if (!watchlistStore) return;
     const title = `${listing.year} ${listing.make} ${listing.model}`;
-    dropWatched(listing.id);
-    watchUndo.offer(`${title} removed from your Watchlist.`, () => {
-      insertWatched(listing, index);
-      saveWatching(listing.id, true).catch((error: unknown) => {
-        dropWatched(listing.id);
-        toast.error(getApiErrorMessage(error, "The Watchlist could not be updated. Please try again."));
-      });
-    });
-    saveWatching(listing.id, false).catch((error: unknown) => {
-      watchUndo.dismiss();
-      insertWatched(listing, index);
-      toast.error(getApiErrorMessage(error, "The Watchlist could not be updated. Please try again."));
-    });
+    watchUndo.offer(`${title} removed from your Watchlist.`, () => void watchlistStore.set(listing, true));
+    // A failed removal reverts in every view, so there is nothing left to undo.
+    void watchlistStore.set(listing, false).then((saved) => { if (!saved) watchUndo.dismiss(); });
   }
 
-  useRealtimeEvent(
-    currentUserId ? userChannel(currentUserId) : null,
-    "watching-update",
-    ({ listing: payload, watching: isWatching }) => {
-      const listing = deserializeListing(payload);
-      if (isStaleEcho(watchIntents.current, listing.id, isWatching)) return;
-      setWatchlist((current) => ({
-        ...current,
-        listings: !isWatching
-          ? current.listings.filter((item) => item.id !== listing.id)
-          : current.listings.some((item) => item.id === listing.id)
-            ? current.listings
-            : [listing, ...current.listings],
-      }));
-    }
-  );
-
-  const trackedUploaded = useTrackedAuctions(uploaded);
-  const trackedWatching = useTrackedAuctions(watching);
-  const source: TrackedAuction<PublicListing>[] = tab === "uploaded" ? uploaded.map(trackedUploaded.current) : watching.map(trackedWatching.current);
+  // The dashboard follows every Listing in both lists, so a Listing can move
+  // between status filters as its Auction progresses. Rows read the same views.
+  const uploadedAuctions = useAuctionViews(uploaded);
+  const watchedAuctions = useAuctionViews(watching);
+  const source: FiledAuction<PublicListing>[] = tab === "uploaded" ? uploaded.map(uploadedAuctions) : watching.map(watchedAuctions);
   const normalizedQuery = query.trim().toLowerCase();
   const visibleListings = source.filter(({ listing, group }) => {
     const matchesStatus = !statusFilter.group || group === statusFilter.group;
@@ -149,7 +80,7 @@ const ListingsDashboard: React.FC<ListingsDashboardProps> = ({
     return matchesStatus && (!normalizedQuery || searchable.includes(normalizedQuery));
   }).map(({ listing }) => listing);
 
-  const liveCount = uploaded.filter((listing) => trackedUploaded.current(listing).group === "live").length;
+  const liveCount = uploaded.filter((listing) => uploadedAuctions(listing).group === "live").length;
   const changeTab = (nextTab: Tab) => {
     if (nextTab === tab) return;
     updateAccountUrl({ tab: nextTab === "watching" ? nextTab : "", status: "", q: "" });
@@ -157,8 +88,6 @@ const ListingsDashboard: React.FC<ListingsDashboardProps> = ({
 
   return (
     <section className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
-      {trackedUploaded.trackers}
-      {trackedWatching.trackers}
       <div className="border-b border-gray-200 px-5 py-5 sm:px-6">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>

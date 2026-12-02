@@ -1,69 +1,46 @@
 "use client";
 
-import { getApiErrorMessage } from "@/server/platform/api-error";
-
-import axios from "axios";
-import { useState } from "react";
+import { useCallback, useLayoutEffect, useSyncExternalStore } from "react";
 import toast from "react-hot-toast";
-import { userChannel } from "@/server/realtime/catalog";
-import { useRealtimeEvent } from "@/server/realtime/client";
-import type { WatchlistResponse } from "@/domain/types/auction-events";
+import type { PublicListing } from "@/domain/listing/listing-codec";
+import { watchlistStore, type WatchlistStore } from "./watchlist-store";
 
-export default function useWatchlist({
-  listingId,
-  userId,
-  initialWatching,
-}: {
-  listingId: string;
+const noSubscription = () => () => {};
+
+/** The signed-in user's Watchlist store, or null while signed out. */
+export function useWatchlistStore(userId?: string | null): WatchlistStore | null {
+  return userId ? watchlistStore(userId) : null;
+}
+
+/**
+ * Whether the viewer watches `listing`, and a toggle. Every toggle and the
+ * Watchlist dashboard on the page share one Watchlist store, so they agree.
+ */
+export default function useWatchlist({ listing, userId }: {
+  listing: PublicListing;
   userId?: string | null;
-  initialWatching: boolean;
 }) {
-  const [state, setState] = useState({ listingId, userId, initialWatching, watching: initialWatching, isUpdating: false });
-  const sameIdentity = state.listingId === listingId && state.userId === userId;
-  if (!sameIdentity || state.initialWatching !== initialWatching) {
-    // A refreshed snapshot must not unlock a second mutation while the first
-    // response can still arrive and replace it. Keep its optimistic state too.
-    const isUpdating = sameIdentity && state.isUpdating;
-    setState({ listingId, userId, initialWatching, watching: isUpdating ? state.watching : initialWatching, isUpdating });
-  }
-  const { watching, isUpdating } = state;
-  // An older account/listing's in-flight response must not replace new state.
-  const updateState = (patch: Partial<Pick<typeof state, "watching" | "isUpdating">>) => {
-    setState((current) => current.listingId === listingId && current.userId === userId ? { ...current, ...patch } : current);
-  };
+  const store = useWatchlistStore(userId);
+  const listingId = listing.id;
+  const initialWatching = listing.isWatching;
 
-  useRealtimeEvent(
-    userId ? userChannel(userId) : null,
-    "watchlist-update",
-    (update) => {
-      if (update.userId === userId && update.listingId === listingId) updateState({ watching: update.watching });
-    }
+  useLayoutEffect(() => {
+    store?.seed(listingId, initialWatching);
+  }, [store, listingId, initialWatching]);
+
+  const watching = useSyncExternalStore(
+    store?.subscribe ?? noSubscription,
+    () => store?.isWatching(listingId) ?? initialWatching,
+    () => initialWatching,
   );
 
-  const toggle = async () => {
-    if (!userId) {
+  const toggle = useCallback(() => {
+    if (!store) {
       toast.error("You need to be logged in!");
       return;
     }
-    if (isUpdating) return;
+    void store.set(listing, !(store.isWatching(listing.id) ?? listing.isWatching));
+  }, [store, listing]);
 
-    const previous = watching;
-    const desired = !previous;
-    updateState({ watching: desired, isUpdating: true });
-
-    try {
-      const response = await axios.post<WatchlistResponse>(
-        "/api/update-watchlist",
-        { listingId, watching: desired }
-      );
-      updateState({ watching: response.data.watching });
-    } catch (error) {
-      updateState({ watching: previous });
-      toast.error(getApiErrorMessage(error, "The watchlist could not be updated. Please try again."));
-    } finally {
-      updateState({ isUpdating: false });
-    }
-  };
-
-  return { watching, isUpdating, toggle };
+  return { watching, toggle };
 }

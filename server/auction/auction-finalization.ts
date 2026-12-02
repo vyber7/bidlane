@@ -10,15 +10,16 @@ import { isDue, settle, type AuctionResult } from "@/domain/auction/auction-life
 
 export type { AuctionResult };
 
+/**
+ * Finalization's outcome. Success says whether this call ended the Auction or
+ * found it already ended, so repeated requests are idempotent. A refusal names
+ * its reason: the Listing does not exist, or its deadline has not passed.
+ */
 export type AuctionFinalization =
-  | {
-      status: "finalized";
-      result: AuctionResult;
-      auctionEndsAt: Date;
-    }
-  | { status: "not_found" }
-  | { status: "not_due"; auctionEndsAt: Date | null }
-  | { status: "already_finalized"; result: string | null };
+  | { ok: true; endedNow: true; result: AuctionResult; auctionEndsAt: Date }
+  | { ok: true; endedNow: false; result: string | null }
+  | { ok: false; reason: "not-found" }
+  | { ok: false; reason: "not-due"; auctionEndsAt: Date | null };
 
 export interface AuctionFinalizationBatch {
   checked: number;
@@ -47,13 +48,13 @@ async function resolveCompetingFinalization(
 ): Promise<AuctionFinalization> {
   const current = await getNativeRepositories().auctions.find(listingId);
 
-  if (!current) return { status: "not_found" };
+  if (!current) return { ok: false, reason: "not-found" };
   if (current.status !== "LIVE") {
-    return { status: "already_finalized", result: current.result };
+    return { ok: true, endedNow: false, result: current.result };
   }
 
   if (!isDue(current, now)) {
-    return { status: "not_due", auctionEndsAt: current.auctionEndsAt };
+    return { ok: false, reason: "not-due", auctionEndsAt: current.auctionEndsAt };
   }
 
   if (retriesRemaining > 0) {
@@ -69,10 +70,10 @@ async function finalizeCandidate(
   retriesRemaining = 1
 ): Promise<AuctionFinalization> {
   if (listing.status !== "LIVE") {
-    return { status: "already_finalized", result: listing.result };
+    return { ok: true, endedNow: false, result: listing.result };
   }
   if (!isDue(listing, now)) {
-    return { status: "not_due", auctionEndsAt: listing.auctionEndsAt };
+    return { ok: false, reason: "not-due", auctionEndsAt: listing.auctionEndsAt };
   }
 
   const result = settle(listing.currentBid, listing.reservePrice);
@@ -98,7 +99,7 @@ async function finalizeCandidate(
   }
 
   await notifyAuctionEnded(listing.id, listing.auctionEndsAt, result, notificationUsers);
-  return { status: "finalized", result, auctionEndsAt: listing.auctionEndsAt };
+  return { ok: true, endedNow: true, result, auctionEndsAt: listing.auctionEndsAt };
 }
 
 export async function finalizeAuction(
@@ -107,7 +108,7 @@ export async function finalizeAuction(
 ): Promise<AuctionFinalization> {
   const listing = await getNativeRepositories().auctions.find(listingId);
 
-  if (!listing) return { status: "not_found" };
+  if (!listing) return { ok: false, reason: "not-found" };
   return finalizeCandidate(listing, now);
 }
 
@@ -132,7 +133,7 @@ export async function finalizeExpiredAuctions(
       logger.error("auction.scheduled_finalization_failed", outcome.reason, {
         listingId: candidates[index]?.id,
       });
-    } else if (outcome.value.status === "finalized") {
+    } else if (outcome.value.ok && outcome.value.endedNow) {
       finalized += 1;
     } else {
       skipped += 1;

@@ -1,73 +1,67 @@
-// The Review module: Review decisions, the review queue and
-// the rule for who can see a Listing before Approval.
+// The Review module: Review decisions and the review queue.
 
 import type { z } from "@/domain/schemas/zod";
-import type { Listing } from "@/domain/types/database";
 import type { ReviewStatus } from "@/prisma/native/listing-authoring";
 import { authoringTransactionOptions, isTransactionContention } from "@/prisma/native/transaction-errors";
 import type { listingDecisionSchema } from "@/domain/schemas/listing-review";
 import { getNativeRepositories, withNativeTransaction } from "@/server/platform/native-repositories";
-import { requireAdmin } from "@/server/auth/admin";
-import { ApiRequestError } from "@/server/platform/api-request";
+import { checkAdmin } from "@/server/auth/admin";
 import { auctionPhase } from "@/domain/auction/auction-lifecycle";
-import { isPublicListing } from "@/domain/listing/listing-review-rules";
 import { listingCapabilities } from "@/domain/listing/listing-capabilities";
 
 // The visibility rule, Approval requirement and Review labels live in
-// domain/listing/listing-review-rules, which has no server dependencies so
-// client code can use them too. The same rule as a database filter lives in
-// the data layer (prisma/listing-visibility).
-
-const refusals = {
-  missing: "Listing not found.",
-  notUpcoming: "Only upcoming listings can be reviewed.",
-  stale: "This listing changed. Reload and review the latest version.",
-} as const;
-
-type ReviewableListing = Pick<Listing, "status" | "reviewStatus">;
-
-export function canViewListing(listing: ReviewableListing & { userId: string }, user: { id: string; role?: string | null } | null) {
-  return isPublicListing(listing) || Boolean(user && (listing.userId === user.id || user.role === "ADMIN"));
-}
+// domain/listing/listing-review-rules, and who may see a Listing before
+// Approval in domain/listing/listing-capabilities (canViewListing). Neither has
+// server dependencies, so client code can use them too. The same rule as a
+// database filter lives in the data layer (prisma/listing-visibility).
 
 const reviewQueuePageSize = 20;
 
+// Pages rely on these reads to authorize themselves.
 export async function getReviewQueue(page = 1, filter: ReviewStatus = "PENDING") {
-  await requireAdmin();
+  const access = await checkAdmin();
+  if (!access.ok) return access;
   const listings = await getNativeRepositories().listingAuthoring.reviewQueue(page, filter);
-  return { listings: listings.slice(0, reviewQueuePageSize), hasMore: listings.length > reviewQueuePageSize };
+  return { ok: true, listings: listings.slice(0, reviewQueuePageSize), hasMore: listings.length > reviewQueuePageSize } as const;
 }
 
 export async function getListingReview(id: string) {
-  const admin = await requireAdmin();
+  const access = await checkAdmin();
+  if (!access.ok) return access;
   const listing = await getNativeRepositories().listingAuthoring.reviewDetail(id);
-  if (!listing) throw new ApiRequestError(404, refusals.missing);
+  if (!listing) return { ok: false, reason: "not-found" } as const;
   const now = Date.now();
-  return { ...listing, phase: auctionPhase(listing, now).phase, canReview: listingCapabilities(listing, admin, now).review.allowed };
+  return { ok: true, listing: { ...listing, phase: auctionPhase(listing, now).phase, canReview: listingCapabilities(listing, access.user, now).review.allowed } } as const;
 }
+
+type Reviewer = { id: string; name: string | null; role?: string | null };
+export type ReviewRefusal = { ok: false; reason: "not-found" | "not-admin" | "not-upcoming" | "stale" };
+export type ReviewOutcome = { ok: true; reviewStatus: ReviewStatus; reviewRevision: number } | ReviewRefusal;
+
+const refuse = (reason: ReviewRefusal["reason"]): ReviewRefusal => ({ ok: false, reason });
 
 // Transaction contention means another change reached the Listing first, so
 // the administrator gets the same reload refusal as for a stale revision.
-export async function reviewListing(id: string, input: z.output<typeof listingDecisionSchema>) {
-  const admin = await requireAdmin();
+export async function reviewListing(reviewer: Reviewer, id: string, input: z.output<typeof listingDecisionSchema>): Promise<ReviewOutcome> {
   try {
-    return await recordDecision(admin, id, input);
+    return await recordDecision(reviewer, id, input);
   } catch (error) {
-    if (isTransactionContention(error)) throw new ApiRequestError(409, refusals.stale);
+    if (isTransactionContention(error)) return refuse("stale");
     throw error;
   }
 }
 
-function recordDecision(admin: Awaited<ReturnType<typeof requireAdmin>>, id: string, input: z.output<typeof listingDecisionSchema>) {
-  return withNativeTransaction(async (tx) => {
+function recordDecision(reviewer: Reviewer, id: string, input: z.output<typeof listingDecisionSchema>) {
+  return withNativeTransaction(async (tx): Promise<ReviewOutcome> => {
     const now = new Date();
     const listing = await tx.listingAuthoring.find(id);
-    if (!listing) throw new ApiRequestError(404, refusals.missing);
-    if (!listingCapabilities(listing, admin, now.getTime()).review.allowed) throw new ApiRequestError(409, refusals.notUpcoming);
-    if (listing.reviewRevision !== input.revision) throw new ApiRequestError(409, refusals.stale);
+    if (!listing) return refuse("not-found");
+    const { review } = listingCapabilities(listing, reviewer, now.getTime());
+    if (!review.allowed) return refuse(review.reason);
+    if (listing.reviewRevision !== input.revision) return refuse("stale");
     const updated = await tx.listingAuthoring.setReview(id, input, now);
-    if (updated.count !== 1) throw new ApiRequestError(409, refusals.stale);
-    await tx.listingAuthoring.addReview(id, input, { id: admin.id, name: admin.name }, now);
-    return { reviewStatus: input.decision, reviewRevision: input.revision + 1 };
+    if (updated.count !== 1) return refuse("stale");
+    await tx.listingAuthoring.addReview(id, input, { id: reviewer.id, name: reviewer.name }, now);
+    return { ok: true, reviewStatus: input.decision, reviewRevision: input.revision + 1 };
   }, authoringTransactionOptions);
 }

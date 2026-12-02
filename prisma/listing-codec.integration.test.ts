@@ -107,7 +107,7 @@ describe.skipIf(!url)("every repository reads a stored Listing the same way", ()
       "auctions.find": async () => watchers(await native.auctions.find(id)),
       "engagement.find": () => native.engagement.find(id),
       "engagement.watchSnapshot": async () => (await native.engagement.watchSnapshot(id, watcher.toHexString()))?.listing,
-      "notificationEmails.listing": async () => watchers(await native.notificationEmails.listing(id)),
+      "notificationEmails.listing": () => native.notificationEmails.listing(id),
       "engagement.watchlist": async () =>
         (await native.engagement.watchlist(watcher.toHexString())).find((listing) => listing.id === id),
       "reads.listings.public": async () => watchers((await read.listings.public()).find((listing) => listing.id === id) ?? null),

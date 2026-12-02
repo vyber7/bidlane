@@ -57,13 +57,15 @@ import {
 import { listingSchema } from "@/domain/schemas/listing";
 import { POST as submit } from "@/app/api/new-listing/route";
 import { POST as review } from "@/app/api/admin/listings/[id]/review/route";
-import { PATCH as records } from "@/app/api/listing/[id]/vehicle-details/route";
-import { POST as cover } from "@/app/api/listing/[id]/cover-image/route";
-import { POST as photos } from "@/app/api/listing/[id]/photos/route";
+import { PATCH as correction } from "@/app/api/listing/[id]/route";
 import { GET as gallery } from "@/app/api/cloudinary-images/route";
 import { correctListing } from "@/server/listing/listing-correction";
 import { POST as start } from "@/app/api/auction-start/route";
 import { installServerTransport } from "@/server/realtime/server";
+import { listingCapabilities } from "@/domain/listing/listing-capabilities";
+import { isPublicListing } from "@/domain/listing/listing-review-rules";
+import { reviewStatuses } from "@/domain/listing/listing-codec";
+import { listingPredicates } from "./listing-guards";
 
 // Real-time updates reach the spy through the event channel's transport,
 // with the same wire arguments Pusher receives.
@@ -105,6 +107,17 @@ const request = (body: unknown) =>
     body: JSON.stringify(body),
   });
 const context = (id: string) => ({ params: Promise.resolve({ id }) });
+/** Sends a Correction through the Listing PATCH route, as the Listing editor does. */
+const correct = (
+  user: AuthUser,
+  id: string,
+  revision: number,
+  data: Partial<ReturnType<typeof validated>> = {},
+  coverImage?: string,
+) =>
+  asUser(user, () =>
+    correction(request({ revision, data: { ...validated(), ...data }, coverImage }), context(id)),
+  );
 const asUser = <T>(user: AuthUser | null, operation: () => T): T =>
   sessions.run(user ? { user: { email: user.email! } } : null, operation);
 
@@ -188,6 +201,16 @@ describe.skipIf(!url)(
       saveKey = randomUUID(),
       owner = seller,
     ) => createOwnedDraft(owner.id, { id, payload, saveKey });
+    const savedDraft = async (payload = complete) => {
+      const result = await createDraft(payload);
+      if (!result.ok) throw new Error(`Draft refused: ${result.reason}`);
+      return result.draft;
+    };
+    const submitted = async (id: string) => {
+      const result = await submitDraft(seller, id, 1);
+      if (!result.ok) throw new Error(`Submission refused: ${result.reason}`);
+      return result.listingId;
+    };
     const decide = (
       id: string,
       revision = 0,
@@ -207,6 +230,16 @@ describe.skipIf(!url)(
           context(id),
         ),
       );
+    const reviewQueue = async (page?: number) => {
+      const result = await asUser(admin, () => getReviewQueue(page));
+      if (!result.ok) throw new Error(`Review queue refused: ${result.reason}`);
+      return result;
+    };
+    const reviewDetail = async (id: string) => {
+      const result = await asUser(admin, () => getListingReview(id));
+      if (!result.ok) throw new Error(`Review detail refused: ${result.reason}`);
+      return result.listing;
+    };
     const openAuction = (id: string) =>
       asUser(seller, () =>
         start(
@@ -239,7 +272,7 @@ describe.skipIf(!url)(
     }
 
     it("persists incomplete drafts with BSON defaults and returns an explicit owner-free DTO", async () => {
-      const draft = await createDraft(emptyDraftPayload);
+      const draft = await savedDraft(emptyDraftPayload);
       expect(draft).toMatchObject({
         revision: 1,
         payload: emptyDraftPayload,
@@ -280,14 +313,14 @@ describe.skipIf(!url)(
       expect(
         await connection.database.collection("ListingDraft").countDocuments({}),
       ).toBe(1);
-      await expect(
-        createDraft(emptyDraftPayload, id, saveKey, other),
-      ).rejects.toMatchObject({ status: 404 });
+      expect(
+        await createDraft(emptyDraftPayload, id, saveKey, other),
+      ).toEqual({ ok: false, reason: "not-found" });
       expect(await repositories.drafts.owned(id, other.id)).toBeNull();
     });
 
     it("replays identical concurrent saves and rejects competing changes without losing a revision", async () => {
-      const draft = await createDraft(emptyDraftPayload);
+      const draft = await savedDraft(emptyDraftPayload);
       const payload = {
         ...emptyDraftPayload,
         details: { ...emptyDraftPayload.details, year: "not finished" },
@@ -297,15 +330,15 @@ describe.skipIf(!url)(
         updateDraft(seller.id, draft.id, save),
         updateDraft(seller.id, draft.id, save),
       ]);
-      expect(results[0].revision).toBe(2);
-      expect(results[1].revision).toBe(2);
-      await expect(
-        updateDraft(seller.id, draft.id, {
+      for (const result of results)
+        expect(result).toMatchObject({ ok: true, draft: { revision: 2 } });
+      expect(
+        await updateDraft(seller.id, draft.id, {
           ...save,
           payload: emptyDraftPayload,
         }),
-      ).rejects.toMatchObject({ status: 409 });
-      const competing = await Promise.allSettled([
+      ).toEqual({ ok: false, reason: "stale" });
+      const competing = await Promise.all([
         updateDraft(seller.id, draft.id, {
           revision: 2,
           saveKey: randomUUID(),
@@ -317,12 +350,11 @@ describe.skipIf(!url)(
           payload: complete,
         }),
       ]);
-      expect(
-        competing.filter((item) => item.status === "fulfilled"),
-      ).toHaveLength(1);
-      expect(
-        competing.find((item) => item.status === "rejected"),
-      ).toMatchObject({ reason: { status: 409 } });
+      expect(competing.filter((item) => item.ok)).toHaveLength(1);
+      expect(competing.find((item) => !item.ok)).toEqual({
+        ok: false,
+        reason: "stale",
+      });
       expect(
         (await repositories.drafts.owned(draft.id, seller.id))?.revision,
       ).toBe(3);
@@ -332,13 +364,15 @@ describe.skipIf(!url)(
       const id = new ObjectId().toHexString(),
         saveKey = randomUUID();
       await createDraft(complete, id, saveKey);
-      await expect(deleteDraft(other.id, id, 1)).rejects.toMatchObject({
-        status: 404,
+      expect(await deleteDraft(other.id, id, 1)).toEqual({
+        ok: false,
+        reason: "not-found",
       });
-      await expect(deleteDraft(seller.id, id, 2)).rejects.toMatchObject({
-        status: 409,
+      expect(await deleteDraft(seller.id, id, 2)).toEqual({
+        ok: false,
+        reason: "stale",
       });
-      await deleteDraft(seller.id, id, 1);
+      expect(await deleteDraft(seller.id, id, 1)).toEqual({ ok: true });
       expect(await repositories.drafts.owned(id, seller.id)).toBeNull();
       const tombstone = (await repositories.drafts.find(id))!;
       expect(tombstone).toMatchObject({
@@ -348,13 +382,14 @@ describe.skipIf(!url)(
       });
       expect(tombstone.deletedAt).toBeInstanceOf(Date);
       expect(() => serializeDraft(tombstone)).toThrow("Draft not found");
-      await expect(createDraft(complete, id, saveKey)).rejects.toMatchObject({
-        status: 409,
+      expect(await createDraft(complete, id, saveKey)).toEqual({
+        ok: false,
+        reason: "deleted",
       });
     });
 
     it("excludes absent draft markers while accepting explicit-null markers", async () => {
-      const draft = await createDraft();
+      const draft = await savedDraft();
       await connection.database
         .collection("ListingDraft")
         .updateOne(
@@ -376,7 +411,7 @@ describe.skipIf(!url)(
     it.each(["missing", "null"])(
       "preserves Prisma's read default for a %s draft revision without weakening write guards",
       async (kind) => {
-        const draft = await createDraft();
+        const draft = await savedDraft();
         await connection.database
           .collection("ListingDraft")
           .updateOne(
@@ -395,20 +430,19 @@ describe.skipIf(!url)(
               .findOne({ _id: new ObjectId(draft.id) }, { promoteLongs: false })
           )?.revision,
         ).toBe(kind === "missing" ? undefined : null);
-        await expect(
-          updateDraft(seller.id, draft.id, {
+        expect(
+          await updateDraft(seller.id, draft.id, {
             revision: 1,
             saveKey: randomUUID(),
             payload: complete,
           }),
-        ).rejects.toMatchObject({ status: 409 });
+        ).toEqual({ ok: false, reason: "stale" });
       },
     );
 
     it("submits a validated Draft with complete BSON defaults and relation keys", async () => {
-      const draft = await createDraft();
-      const listing = await submitDraft(seller, draft.id, 1);
-      expect(listing).toEqual({ id: listing.id });
+      const draft = await savedDraft();
+      const listing = { id: await submitted(draft.id) };
       const raw = await connection.database
         .collection("Listing")
         .findOne({ _id: new ObjectId(listing.id) }, { promoteLongs: false });
@@ -459,10 +493,10 @@ describe.skipIf(!url)(
     });
 
     it("submits concurrent requests once and replays only the ID even after verification is revoked", async () => {
-      const draft = await createDraft();
+      const draft = await savedDraft();
       const results = await Promise.all([
-        submitDraft(seller, draft.id, 1),
-        submitDraft(seller, draft.id, 1),
+        submitted(draft.id),
+        submitted(draft.id),
       ]);
       expect(results[0]).toEqual(results[1]);
       expect(
@@ -477,7 +511,7 @@ describe.skipIf(!url)(
       await connection.database
         .collection("Listing")
         .updateOne(
-          { _id: new ObjectId(results[0].id) },
+          { _id: new ObjectId(results[0]) },
           {
             $set: {
               status: "LIVE",
@@ -497,21 +531,22 @@ describe.skipIf(!url)(
         ),
       );
       expect(response.status).toBe(201);
-      expect(await response.json()).toEqual(results[0]);
-      await expect(
-        submitDraft(seller, draft.id, 2),
-      ).rejects.toMatchObject({ status: 409 });
-      await expect(
-        updateDraft(seller.id, draft.id, {
+      expect(await response.json()).toEqual({ id: results[0] });
+      expect(await submitDraft(seller, draft.id, 2)).toEqual({
+        ok: false,
+        reason: "stale",
+      });
+      expect(
+        await updateDraft(seller.id, draft.id, {
           revision: 1,
           saveKey: randomUUID(),
           payload: complete,
         }),
-      ).rejects.toMatchObject({ status: 409 });
+      ).toEqual({ ok: false, reason: "submitted" });
     });
 
     it("rolls back Listing creation if storing the Submission link fails", async () => {
-      const draft = await createDraft();
+      const draft = await savedDraft();
       await rejectWrites("ListingDraft", async () => {
         await expect(
           submitDraft(seller, draft.id, 1),
@@ -524,26 +559,29 @@ describe.skipIf(!url)(
             ?.publishedListingId,
         ).toBeNull();
       });
-      expect(await submitDraft(seller, draft.id, 1)).toHaveProperty(
-        "id",
-      );
+      expect(await submitDraft(seller, draft.id, 1)).toMatchObject({
+        ok: true,
+      });
     });
 
     it("does not submit stale, incomplete, unverified, or other-owner Drafts", async () => {
-      const draft = await createDraft(emptyDraftPayload);
-      await expect(
-        submitDraft(seller, draft.id, 1),
-      ).rejects.toMatchObject({ status: 400 });
-      await expect(
-        submitDraft(seller, draft.id, 2),
-      ).rejects.toMatchObject({ status: 409 });
-      await expect(
-        submitDraft(other, draft.id, 1),
-      ).rejects.toMatchObject({ status: 404 });
-      const full = await createDraft();
-      await expect(
-        submitDraft({ ...seller, emailVerified: null }, full.id, 1),
-      ).rejects.toMatchObject({ status: 403 });
+      const draft = await savedDraft(emptyDraftPayload);
+      expect(await submitDraft(seller, draft.id, 1)).toMatchObject({
+        ok: false,
+        reason: "incomplete",
+      });
+      expect(await submitDraft(seller, draft.id, 2)).toEqual({
+        ok: false,
+        reason: "stale",
+      });
+      expect(await submitDraft(other, draft.id, 1)).toEqual({
+        ok: false,
+        reason: "not-found",
+      });
+      const full = await savedDraft();
+      expect(
+        await submitDraft({ ...seller, emailVerified: null }, full.id, 1),
+      ).toEqual({ ok: false, reason: "unverified" });
       expect(
         await connection.database.collection("Listing").countDocuments({}),
       ).toBe(0);
@@ -551,7 +589,7 @@ describe.skipIf(!url)(
 
     it("arbitrates Submission against an edit or deletion without orphan Listings", async () => {
       for (const action of ["save", "delete"] as const) {
-        const draft = await createDraft();
+        const draft = await savedDraft();
         const outcomes = await Promise.allSettled([
           submitDraft(seller, draft.id, 1),
           action === "save"
@@ -563,7 +601,9 @@ describe.skipIf(!url)(
             : deleteDraft(seller.id, draft.id, 1),
         ]);
         expect(
-          outcomes.filter((item) => item.status === "fulfilled"),
+          outcomes.filter(
+            (item) => item.status === "fulfilled" && item.value.ok,
+          ),
         ).toHaveLength(1);
         const saved = (await repositories.drafts.find(draft.id))!;
         if (saved.publishedListingId)
@@ -605,7 +645,7 @@ describe.skipIf(!url)(
         serializeDraft((await repositories.drafts.owned(id, seller.id))!)
           .payload,
       ).toEqual(complete);
-      expect(await submitDraft(seller, id, 1)).toHaveProperty("id");
+      expect(await submitDraft(seller, id, 1)).toMatchObject({ ok: true });
     });
 
     it("rejects listing data sent without a Draft and starts a submitted Draft Awaiting review", async () => {
@@ -628,7 +668,7 @@ describe.skipIf(!url)(
         await connection.database.collection("Listing").countDocuments({}),
       ).toBe(0);
 
-      const draft = await createDraft();
+      const draft = await savedDraft();
       const response = await asUser(seller, () =>
         submit(request({ draftId: draft.id, revision: draft.revision })),
       );
@@ -723,9 +763,10 @@ describe.skipIf(!url)(
         .collection("User")
         .updateOne({ _id: new ObjectId(admin.id) }, { $set: { role: "USER" } });
       expect((await decide(listing.id)).status).toBe(403);
-      await expect(asUser(admin, () => getReviewQueue())).rejects.toMatchObject(
-        { status: 403 },
-      );
+      expect(await asUser(admin, () => getReviewQueue())).toEqual({
+        ok: false,
+        reason: "not-admin",
+      });
     });
 
     it("records one decision when administrators compete for the same revision", async () => {
@@ -749,7 +790,7 @@ describe.skipIf(!url)(
       ).toBe(1);
     });
 
-    it("invalidates approval for cover, records, and gallery edits and freezes them after auction start", async () => {
+    it("invalidates approval for a Correction of photos, cover and records and freezes Corrections after auction start", async () => {
       const listing = await repositories.listingAuthoring.create(
         seller.id,
         validated(),
@@ -766,13 +807,19 @@ describe.skipIf(!url)(
         bytes: 10,
         format: "jpg",
       });
-      expect(
-        (
-          await asUser(seller, () =>
-            cover(request({ url: coverUrl }), context(listing.id)),
-          )
-        ).status,
-      ).toBe(200);
+      const corrected = await correct(
+        seller,
+        listing.id,
+        1,
+        { images: [image, coverUrl], vin: "BCNR33-012345", vehicleRecords: [] },
+        coverUrl,
+      );
+      expect(corrected.status).toBe(200);
+      await expect(corrected.json()).resolves.toEqual({
+        saved: true,
+        reviewStatus: "PENDING",
+        reviewRevision: 2,
+      });
       expect(
         await connection.database
           .collection("Listing")
@@ -782,65 +829,17 @@ describe.skipIf(!url)(
         reviewRevision: Long.fromNumber(2),
         coverImage: coverUrl,
         images: [image, coverUrl],
+        vin: "BCNR33-012345",
       });
       expect((await decide(listing.id, 1)).status).toBe(409);
-      expect(
-        (
-          await asUser(seller, () =>
-            records(
-              request({ vin: "BCNR33-012345", vehicleRecords: [] }),
-              context(listing.id),
-            ),
-          )
-        ).status,
-      ).toBe(200);
-      const extra = coverUrl.replace("cover.jpg", "detail.jpg");
-      await repositories.assets.register({
-        id: "fixture:extra",
-        userId: seller.id,
-        listingId: listing.id,
-        kind: "PHOTO",
-        url: extra,
-        bytes: 10,
-        format: "jpg",
-      });
-      expect(
-        (
-          await asUser(seller, () =>
-            photos(request({ imageUrl: extra }), context(listing.id)),
-          )
-        ).status,
-      ).toBe(200);
-      expect(
-        (await repositories.listingAuthoring.find(listing.id))?.reviewRevision,
-      ).toBe(4);
       expect((await openAuction(listing.id)).status).toBe(409);
-      expect((await decide(listing.id, 4)).status).toBe(200);
+      expect((await decide(listing.id, 2)).status).toBe(200);
       expect((await openAuction(listing.id)).status).toBe(201);
-      expect(
-        (
-          await asUser(seller, () =>
-            cover(request({ url: image }), context(listing.id)),
-          )
-        ).status,
-      ).toBe(409);
-      expect(
-        (
-          await asUser(seller, () =>
-            records(
-              request({ vin: "", vehicleRecords: [] }),
-              context(listing.id),
-            ),
-          )
-        ).status,
-      ).toBe(409);
-      expect(
-        (
-          await asUser(seller, () =>
-            photos(request({ imageUrl: image }), context(listing.id)),
-          )
-        ).status,
-      ).toBe(409);
+      const frozen = await correct(seller, listing.id, 3, { images: [image] });
+      expect(frozen.status).toBe(409);
+      await expect(frozen.json()).resolves.toEqual({
+        error: "Listings cannot be edited after bidding opens.",
+      });
     });
 
     it.each(["missing", "null"] as const)(
@@ -865,10 +864,10 @@ describe.skipIf(!url)(
 
         const edited = await correctListing(
           { listingId: listing.id, sellerId: seller.id },
-          { kind: "details", revision: 0, data: { ...validated(), miles: 1200 } },
+          { revision: 0, data: { ...validated(), miles: 1200 } },
         );
-        expect(edited).toEqual({ changed: true, reviewStatus: "PENDING", reviewRevision: 1 });
-        expect(await asUser(admin, () => getListingReview(listing.id))).toMatchObject({
+        expect(edited).toEqual({ ok: true, reviewStatus: "PENDING", reviewRevision: 1 });
+        expect(await reviewDetail(listing.id)).toMatchObject({
           miles: 1200,
           reviewNote: null,
           reviewStatus: "PENDING",
@@ -881,7 +880,7 @@ describe.skipIf(!url)(
       },
     );
 
-    it("returns an Approved Listing to Awaiting review after every kind of Correction", async () => {
+    it("returns a Listing to Awaiting review after each Correction and hides its gallery until approved again", async () => {
       const listing = await repositories.listingAuthoring.create(
         seller.id,
         validated(),
@@ -898,51 +897,22 @@ describe.skipIf(!url)(
         format: "jpg",
       });
       const target = { listingId: listing.id, sellerId: seller.id };
-      const corrections = [
-        {
-          kind: "details",
+      expect((await decide(listing.id, 0, "CHANGES_REQUESTED")).status).toBe(200);
+      expect(
+        await correctListing(target, {
           revision: 1,
-          data: { ...validated(), miles: 1200, reservePrice: 50000 },
-        },
-        { kind: "records", vin: "BCNR33-012345", vehicleRecords: [] },
-        { kind: "galleryPhoto", url: detail },
-        { kind: "coverPhoto", url: detail },
-      ] as const;
-      for (const [index, correction] of corrections.entries()) {
-        const revision = index * 2;
-        expect(
-          (await decide(listing.id, revision, "CHANGES_REQUESTED")).status,
-        ).toBe(200);
-        expect(
-          await correctListing(
-            target,
-            correction.kind === "details"
-              ? { ...correction, revision: revision + 1 }
-              : correction,
-          ),
-        ).toEqual({
-          changed: true,
-          reviewStatus: "PENDING",
-          reviewRevision: revision + 2,
-        });
-        expect(
-          await connection.database
-            .collection("Listing")
-            .findOne(
-              { _id: new ObjectId(listing.id) },
-              { promoteLongs: false },
-            ),
-        ).toMatchObject({
-          reviewStatus: "PENDING",
-          reviewNote: null,
-          reviewRevision: Long.fromNumber(revision + 2),
-        });
-      }
+          data: { ...validated(), miles: 1200, reservePrice: 50000, vin: "BCNR33-012345", images: [image, detail] },
+          coverImage: detail,
+        }),
+      ).toEqual({ ok: true, reviewStatus: "PENDING", reviewRevision: 2 });
       expect(
         await connection.database
           .collection("Listing")
           .findOne({ _id: new ObjectId(listing.id) }, { promoteLongs: false }),
       ).toMatchObject({
+        reviewStatus: "PENDING",
+        reviewNote: null,
+        reviewRevision: Long.fromNumber(2),
         miles: Long.fromNumber(1200),
         reservePrice: Long.fromNumber(50000),
         year: Long.fromNumber(2020),
@@ -950,37 +920,16 @@ describe.skipIf(!url)(
         images: [image, detail],
         coverImage: detail,
       });
+      expect((await decide(listing.id, 2)).status).toBe(200);
+      const galleryRequest = () =>
+        new Request(
+          `http://localhost/api/cloudinary-images?folder=listing-${listing.id}`,
+        );
+      expect((await asUser(null, () => gallery(galleryRequest()))).status).toBe(200);
       expect(
-        await correctListing(target, { kind: "galleryPhoto", url: detail }),
-      ).toEqual({ changed: false, reviewStatus: "PENDING", reviewRevision: 8 });
-      expect((await decide(listing.id, 8)).status).toBe(200);
-      expect(
-        (
-          await asUser(null, () =>
-            gallery(
-              new Request(
-                `http://localhost/api/cloudinary-images?folder=listing-${listing.id}`,
-              ),
-            ),
-          )
-        ).status,
-      ).toBe(200);
-      await correctListing(target, {
-        kind: "records",
-        vin: "",
-        vehicleRecords: [],
-      });
-      expect(
-        (
-          await asUser(null, () =>
-            gallery(
-              new Request(
-                `http://localhost/api/cloudinary-images?folder=listing-${listing.id}`,
-              ),
-            ),
-          )
-        ).status,
-      ).toBe(404);
+        await correctListing(target, { revision: 3, data: validated() }),
+      ).toEqual({ ok: true, reviewStatus: "PENDING", reviewRevision: 4 });
+      expect((await asUser(null, () => gallery(galleryRequest()))).status).toBe(404);
     });
 
     it("prevents approval and auction start from racing past the same revision", async () => {
@@ -1029,12 +978,7 @@ describe.skipIf(!url)(
         { $unset: { status: "", reviewRevision: "" } },
       );
       const [edited, reviewed] = await Promise.all([
-        asUser(seller, () =>
-          records(
-            request({ vin: "BCNR33-012345", vehicleRecords: [] }),
-            context(listing.id),
-          ),
-        ),
+        correct(seller, listing.id, 0, { vin: "BCNR33-012345" }),
         decide(listing.id),
       ]);
       expect([200, 409]).toContain(edited.status);
@@ -1062,20 +1006,20 @@ describe.skipIf(!url)(
         openAuction(listing.id),
         correctListing(
           { listingId: listing.id, sellerId: seller.id },
-          { kind: "details", revision: 0, data: { ...validated(), miles: 1200 } },
+          { revision: 0, data: { ...validated(), miles: 1200 } },
         ),
       ]);
       expect(opened.status).toBe("fulfilled");
       if (opened.status === "rejected") throw opened.reason;
-      const detail = await asUser(admin, () => getListingReview(listing.id));
+      const detail = await reviewDetail(listing.id);
       if (opened.value.status === 201) {
-        expect(corrected).toMatchObject({ status: "rejected", reason: { status: 409 } });
+        expect(corrected).toMatchObject({ status: "fulfilled", value: { ok: false } });
         expect(detail).toMatchObject({
           phase: "open", canReview: false, miles: 1000, reviewStatus: "APPROVED", reviewRevision: 0,
         });
       } else {
         expect(opened.value.status).toBe(409);
-        expect(corrected).toMatchObject({ status: "fulfilled", value: { changed: true } });
+        expect(corrected).toMatchObject({ status: "fulfilled", value: { ok: true } });
         expect(detail).toMatchObject({
           phase: "upcoming", canReview: true, miles: 1200, reviewStatus: "PENDING", reviewRevision: 1,
         });
@@ -1088,16 +1032,7 @@ describe.skipIf(!url)(
         validated(),
         new Date(),
       );
-      expect(
-        (
-          await asUser(other, () =>
-            records(
-              request({ vin: "", vehicleRecords: [] }),
-              context(listing.id),
-            ),
-          )
-        ).status,
-      ).toBe(403);
+      expect((await correct(other, listing.id, 0)).status).toBe(403);
       const galleryRequest = () =>
         new Request(
           `http://localhost/api/cloudinary-images?folder=listing-${listing.id}`,
@@ -1114,40 +1049,18 @@ describe.skipIf(!url)(
       );
     });
 
-    it("keeps the twenty-photo limit and revision guard when gallery additions compete", async () => {
-      const images = Array.from({ length: 19 }, (_, index) =>
-        image.replace("car.jpg", `photo-${index}.jpg`),
-      );
+    it("saves one of two Corrections that compete for the same revision", async () => {
       const listing = await repositories.listingAuthoring.create(
         seller.id,
-        { ...validated(), images },
+        validated(),
         new Date(),
       );
-      const urls = [
-        image.replace("car.jpg", "new-a.jpg"),
-        image.replace("car.jpg", "new-b.jpg"),
-      ];
-      for (const [index, url] of urls.entries())
-        await repositories.assets.register({
-          id: `fixture:gallery-${index}`,
-          userId: seller.id,
-          listingId: listing.id,
-          kind: "PHOTO",
-          url,
-          bytes: 10,
-          format: "jpg",
-        });
       const responses = await Promise.all(
-        urls.map((imageUrl) =>
-          asUser(seller, () =>
-            photos(request({ imageUrl }), context(listing.id)),
-          ),
-        ),
+        [1100, 1200].map((miles) => correct(seller, listing.id, 0, { miles })),
       );
       expect(responses.map((item) => item.status).sort()).toEqual([200, 409]);
       const record = (await repositories.listingAuthoring.find(listing.id))!;
-      expect(record.images).toHaveLength(20);
-      expect(record.images.slice(0, 19)).toEqual(images);
+      expect([1100, 1200]).toContain(record.miles);
       expect(record.reviewRevision).toBe(1);
     });
 
@@ -1185,14 +1098,12 @@ describe.skipIf(!url)(
         { _id: new ObjectId(live.id) },
         { $set: { status: "LIVE" } },
       );
-      const first = await asUser(admin, () => getReviewQueue());
+      const first = await reviewQueue();
       expect(first.listings.map((item) => item.id)).toEqual(ids.slice(0, 20));
       expect(first.hasMore).toBe(true);
       expect(first.listings[0].user).toEqual({ name: "Seller" });
       expect(
-        (await asUser(admin, () => getReviewQueue(2))).listings.map(
-          (item) => item.id,
-        ),
+        (await reviewQueue(2)).listings.map((item) => item.id),
       ).toEqual(ids.slice(20));
       await connection.database
         .collection("Listing")
@@ -1207,14 +1118,77 @@ describe.skipIf(!url)(
           { id: admin.id, name: admin.name },
           new Date(base + index),
         );
-      const detail = await asUser(admin, () => getListingReview(ids[0]));
+      const detail = await reviewDetail(ids[0]);
       expect(detail.user).toEqual({ name: "Seller", email: seller.email });
       expect(detail).not.toHaveProperty("futureSecret");
       expect(detail.reviews).toHaveLength(50);
       expect(detail.reviews[0].revision).toBe(55);
-      await expect(
-        asUser(other, () => getListingReview(ids[0])),
-      ).rejects.toMatchObject({ status: 403 });
+      expect(await asUser(other, () => getListingReview(ids[0]))).toEqual({
+        ok: false,
+        reason: "not-admin",
+      });
+    });
+
+    it("accepts a guarded write exactly when the Listing capabilities allow it, for every stored shape", async () => {
+      const now = Date.now();
+      const hour = 3_600_000;
+      // Absent fields are left out of the stored document; null is stored as null.
+      const absent = Symbol("absent");
+      const auctions = {
+        "missing status": { status: absent },
+        "null status": { status: null },
+        Upcoming: { status: "UPCOMING" },
+        Open: { status: "LIVE", auctionStartsAt: new Date(now - hour), auctionEndsAt: new Date(now + hour), startingBid: Long.fromNumber(1000), bidIncrement: Long.fromNumber(100) },
+        Closing: { status: "LIVE", auctionStartsAt: new Date(now - 2 * hour), auctionEndsAt: new Date(now - hour) },
+        Sold: { status: "ENDED", result: "SOLD", auctionStartsAt: new Date(now - 2 * hour), auctionEndsAt: new Date(now - hour), currentBid: Long.fromNumber(1000), highestBidderId: new ObjectId(other.id) },
+        Unsold: { status: "ENDED", result: "RESERVE_NOT_MET", auctionStartsAt: new Date(now - 2 * hour), auctionEndsAt: new Date(now - hour) },
+      };
+      const reviews = { missing: absent, null: null, ...Object.fromEntries(reviewStatuses.map((status) => [status, status])) };
+      const revisions = { missing: absent, null: null, "0": Long.ZERO, "4": Long.fromNumber(4) };
+
+      const listings = connection.database.collection("Listing");
+      const shapes: { name: string; id: ObjectId }[] = [];
+      for (const [auction, fields] of Object.entries(auctions))
+        for (const [review, reviewStatus] of Object.entries(reviews))
+          for (const [revision, reviewRevision] of Object.entries(revisions)) {
+            const { id } = await repositories.listingAuthoring.create(seller.id, validated(), new Date(now));
+            const stored = { ...fields, reviewStatus, reviewRevision };
+            const set = Object.fromEntries(Object.entries(stored).filter(([, value]) => value !== absent));
+            const unset = Object.fromEntries(Object.entries(stored).filter(([, value]) => value === absent).map(([key]) => [key, ""]));
+            await listings.updateOne({ _id: new ObjectId(id) }, { $set: set, ...(Object.keys(unset).length && { $unset: unset }) });
+            shapes.push({ name: `${auction}, Review ${review}, revision ${revision}`, id: new ObjectId(id) });
+          }
+      expect(shapes).toHaveLength(7 * (reviewStatuses.length + 2) * 4);
+
+      const matches = async (id: ObjectId, predicate: object) =>
+        (await listings.countDocuments({ _id: id, ...predicate })) === 1;
+      const disagreements: string[] = [];
+      let allowed = 0;
+      for (const { name, id } of shapes) {
+        const listing = (await repositories.listingAuthoring.find(id.toHexString()))!;
+        const asSeller = listingCapabilities(listing, { id: seller.id }, now);
+        const asAdmin = listingCapabilities(listing, { id: admin.id, role: "ADMIN" }, now);
+        const checks = {
+          correct: [asSeller.correct.allowed, listingPredicates.correctable(listing)],
+          review: [asAdmin.review.allowed, listingPredicates.reviewable(listing)],
+          start: [asSeller.start.allowed, listingPredicates.startable(listing)],
+          public: [isPublicListing(listing), listingPredicates.public()],
+        } as const;
+        for (const [capability, [allows, predicate]] of Object.entries(checks)) {
+          if (allows) allowed++;
+          if (allows !== (await matches(id, predicate)))
+            disagreements.push(`${capability}: ${name} (capability ${allows ? "allows" : "refuses"})`);
+        }
+        // Another seller's Correction or start never matches.
+        const foreign = { ...listing, userId: other.id };
+        if ((await matches(id, listingPredicates.correctable(foreign))) ||
+          (await matches(id, listingPredicates.startable(foreign))))
+          disagreements.push(`foreign seller: ${name}`);
+      }
+      expect(disagreements).toEqual([]);
+      // Sanity: the table exercises both answers.
+      expect(allowed).toBeGreaterThan(0);
+      expect(allowed).toBeLessThan(shapes.length * 4);
     });
   },
 );

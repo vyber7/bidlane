@@ -1,6 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { z } from "@/domain/schemas/zod";
-import { apiErrorResponse, parseApiInput } from "@/server/platform/api-request";
 import { loginCredentialsSchema, registrationSchema, profileSchema } from "./account";
 import { passwordResetSchema } from "./password-reset";
 import { bidRequestSchema, commentRequestSchema } from "./auction";
@@ -121,18 +119,5 @@ describe("shared validation boundaries", () => {
 
   it("keeps existing JavaScript length limits for profile names", () => {
     expect(profileSchema.safeParse({ name: "😀".repeat(31), image: "" }).success).toBe(false);
-  });
-
-  it("converts request validation into the existing error envelope", async () => {
-    let error: unknown;
-    try {
-      parseApiInput(bidRequestSchema, { listingId: "bad", bidAmount: 1000 });
-    } catch (caught) {
-      error = caught;
-    }
-    const response = apiErrorResponse(error);
-    expect(response?.status).toBe(400);
-    await expect(response?.json()).resolves.toEqual({ error: "Invalid listing ID" });
-    expect(apiErrorResponse(new z.ZodError([]))).toBeNull();
   });
 });

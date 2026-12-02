@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 
+import { createElement } from "react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import type { BidWithAuthor, CommentWithAuthor } from "@/domain/types";
@@ -211,6 +214,93 @@ describe("auction state reconciliation", () => {
     act(() => vi.advanceTimersByTime(1000));
     expect(mocks.refresh).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("one shared view per Listing", () => {
+  it("keeps one Real-time subscription for a Listing however many components show it", () => {
+    const listing = makeListing();
+    const other = makeListing({ id: "other" });
+    renderHook(() => useAuction(other));
+    const oneView = realtime.listeners("listing:other");
+
+    renderHook(() => useAuction(listing));
+    renderHook(() => useAuction(listing, { viewerId: "buyer" }));
+    renderHook(() => useAuction(listing, { viewerId: "seller", bids: [], comments: [] }));
+    expect(realtime.listeners(`listing:${listing.id}`)).toBe(oneView);
+  });
+
+  it("shows a Real-time update to every component showing the Listing", () => {
+    const listing = makeListing();
+    const card = renderHook(() => useAuction(listing));
+    const row = renderHook(() => useAuction(listing, { viewerId: "buyer" }));
+    emit("new-bid", makeBid());
+    expect(card.result.current.listing.currentBid).toBe(12000);
+    expect(row.result.current.listing.currentBid).toBe(12000);
+    expect(row.result.current.display.headline).toBe(card.result.current.display.headline);
+  });
+
+  it("keeps each component's own Listing fields while sharing the Auction", () => {
+    const listing = makeListing();
+    const watched = { ...listing, isWatching: true };
+    const card = renderHook(() => useAuction(listing));
+    const row = renderHook(() => useAuction(watched));
+    emit("new-bid", makeBid());
+    expect(card.result.current.listing.isWatching).toBe(false);
+    expect(row.result.current.listing).toMatchObject({ isWatching: true, currentBid: 12000 });
+  });
+
+  it("refreshes after a Real-time update once, however many components show the Listing", () => {
+    const listing = makeListing();
+    renderHook(() => useAuction(listing));
+    renderHook(() => useAuction(listing));
+    emit("new-bid", makeBid());
+    act(() => vi.advanceTimersByTime(250));
+    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("hydration", () => {
+  const listing = makeListing({ currentBid: 12000 });
+  const bids = [makeBid({ id: "b1" })];
+  const comments = [makeComment({ id: "c1" })];
+  function Activity() {
+    const auction = useAuction(listing, { bids, comments });
+    return createElement("p", null, [auction.listing.currentBid, ...auction.bids.map(({ id }) => id), ...auction.comments.map(({ id }) => id)].join(" "));
+  }
+
+  it("shows the server's bids and comments on the first client render without a mismatch", async () => {
+    vi.stubGlobal("window", undefined);
+    const html = renderToString(createElement(Activity));
+    vi.unstubAllGlobals();
+    expect(html).toBe("<p>12000 b1 c1</p>");
+
+    // Another component's view of the Listing has already moved on.
+    renderHook(() => useAuction(listing));
+    emit("new-bid", makeBid({ id: "b2", amount: 13000 }));
+
+    const container = document.createElement("div");
+    container.innerHTML = html;
+    document.body.append(container);
+    const onRecoverableError = vi.fn();
+    const root = await act(async () => hydrateRoot(container, createElement(Activity), { onRecoverableError }));
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("13000");
+    expect(container.textContent).toContain("b2");
+    expect(container.textContent).toContain("b1");
+    expect(container.textContent).toContain("c1");
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it("includes bids and comments from the first render even when another component made the view", () => {
+    renderHook(() => useAuction(listing));
+    const renders: string[][] = [];
+    renderHook(() => {
+      const auction = useAuction(listing, { bids, comments });
+      renders.push([...auction.bids, ...auction.comments].map(({ id }) => id));
+    });
+    expect(renders[0]).toEqual(["b1", "c1"]);
   });
 });
 

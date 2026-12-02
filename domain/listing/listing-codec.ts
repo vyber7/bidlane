@@ -9,9 +9,17 @@
 import type { Listing } from "@/domain/types/database";
 import { readVehicleRecords } from "@/domain/schemas/vehicle-trust";
 
-const reviewStatuses = ["PENDING", "APPROVED", "CHANGES_REQUESTED"] as const;
+/**
+ * Every Review status, declared once. The codec, the repositories and the
+ * Review rules all read the status vocabulary from here.
+ */
+export const reviewStatuses = ["PENDING", "APPROVED", "CHANGES_REQUESTED"] as const;
 /** Where a submitted Listing stands in Review. */
 export type ReviewStatus = (typeof reviewStatuses)[number];
+
+export function isReviewStatus(value: unknown): value is ReviewStatus {
+  return typeof value === "string" && (reviewStatuses as readonly string[]).includes(value);
+}
 
 /** A stored Listing as every reader sees it, with legacy defaults applied. */
 export type DecodedListing = Omit<Listing, "reviewRevision" | "reviewStatus"> & {
@@ -56,8 +64,8 @@ const id: Read<string> = (value, field) => {
   return value;
 };
 const reviewStatus: Read<ReviewStatus> = (value, field) => {
-  if (typeof value !== "string" || !(reviewStatuses as readonly string[]).includes(value)) throw new StoredListingError(field, value);
-  return value as ReviewStatus;
+  if (!isReviewStatus(value)) throw new StoredListingError(field, value);
+  return value;
 };
 const json: Read<unknown> = (value) => value;
 

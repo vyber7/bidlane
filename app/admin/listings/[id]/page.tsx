@@ -4,7 +4,6 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getListingReview } from "@/server/listing/listing-review";
 import { reviewLabel, reviewLabels } from "@/domain/listing/listing-review-rules";
-import { ApiRequestError } from "@/server/platform/api-request";
 import { vehicleSpecificationFields } from "@/domain/listing/vehicle-details";
 import VehicleHistory from "@/app/components/VehicleHistory";
 import VehicleRecords from "@/app/components/VehicleRecords";
@@ -25,13 +24,12 @@ export const metadata: Metadata = { title: "Review Listing", robots: { index: fa
 export default async function ReviewPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^[a-f\d]{24}$/i.test(id)) notFound();
-  const listing = await getListingReview(id).catch((error: unknown) => {
-    if (error instanceof ApiRequestError) {
-      if (error.status === 401) redirect("/signin");
-      if (error.status === 403 || error.status === 404) notFound();
-    }
-    throw error;
-  });
+  const result = await getListingReview(id);
+  if (!result.ok) {
+    if (result.reason === "signed-out") redirect("/signin");
+    notFound();
+  }
+  const { listing } = result;
   const title = `${listing.year} ${listing.make} ${listing.model}`;
   return <div className="mx-auto max-w-6xl space-y-6 px-4 pb-12 pt-24 sm:px-6 lg:px-8">
     <Link href="/admin/listings" className="text-sm font-bold underline hover:text-amber-700"><span aria-hidden="true">←</span> Listing Reviews</Link>
@@ -45,8 +43,8 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
       ].map(([label, value]) => <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd className="mt-1 font-semibold">{value}</dd></div>)}</dl>
       <h3 className="mt-5 font-bold">Description</h3><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6">{listing.description}</p>
     </section>
-    <CoverImage key={`cover:${listing.reviewRevision}`} listingId={id} url={listing.coverImage || undefined} alt={`${title} cover photo`} />
-    <Gallery key={`gallery:${listing.reviewRevision}`} listingId={id} vehicleName={title} initialImages={listing.images} />
+    <CoverImage key={`cover:${listing.reviewRevision}`} url={listing.coverImage || undefined} alt={`${title} cover photo`} />
+    <Gallery key={`gallery:${listing.reviewRevision}`} vehicleName={title} initialImages={listing.images} />
     <VehicleHistory details={listing} />
     <VehicleRecords records={listing.vehicleRecords} />
     {listing.reviewNote && <p className="whitespace-pre-wrap break-words rounded-xl bg-amber-50 p-4 text-sm">Latest feedback: {listing.reviewNote}</p>}

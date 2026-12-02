@@ -264,10 +264,12 @@ page for regular users. Both paths authorize against the current database role;
 revocation applies on the next server request without signing out (an already
 open overview remains visible until refreshed).
 
-When adding admin tools, call `requireAdmin()` from `server/auth/admin.ts` at each
-server data or mutation entry point, before accessing privileged data. Do not
+When adding admin tools, call `checkAdmin()` from `server/auth/admin.ts` at each
+server data or mutation entry point, and stop on its refusal, before accessing
+privileged data. API routes use the route adapter's `admin` policy. Do not
 rely on navigation visibility, a layout, the proxy, or a role supplied by the
-browser/JWT. `getAdminOverview()` demonstrates the shared page/API pattern.
+browser/JWT. The admin page calls `getAdminOverview()`, which checks access itself; the
+API route calls `readAdminOverview()` behind the `admin` policy.
 
 ## Listing review and moderation
 
@@ -294,8 +296,9 @@ admin role, upcoming auction status, and expected revision. The decision and
 `ListingReview` audit entry (reviewer ID/name, decision, reason, revision, and
 timestamp) commit in one MongoDB transaction. Stale reviews and conflicting
 edits return `409`. `PATCH /api/listing/[id]` accepts `{ revision, data,
-coverImage }` from the owner to save and resubmit a complete corrected listing.
-Legacy VIN/record and photo mutation endpoints also invalidate approval.
+coverImage }` from the owner to save and resubmit a complete corrected listing,
+including its photos, cover, VIN and records. It is the only Correction
+endpoint and answers `{ saved, reviewStatus, reviewRevision }`.
 
 Before deploying, follow the [audited adoption flow](docs/prisma-8-migration.md#database-management-rehearsal) against the
 intended database to add the `ListingReview` collection/history index and the
@@ -318,7 +321,7 @@ The six new `Listing` fields are nullable so existing MongoDB documents remain r
 3. Accepted bids update the current price and highest bidder. A bid in the final two minutes sets the end time to **two minutes after that bid**.
 4. Finalization changes an expired live auction to `ENDED`. The result is `SOLD` when a bid exists and meets any reserve; otherwise it is `RESERVE_NOT_MET`.
 
-Public auction events use listing-specific channels (`listing-<id>`). Personal `watchlist-update` and `watching-update` events use the authenticated account's `private-user-<id>` channel, shared with notifications; the authorization endpoint denies other users' channels. Public `watcher-count-update` events contain only a listing ID and aggregate count. Auction finalization runs through a scheduled endpoint, and active listing pages also request finalization when their countdown reaches zero.
+Public auction events use listing-specific channels (`listing-<id>`). Personal `watching-update` events use the authenticated account's `private-user-<id>` channel, shared with notifications; the authorization endpoint denies other users' channels. Public `watcher-count-update` events contain only a listing ID and aggregate count. Auction finalization runs through a scheduled endpoint, and active listing pages also request finalization when their countdown reaches zero.
 
 Public listing data uses an explicit runtime field allowlist across the homepage, auction detail provider, sidebar cards, account watchlists, and serialized watch events. Browsers receive `isNoReserve`, `watcherCount`, and the current viewer's `isWatching` state instead of reserve amounts or watcher/viewer identity arrays. Public bid author and seller IDs remain available for bid history, leadership, and seller profiles. Seller editing data adds only authorized reserve and review fields; notification/finalization workers retain their private server-side records. New database fields are excluded from public payloads until explicitly allowed. Listing submission and published-draft replays return only the listing ID, preventing later replays from exposing accumulated activity. Deploy server and client changes together so old clients do not keep subscribing to the retired public watch-activity channels; a page reload loads the new subscriptions.
 
@@ -360,9 +363,10 @@ domain/
 server/
 ├── auction/         # Auction commands, Finalization, ending-soon reminders
 ├── auth/            # Auth config, sessions, email verification, password reset
+├── email/           # Email port, Resend adapter and in-memory fake
 ├── engagement/      # Comments and watchlist commands
 ├── listing/         # Submission, Review, Correction, seller profile
-├── notifications/   # In-app notifications and email delivery
+├── notifications/   # In-app notifications, notification and recovery email delivery
 ├── platform/        # Database client, repository entry points, logging, API helpers
 ├── queries/         # Page and route reads: auctions, bids, comments, current user, account data
 ├── quotas/          # Abuse, contact and upload rate limits
@@ -396,13 +400,13 @@ vitest.config.ts     # Test configuration
 | `/api/update-watchlist`         | POST      | Update the current user's watchlist                        |
 | `/api/listing-view`             | POST      | Record a listing view                                      |
 | `/api/uploads`                  | GET, POST | Check upload policy or upload one authorized file         |
-| `/api/cloudinary-images`        | GET, POST | Read saved listing images or attach an uploaded image      |
-| `/api/listing/[id]/cover-image` | POST      | Update a listing's cover image                             |
+| `/api/cloudinary-images`        | GET       | Read saved listing images                                  |
+| `/api/listing/[id]`             | PATCH     | Correct a listing and return it to review                  |
 | `/api/listing/[id]/completion` | GET, PATCH | Read shared progress or confirm a transaction step as the current participant |
 
-Image uploads use the authenticated `/api/uploads` endpoint with a server-enforced 4 MB cap, format restrictions, shared quotas, and ownership checks. New listings include the uploaded photo URLs in `/api/new-listing`; adding photos to an existing listing saves them through `/api/cloudinary-images`. The gallery renders saved images supplied by the listing page without a second image-list request.
+Image uploads use the authenticated `/api/uploads` endpoint with a server-enforced 4 MB cap, format restrictions, shared quotas, and ownership checks. New listings include the uploaded photo URLs in `/api/new-listing`; changing photos on an existing listing is a Correction, saved through `PATCH /api/listing/[id]`. The gallery renders saved images supplied by the listing page without a second image-list request.
 
-Application-owned API failures return JSON with an `error` string and an appropriate HTTP status. Malformed JSON, non-object bodies, and invalid fields return `400`; unexpected failures return `500` with a public message while details are logged on the server. Partial cron failures retain the batch summary and add an `error` string. NextAuth's authentication endpoints use their own protocol.
+Application-owned API failures return JSON with an `error` string and an appropriate HTTP status. Malformed JSON, non-object bodies, and invalid fields return `400`; unexpected failures return `500` with a public message while the error is logged on the server. Routes whose errors can carry personal data or secrets are the exception: they log only the error's type (see [ADR 0001](docs/adr/0001-four-code-layers.md)). They are `POST /api/account/verify-email`, `POST /api/verify-email`, `POST /api/forgot-password`, `POST /api/reset-password`, `POST /api/contact`, `POST /api/uploads`, `GET /api/cron/send-notification-emails` and `GET /api/cron/send-recovery-emails`. Partial cron failures retain the batch summary and add an `error` string. NextAuth's authentication endpoints use their own protocol.
 
 ### Post-auction completion
 
@@ -469,7 +473,7 @@ Public seller profiles at `/sellers/[id]` show the public name/photo, membership
 
 Listings support an optional seller-reported VIN/chassis identifier and up to ten labeled public records (PDF, JPG, PNG, WebP). Identifiers normalize to uppercase and accept older/imported chassis numbers; this is basic character/length validation, not VIN decoding, checksum verification, title checks, or proof of ownership. New records upload through BidLane’s authenticated server uploader with a strict 4 MB cap. The server signs Cloudinary requests and registers ownership before a URL can be saved. Existing saved records remain usable. Follow the [coordinated upload cutover guide](docs/upload-cutover.md) to disable the old unsigned preset after deployment. For PDFs, ensure Cloudinary allows PDF delivery in its security settings; see [Cloudinary’s PDF guide](https://cloudinary.com/documentation/ts_how_to_upload_manage_and_deliver_pdf_files). Remove personal details before uploading: files are public. Deleting a record from an unpublished listing removes its reference, not the underlying Cloudinary asset. Contact support for removal of personal information published by mistake.
 
-Sellers can edit VIN and records on upcoming listings via `PATCH /api/listing/[id]/vehicle-details`. Owner checks and a status-guarded write prevent edits once bidding opens. Existing listings show **Not provided** / **No records provided** for missing data. Uploaded records and vehicle details are explicitly labeled seller-provided and unauthenticated.
+Sellers can edit VIN and records on upcoming listings in the Listing editor, which saves them with the rest of the Correction through `PATCH /api/listing/[id]`. Owner checks and a status-guarded write prevent edits once bidding opens. Existing listings show **Not provided** / **No records provided** for missing data. Uploaded records and vehicle details are explicitly labeled seller-provided and unauthenticated.
 
 Before deploying, follow the [audited adoption flow](docs/prisma-8-migration.md#database-management-rehearsal) against the target database to create the `EmailVerification` collection and unique token-hash index, then deploy the updated contract and app together. The nullable `Listing.vin` and `Listing.vehicleRecords` fields need no backfill. MongoDB must support transactions. Verify a real email and a PDF/image upload after configuring the services; automated tests mock service delivery.
 

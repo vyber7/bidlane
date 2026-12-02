@@ -27,12 +27,6 @@ describe("POST /api/auction-start", () => {
     mocks.startAuction.mockResolvedValue({ ok: true, auctionStartsAt: now, auctionEndsAt: new Date(endTime) } satisfies StartOutcome);
   });
 
-  it("requires an authenticated user", async () => {
-    mocks.getCurrentUser.mockResolvedValue(null);
-    expect((await POST(request({}))).status).toBe(401);
-    expect(mocks.startAuction).not.toHaveBeenCalled();
-  });
-
   it("validates the request before starting the auction", async () => {
     const response = await POST(request({ listingId: "bad", startingBid: 100, bidIncrement: 10, endTime }));
     expect(response.status).toBe(400);

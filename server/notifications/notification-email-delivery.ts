@@ -2,13 +2,8 @@ import { randomUUID } from "node:crypto";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
 import type { NotificationEmailFinish } from "@/prisma/native/notification-emails";
 import { logger } from "@/server/platform/logger";
-import { buildOutbidEmail, type OutbidEmailPayload } from "@/domain/notifications/outbid-email";
-import {
-  EmailProviderError,
-  getEmailConfiguration,
-  sendOutbidEmail,
-  sendEmail,
-} from "./outbid-email";
+import { emailPolicy } from "@/domain/notifications/notifications";
+import { EmailProviderError, getEmailConfiguration, sendEmail } from "@/server/email/email";
 
 const MAX_ATTEMPTS = 8;
 const IDEMPOTENCY_WINDOW_MS = 23 * 60 * 60 * 1000;
@@ -40,27 +35,28 @@ export async function sendNotificationEmails(batchSize = 20) {
     if (claimed.count !== 1) continue;
     summary.checked += 1;
     const finish = (data: NotificationEmailFinish) => notificationEmails.finish(candidate.id, token, data);
+    const skip = async (reason: string) => {
+      await finish({ emailStatus: "SKIPPED", emailLastError: reason });
+      summary.skipped += 1;
+    };
+    const fail = async (reason: string) => {
+      await finish({ emailStatus: "FAILED", emailLastError: reason });
+      summary.failed += 1;
+    };
     try {
       const notification = await notificationEmails.find(candidate.id);
       if (!notification || notification.emailLockToken !== token) continue;
       if (notification.emailAttempts > MAX_ATTEMPTS) {
-        await finish({
-          emailStatus: "FAILED",
-          emailLastError: "attempts_exhausted",
-        });
-        summary.failed += 1;
+        await fail("attempts_exhausted");
         continue;
       }
-      const endingSoon = notification.eventKey.startsWith("ending-soon:");
-      if (
-        !notification.user?.email ||
-        (endingSoon ? notification.user.endingSoonEmailsEnabled : notification.user.outbidEmailsEnabled) === false
-      ) {
-        await finish({
-          emailStatus: "SKIPPED",
-          emailLastError: "email_disabled_or_missing",
-        });
-        summary.skipped += 1;
+      const policy = emailPolicy(notification.kind);
+      if (!policy) {
+        await skip("not_emailable");
+        continue;
+      }
+      if (!notification.user?.email || notification.user[policy.preference] === false) {
+        await skip("email_disabled_or_missing");
         continue;
       }
       // A provider may have accepted a timed-out request. Never resend after
@@ -70,63 +66,32 @@ export async function sendNotificationEmails(batchSize = 20) {
         now.getTime() - notification.emailFirstAttemptAt.getTime() >=
           IDEMPOTENCY_WINDOW_MS
       ) {
-        await finish({
-          emailStatus: "FAILED",
-          emailLastError: "idempotency_window_expired",
-        });
-        summary.failed += 1;
+        await fail("idempotency_window_expired");
         continue;
       }
-      let payload = notification.emailPayload as OutbidEmailPayload | null;
+      let payload = notification.emailPayload;
       if (payload && payload.to[0] !== notification.user.email) {
-        await finish({
-          emailStatus: "SKIPPED",
-          emailLastError: "recipient_changed",
-        });
-        summary.skipped += 1;
+        await skip("recipient_changed");
         continue;
       }
-      if (!payload || endingSoon) {
-        const listing = notification.emailListingId
-          ? await notificationEmails.listing(notification.emailListingId)
-          : null;
-        if (
-          notification.readAt ||
-          !listing ||
-          listing.status !== "LIVE" ||
-          !listing.auctionEndsAt ||
-          listing.auctionEndsAt <= now ||
-          (!endingSoon && listing.highestBidderId === notification.userId) ||
-          (endingSoon && !listing.watchersIds.includes(notification.userId) && !listing.biddersIds.includes(notification.userId) && listing.highestBidderId !== notification.userId)
-        ) {
-          await finish({
-            emailStatus: "SKIPPED",
-            emailLastError: "alert_no_longer_relevant",
-          });
-          summary.skipped += 1;
-          continue;
-        }
-        if (!payload) {
-          payload = buildOutbidEmail({
-            ...config,
-            to: notification.user.email,
-            vehicle: `${listing.year} ${listing.make} ${listing.model}`,
-            listingId: listing.id,
-            endingSoon,
-          });
-          // Freeze the recipient and content before HTTP. Retries must use the
-          // same payload as well as the same provider idempotency key.
-          const prepared = await notificationEmails.prepare(candidate.id, token, payload, now);
-          if (prepared.count !== 1) continue;
-        }
+      // Relevance is checked on every attempt, so a retry never emails about
+      // an Auction that is no longer Open.
+      const listing = notification.emailListingId
+        ? await notificationEmails.listing(notification.emailListingId)
+        : null;
+      const attempt = { userId: notification.userId, read: notification.readAt !== null, retry: payload !== null };
+      if (!listing || !policy.isRelevant(listing, attempt, now)) {
+        await skip("alert_no_longer_relevant");
+        continue;
       }
-      const providerId = endingSoon
-        ? await sendEmail(config.apiKey, payload, `ending-soon/${notification.id}`)
-        : await sendOutbidEmail(
-            config.apiKey,
-            payload,
-            notification.id,
-          );
+      if (!payload) {
+        payload = policy.email(listing, { ...config, to: notification.user.email });
+        // Freeze the recipient and content before HTTP. Retries must use the
+        // same payload as well as the same provider idempotency key.
+        const prepared = await notificationEmails.prepare(candidate.id, token, payload, now);
+        if (prepared.count !== 1) continue;
+      }
+      const providerId = await sendEmail(payload, `${policy.namespace}/${notification.id}`);
       const completed = await finish({
         emailStatus: "SENT",
         emailSentAt: new Date(),

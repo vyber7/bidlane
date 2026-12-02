@@ -14,18 +14,11 @@ import {
 import Link from "next/link";
 import { GoStar, GoStarFill } from "react-icons/go";
 import useWatchlist from "@/app/hooks/useWatchlist";
-import { transactionHref } from "@/domain/listing/transaction-completion";
-import { transactionAccess } from "@/domain/listing/listing-capabilities";
 
 const AuctionStatusBar: React.FC = () => {
   const { listing, bids, comments, remainingMs, timeLeft, viewerId, display, finalization } = useAuctionView();
-  const { watching, isUpdating, toggle } = useWatchlist({
-    listingId: listing.id,
-    userId: viewerId,
-    initialWatching: listing.isWatching,
-  });
+  const { watching, toggle } = useWatchlist({ listing, userId: viewerId });
 
-  const transaction = transactionAccess(listing, viewerId);
   const owner = viewerId === listing.userId;
   const { headline, price, result } = display;
   const live = display.bucket === "live";
@@ -45,7 +38,7 @@ const AuctionStatusBar: React.FC = () => {
             {display.timer === "countdown" && <span aria-hidden="true">● </span>}{headline}
           </span>
           {!owner && !ended && (
-            <button type="button" onClick={toggle} disabled={isUpdating} aria-pressed={watching}
+            <button type="button" onClick={toggle} aria-pressed={watching}
               aria-label="Watch this auction"
               className="rounded-lg p-2 text-2xl text-amber-400 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 disabled:opacity-50">
               {watching ? <GoStarFill aria-hidden="true" /> : <GoStar aria-hidden="true" />}
@@ -74,12 +67,6 @@ const AuctionStatusBar: React.FC = () => {
         ) : display.message ? (
           <p className="text-sm leading-6 text-slate-400">{display.message}</p>
         ) : null}
-        {transaction?.canComplete && (
-          <div className="space-y-3">
-            <Link href={transactionHref(listing.id)} className="block rounded-xl bg-amber-400 px-4 py-3 text-center text-sm font-bold text-slate-950 transition hover:bg-amber-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400">{transaction.role === "seller" ? "View Sale Details" : "View Purchase Details"}</Link>
-            <p className="text-xs leading-5 text-slate-400">Contact the {transaction.role === "seller" ? "buyer" : "seller"} to agree payment, paperwork, and pickup.</p>
-          </div>
-        )}
         <div className="flex flex-wrap gap-5 text-sm text-slate-400">
           {display.bucket !== "upcoming" && <Link href="#bids" className="flex items-center gap-2 tabular-nums hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"><FaHashtag aria-hidden="true" />{formatCount(bids.length, "bid")}</Link>}
           <Link href="#comments" className="flex items-center gap-2 tabular-nums hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"><FaRegCommentAlt aria-hidden="true" />{formatCount(comments.length, "comment")}</Link>

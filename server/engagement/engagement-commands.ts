@@ -1,8 +1,8 @@
 import { getNativeRepositories, withNativeTransaction } from "@/server/platform/native-repositories";
 import { engagementTransactionOptions, isTransactionContention } from "@/prisma/native/transaction-errors";
-import { enforceAbuseLimit } from "@/server/quotas/abuse-limits";
-import { assertOwnedAssets } from "@/server/uploads/uploaded-assets";
-import { canViewListing } from "@/server/listing/listing-review";
+import { type AbuseLimitRejection, checkAbuseLimit } from "@/server/quotas/abuse-limits";
+import { type AssetRejection, checkOwnedAssets } from "@/server/uploads/uploaded-assets";
+import { canViewListing } from "@/domain/listing/listing-capabilities";
 import { isPublicListing } from "@/domain/listing/listing-review-rules";
 import { commentNotifications } from "@/domain/notifications/notifications";
 import { saveNotifications } from "@/server/notifications/notifications";
@@ -17,8 +17,8 @@ import type { CommentEvent } from "@/domain/types/auction-events";
 // typed outcome. Routes only parse requests and map rejections to HTTP.
 //
 // Every command reports transaction contention as the "busy" rejection. The
-// abuse quota and uploaded-image ownership checks keep their shared modules'
-// own error modes and propagate.
+// abuse quota's and uploaded-image ownership refusals are reported as the
+// command's own.
 
 // ---------------------------------------------------------------------------
 // Post a comment
@@ -35,15 +35,18 @@ export type CommentRejection =
   | "not-found"
   /** The Listing isn't public, or left public view before the comment committed. */
   | "not-public"
+  | AssetRejection
   | "busy";
 
 export type CommentOutcome =
   | { ok: true; comment: CommentEvent }
-  | { ok: false; reason: CommentRejection };
+  | { ok: false; reason: CommentRejection }
+  | ({ ok: false } & AbuseLimitRejection);
 
 export async function postComment(request: CommentRequest, now: () => Date = () => new Date()): Promise<CommentOutcome> {
   const { author, listingId, body, image } = request;
-  await enforceAbuseLimit("comment", author.id);
+  const quota = await checkAbuseLimit("comment", author.id);
+  if (!quota.ok) return quota;
 
   let outcome;
   try {
@@ -51,7 +54,10 @@ export async function postComment(request: CommentRequest, now: () => Date = () 
       const listing = await tx.engagement.find(listingId);
       if (!listing) return { ok: false, reason: "not-found" } as const;
       if (!isPublicListing(listing)) return { ok: false, reason: "not-public" } as const;
-      if (image) await assertOwnedAssets({ userId: author.id, kind: "PHOTO", urls: [image], listingId });
+      if (image) {
+        const assets = await checkOwnedAssets({ userId: author.id, kind: "PHOTO", urls: [image], listingId });
+        if (!assets.ok) return assets;
+      }
 
       const createdAt = now();
       // Touch first: it only matches a public Listing, so approval changing
@@ -124,10 +130,8 @@ async function publishWatch({ watcher, listingId, watching }: WatchRequest) {
   // Never send real-time updates for a Listing removed from public view.
   if (!snapshot || !isPublicListing({ status: snapshot.listing.status, reviewStatus: snapshot.reviewStatus })) return;
 
-  const viewerChannel = userChannel(watcher.id);
   await publish("watchlist.realtime_update_failed", [
-    { channel: viewerChannel, event: "watchlist-update", payload: { listingId, userId: watcher.id, watching } },
-    { channel: viewerChannel, event: "watching-update", payload: { listing: serializeListing(snapshot.listing), watching } },
+    { channel: userChannel(watcher.id), event: "watching-update", payload: { listing: serializeListing(snapshot.listing), watching } },
     { channel: listingChannel(listingId), event: "watcher-count-update", payload: { listingId, watcherCount: snapshot.listing.watcherCount } },
   ], context);
 }

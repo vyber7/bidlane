@@ -5,8 +5,9 @@ import { TransactionRetryLimitError } from "@/prisma/native/transaction-errors";
 // Data behaviour is tested against real MongoDB in
 // prisma/native/auctions.integration.test.ts. These cover only the retry and
 // contention policy, which needs failures a local replica set cannot force.
-const mocks = vi.hoisted(() => ({ transaction: vi.fn() }));
+const mocks = vi.hoisted(() => ({ transaction: vi.fn(), abuseLimit: vi.fn() }));
 vi.mock("@/server/platform/native-repositories", () => ({ withNativeTransaction: mocks.transaction }));
+vi.mock("@/server/quotas/abuse-limits", () => ({ checkAbuseLimit: mocks.abuseLimit }));
 
 import { installFakeRealtime, type FakeRealtime } from "@/server/realtime/testing";
 import { placeBid, startAuction } from "./auction-commands";
@@ -21,6 +22,16 @@ beforeEach(() => { vi.clearAllMocks(); realtime = installFakeRealtime(); });
 afterEach(() => realtime.uninstall());
 
 describe("auction command retry policy", () => {
+
+  it.each([
+    { ok: false, reason: "rate-limited", retryAfter: 30 },
+    { ok: false, reason: "unavailable" },
+  ] as const)("refuses a new bid the bid quota refuses ($reason)", async (refusal) => {
+    mocks.abuseLimit.mockResolvedValue(refusal);
+    mocks.transaction.mockImplementation((work) => work({ bidSubmissions: { find: async () => null } }));
+    await expect(placeBid(bid)).resolves.toEqual(refusal);
+    expect(mocks.abuseLimit).toHaveBeenCalledWith("bid", bid.bidder.id);
+  });
 
   it("rereads a duplicate request key in a new transaction and replays the winner", async () => {
     const response = { bid: { id: "winning-bid" }, currentBid: 1000, auctionEndsAt: new Date().toISOString() };

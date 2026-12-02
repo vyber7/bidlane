@@ -44,6 +44,19 @@ describe("/api/cloudinary-images", () => {
     expect((await GET(new Request(`http://localhost/api/cloudinary-images?folder=${folder}`))).status).toBe(404);
   });
 
+  it("answers a missing Listing like a hidden one", async () => {
+    mocks.findUnique.mockResolvedValue(null);
+    const response = await GET(new Request(`http://localhost/api/cloudinary-images?folder=${folder}`));
+    expect(response.status).toBe(404);
+    await expect(response.json()).resolves.toEqual({ error: "Listing not found" });
+  });
+
+  it.each(["", "?folder=all"])("rejects the search %j as an invalid folder", async (search) => {
+    const response = await GET(new Request(`http://localhost/api/cloudinary-images${search}`));
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({ error: "Invalid listing image folder" });
+  });
+
   it("no longer accepts gallery additions, which go through the Listing", async () => {
     expect(await import("./route")).not.toHaveProperty("POST");
   });

@@ -15,7 +15,7 @@ import {
 import type { AuctionBid } from "@/domain/types/account";
 import { formatAmount, formatPrice, formatCount } from "@/domain/utils/format";
 import AccountTabs, { updateAccountUrl } from "./AccountTabs";
-import useTrackedAuctions from "./useTrackedAuctions";
+import { useAuctionViews } from "@/app/hooks/useAuction";
 import { auctionStanding } from "@/domain/account/bid-summaries";
 
 type Tab = "active" | "wins" | "past";
@@ -23,9 +23,9 @@ type Tab = "active" | "wins" | "past";
 const BidsAndWinsDashboard = ({ bids: loaded, currentUserId }: { bids: AuctionBid[]; currentUserId: string }) => {
   // Each row follows its Auction's Real-time updates, so an Auction that is
   // finalized while the page is open moves to Wins or Past Bids.
-  const { trackers, current } = useTrackedAuctions(loaded.map((bid) => bid.auction));
+  const fileAuction = useAuctionViews(loaded.map((bid) => bid.auction));
   const bids = loaded.map((bid): AuctionBid => {
-    const { listing, group } = current(bid.auction);
+    const { listing, group } = fileAuction(bid.auction);
     return { ...bid, ...auctionStanding(listing, group, currentUserId) };
   });
   const active = bids.filter((bid) => bid.group === "live");
@@ -49,7 +49,6 @@ const BidsAndWinsDashboard = ({ bids: loaded, currentUserId }: { bids: AuctionBi
 
   return (
     <section className="overflow-hidden rounded-md bg-white shadow-md shadow-gray-400">
-      {trackers}
       <div className="border-b border-gray-200 px-5 py-5 sm:px-6">
         <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
           <div>

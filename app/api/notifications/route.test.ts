@@ -25,8 +25,10 @@ beforeEach(() => {
 describe("notification API", () => {
   it("requires a session before reading or changing any notification", async () => {
     mocks.user.mockResolvedValue(null);
-    expect((await get()).status).toBe(401);
-    expect((await patch({ ids: [id] })).status).toBe(401);
+    for (const response of [await get(), await patch({ ids: [id] })]) {
+      expect(response.status).toBe(401);
+      await expect(response.json()).resolves.toEqual({ error: "Please sign in to continue." });
+    }
     expect(mocks.findMany).not.toHaveBeenCalled();
     expect(mocks.updateMany).not.toHaveBeenCalled();
   });
@@ -60,7 +62,9 @@ describe("notification API", () => {
   it("rejects invalid and other-account cursors", async () => {
     expect((await get("?cursor=bad")).status).toBe(400);
     mocks.findFirst.mockResolvedValue(null);
-    expect((await get(`?cursor=${id}`)).status).toBe(400);
+    const response = await get(`?cursor=${id}`);
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({ error: "Invalid notification cursor" });
     expect(mocks.findMany).not.toHaveBeenCalled();
   });
 
@@ -81,6 +85,14 @@ describe("notification API", () => {
   it.each([{}, { ids: [] }, { ids: ["bad"] }, { ids: Array(101).fill(id) }, { all: true }, { all: true, before: "bad" }, { all: true, before: "2099-01-01" }, { all: true, ids: [id], before: createdAt.toISOString() }])("rejects invalid read request %j", async (body) => {
     expect((await patch(body)).status).toBe(400);
     expect(mocks.updateMany).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ ids: ["bad"] }, "Provide notification IDs or an all-read cutoff"],
+    [{ all: true, before: "bad" }, "Invalid notification cutoff"],
+    [{ all: true, before: "2099-01-01" }, "Invalid notification cutoff"],
+  ])("explains why read request %j is invalid", async (body, error) => {
+    await expect((await patch(body)).json()).resolves.toEqual({ error });
   });
 
   it("returns a retryable error without reporting a read when persistence fails", async () => {

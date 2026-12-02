@@ -27,15 +27,15 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: mocks.refresh }),
   useSearchParams: () => new URLSearchParams(mocks.search),
 }));
-vi.mock("next-auth/react", () => ({ useSession: () => ({ data: { user: { name: "Buyer" } } }) }));
 vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() }, toast: { success: vi.fn(), error: vi.fn() } }));
 import { installFakeRealtime } from "@/server/realtime/testing";
 
 let uninstallRealtime = () => {};
 beforeEach(() => { uninstallRealtime = installFakeRealtime().uninstall; });
 afterEach(() => uninstallRealtime());
-vi.mock("@/app/hooks/useWatchlist", () => ({
-  default: () => ({ watching: false, isUpdating: false, toggle: vi.fn() }),
+vi.mock("@/app/hooks/useWatchlist", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/app/hooks/useWatchlist")>(),
+  default: () => ({ watching: false, toggle: vi.fn() }),
 }));
 
 beforeEach(() => {
@@ -125,7 +125,7 @@ describe("shared auction views", () => {
       <AuctionProvider listing={listing} bids={[]} comments={[]} viewerId="buyer">
         <AuctionStatusBar />
         <Bids sellerName="Seller" emailVerified />
-        <Comments signedIn />
+        <Comments />
       </AuctionProvider>
     );
     const input = screen.getByRole("spinbutton", { name: "Your bid amount in dollars" });
@@ -146,7 +146,7 @@ describe("shared auction views", () => {
       <AuctionProvider listing={updated} bids={bids} comments={comments} viewerId="buyer">
         <AuctionStatusBar />
         <Bids sellerName="Seller" emailVerified />
-        <Comments signedIn />
+        <Comments />
       </AuctionProvider>
     );
     const { rerender } = render(view());
@@ -212,7 +212,7 @@ describe("shared auction views", () => {
   it.each([null, "", "   "])("renders anonymous comments safely for a missing author name (%s)", (name) => {
     render(
       <AuctionProvider listing={makeListing()} bids={[]} comments={[makeComment({ user: { name } })]}>
-        <Comments signedIn />
+        <Comments />
       </AuctionProvider>
     );
     expect(screen.getByText("User")).toBeDefined();
@@ -222,7 +222,7 @@ describe("shared auction views", () => {
   it("renders comments whose author record has been removed", () => {
     render(
       <AuctionProvider listing={makeListing()} bids={[]} comments={[makeComment({ user: null })]}>
-        <Comments signedIn />
+        <Comments />
       </AuctionProvider>
     );
     expect(screen.getByText("User")).toBeDefined();
@@ -232,7 +232,7 @@ describe("shared auction views", () => {
     const listing = makeListing();
     render(
       <AuctionProvider listing={listing} bids={[]} comments={[]}>
-        <Comments signedIn={false} />
+        <Comments />
       </AuctionProvider>
     );
     const href = screen.getByRole("link", { name: "Sign In to Comment" }).getAttribute("href")!;
@@ -243,8 +243,8 @@ describe("shared auction views", () => {
 
   it("validates comments inline, preserves failed drafts, and announces a successful retry", async () => {
     render(
-      <AuctionProvider listing={makeListing()} bids={[]} comments={[]}>
-        <Comments signedIn />
+      <AuctionProvider listing={makeListing()} bids={[]} comments={[]} viewerId="buyer">
+        <Comments />
       </AuctionProvider>
     );
     const input = screen.getByRole("textbox", { name: "Your Comment" });
@@ -284,7 +284,7 @@ describe("shared auction views", () => {
     }));
     render(
       <AuctionProvider listing={makeListing()} bids={[]} comments={[...comments].reverse()}>
-        <Comments signedIn={false} />
+        <Comments />
       </AuctionProvider>
     );
     const entries = screen.getAllByRole("listitem");

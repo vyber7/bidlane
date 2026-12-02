@@ -43,12 +43,13 @@ vi.mock("@/server/queries/getSession", () => ({
 import { authOptions } from "@/server/auth/auth-config";
 import { decodeSessionToken } from "@/server/auth/session-token";
 import getCurrentUser from "@/server/queries/getCurrentUser";
-import { requireAdmin } from "@/server/auth/admin";
+import { checkAdmin } from "@/server/auth/admin";
 import { POST as register } from "@/app/api/register/route";
 import { PATCH as profile } from "@/app/api/account/profile/route";
 import { PATCH as preferences } from "@/app/api/account/notification-preferences/route";
 import { resetHash, resetPassword } from "@/server/auth/password-reset";
 import { changeAdminRole } from "@/scripts/admin-role.mjs";
+import { installFakeEmail, type FakeEmail } from "@/server/email/testing";
 
 const load = createRequire(import.meta.url);
 const core = join(dirname(load.resolve("next-auth")), "core");
@@ -77,6 +78,7 @@ describe.skipIf(!url)(
   "native authentication on a local MongoDB replica set",
   () => {
     let connection: DatabaseV8;
+    let email: FakeEmail;
     let repositories: NativeRepositories;
     let localUrl: string;
     beforeAll(async () => {
@@ -109,10 +111,12 @@ describe.skipIf(!url)(
       state.session = null;
       vi.stubEnv("NEXTAUTH_SECRET", secret);
       vi.stubEnv("NEXTAUTH_URL", "https://bidlane.net");
-      vi.stubEnv("RESEND_API_KEY", "local-test-no-email-sent");
-      vi.stubEnv("EMAIL_FROM", "BidLane <alerts@bidlane.net>");
+      email = installFakeEmail({ from: "BidLane <alerts@bidlane.net>" });
     });
-    afterEach(() => vi.unstubAllEnvs());
+    afterEach(() => {
+      email.uninstall();
+      vi.unstubAllEnvs();
+    });
     afterAll(async () => {
       if (connection) {
         await connection.database.dropDatabase();
@@ -404,7 +408,7 @@ describe.skipIf(!url)(
         sessionVersion: "",
         usedAt: null,
       });
-      await resetPassword(reset, "a new long password");
+      expect(await resetPassword(reset, "a new long password")).toEqual({ ok: true });
       expect(await decodeSessionToken({ secret, token })).toBeNull();
       await expect(login()).rejects.toThrow("Invalid Credentials");
       const fresh = await credentials.options!.authorize!(
@@ -422,14 +426,14 @@ describe.skipIf(!url)(
         hashedPassword: "hash",
       });
       state.session = { user: { email: user.email!, role: "ADMIN" } };
-      await expect(requireAdmin()).rejects.toMatchObject({ status: 403 });
+      expect(await checkAdmin()).toEqual({ ok: false, reason: "not-admin" });
       await expect(
         changeAdminRole(["grant", "owner@example.com"], connection.database),
       ).rejects.toThrow("Account not found");
       await changeAdminRole(["grant", user.email!], connection.database);
-      expect((await requireAdmin()).role).toBe("ADMIN");
+      expect(await checkAdmin()).toMatchObject({ ok: true, user: { role: "ADMIN" } });
       await changeAdminRole(["revoke", user.email!], connection.database);
-      await expect(requireAdmin()).rejects.toMatchObject({ status: 403 });
+      expect(await checkAdmin()).toEqual({ ok: false, reason: "not-admin" });
       const updated = await profile(
         request({
           name: "Updated",

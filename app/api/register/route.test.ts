@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({ limit: vi.fn(),
   findEmail: vi.fn(),
 }));
 
-vi.mock("@/server/quotas/abuse-limits", () => ({ enforceAbuseLimit: mocks.limit }));
+vi.mock("@/server/quotas/abuse-limits", () => ({ checkAbuseLimit: mocks.limit }));
 vi.mock("bcrypt", () => ({ default: { hash: mocks.hash } }));
 vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({ users: { create: mocks.create, emailExists: mocks.findEmail } }) }));
 vi.mock("@/server/platform/logger", () => ({
@@ -15,7 +15,6 @@ vi.mock("@/server/platform/logger", () => ({
 }));
 
 import { POST } from "./route";
-import { ApiRequestError } from "@/server/platform/api-request";
 
 function request(body: unknown) {
   return new Request("http://localhost/api/register", {
@@ -27,17 +26,30 @@ function request(body: unknown) {
 
 describe("POST /api/register", () => {
   it("enforces the shared quota before hashing or creating an account", async () => {
-    mocks.limit.mockRejectedValueOnce(new ApiRequestError(429, "Wait", 60));
+    mocks.limit.mockResolvedValueOnce({ ok: false, reason: "rate-limited", retryAfter: 60 });
     const response = await POST(request({ name: "Driver", email: "driver@example.com", password: "a long password" }));
     expect(response.status).toBe(429); expect(response.headers.get("retry-after")).toBe("60");
     expect(mocks.hash).not.toHaveBeenCalled(); expect(mocks.create).not.toHaveBeenCalled();
+  });
+  it("refuses registration while the quota is unavailable", async () => {
+    mocks.limit.mockResolvedValueOnce({ ok: false, reason: "unavailable" });
+    const response = await POST(request({ name: "Driver", email: "driver@example.com", password: "a long password" }));
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toEqual({ error: "This action is temporarily unavailable. Please try again later." });
+    expect(mocks.hash).not.toHaveBeenCalled(); expect(mocks.create).not.toHaveBeenCalled();
+  });
+  it("keeps an unexpected failure private", async () => {
+    mocks.create.mockRejectedValueOnce(new Error("private database details"));
+    const response = await POST(request({ name: "Driver", email: "driver@example.com", password: "a long password" }));
+    expect(response.status).toBe(500);
+    await expect(response.json()).resolves.toEqual({ error: "Unable to create account" });
   });
   it("bounds the registration body before hashing", async () => {
     expect((await POST(request({ name: "x".repeat(8192) }))).status).toBe(413);
     expect(mocks.hash).not.toHaveBeenCalled();
   });
   beforeEach(() => {
-    vi.clearAllMocks(); mocks.limit.mockResolvedValue(undefined);
+    vi.clearAllMocks(); mocks.limit.mockResolvedValue({ ok: true });
     mocks.findEmail.mockResolvedValue(null);
     mocks.hash.mockResolvedValue("bcrypt-secret");
     mocks.create.mockResolvedValue({
