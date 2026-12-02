@@ -1,27 +1,16 @@
-import { NextResponse } from "next/server";
 import { finalizeExpiredAuctions } from "@/server/auction/auction-finalization";
-import { logger } from "@/server/platform/logger";
-import { errorResponse } from "@/server/platform/api-request";
+import { route } from "@/app/api/route-adapter";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(req: Request) {
-  const cronSecret = process.env.CRON_SECRET;
-  if (
-    !cronSecret ||
-    req.headers.get("authorization") !== `Bearer ${cronSecret}`
-  ) {
-    return errorResponse("Unauthorized", 401);
-  }
-
-  try {
-    const summary = await finalizeExpiredAuctions();
-    if (summary.failed > 0) {
-      return NextResponse.json({ ...summary, error: "Some auctions could not be finalized" }, { status: 500 });
-    }
-    return NextResponse.json(summary);
-  } catch (error) {
-    logger.error("auction.finalization_batch_failed", error);
-    return errorResponse("Error finalizing auctions", 500);
-  }
-}
+export const GET = route({
+  signIn: "scheduled-job",
+  run: async () => ({ ok: true as const, summary: await finalizeExpiredAuctions() }),
+  refusals: {},
+  respond: ({ summary }) =>
+    Response.json(
+      summary.failed > 0 ? { ...summary, error: "Some auctions could not be finalized" } : summary,
+      { status: summary.failed > 0 ? 500 : 200 },
+    ),
+  failure: { event: "auction.finalization_batch_failed", message: "Error finalizing auctions" },
+});

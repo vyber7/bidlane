@@ -25,6 +25,11 @@ export const auctionStartRequestSchema = z.object({
   }),
 });
 
+/** A request that names only a Listing, such as asking for Finalization or recording a view. */
+export const listingRequestSchema = z.object({
+  listingId: listingIdSchema,
+});
+
 /** A user's request to add a Listing to, or remove it from, their Watchlist. */
 export const watchlistRequestSchema = z.object({
   listingId: listingIdSchema,

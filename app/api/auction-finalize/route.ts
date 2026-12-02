@@ -1,36 +1,15 @@
-import { NextResponse } from "next/server";
-import {
-  ApiRequestError,
-  apiErrorResponse,
-  readJsonObject,
-  errorResponse,
-  requireListingId,
-} from "@/server/platform/api-request";
+import { listingRequestSchema } from "@/domain/schemas/auction";
 import { finalizeAuction } from "@/server/auction/auction-finalization";
-import { logger } from "@/server/platform/logger";
+import { route } from "@/app/api/route-adapter";
 
-export async function POST(req: Request) {
-  try {
-    const body = await readJsonObject(req);
-
-    const listingId = requireListingId(body.listingId);
-    const finalization = await finalizeAuction(listingId);
-
-    if (finalization.status === "not_found") {
-      throw new ApiRequestError(404, "Listing not found");
-    }
-    if (finalization.status === "not_due") {
-      throw new ApiRequestError(
-        409,
-        "Auction cannot end before its scheduled time"
-      );
-    }
-
-    return NextResponse.json(finalization);
-  } catch (error) {
-    const response = apiErrorResponse(error);
-    if (response) return response;
-    logger.error("auction.finalize_failed", error);
-    return errorResponse("Error finalizing auction", 500);
-  }
-}
+export const POST = route({
+  signIn: "none",
+  body: { schema: listingRequestSchema },
+  run: ({ body }) => finalizeAuction(body.listingId),
+  refusals: {
+    "not-found": [404, "Listing not found"],
+    "not-due": [409, "Auction cannot end before its scheduled time"],
+  },
+  respond: (finalization) => Response.json(finalization),
+  failure: { event: "auction.finalize_failed", message: "Error finalizing auction" },
+});
