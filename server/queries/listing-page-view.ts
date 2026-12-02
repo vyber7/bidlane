@@ -4,6 +4,7 @@ import { toPublicListing, toSellerListing, type DecodedListing, type PublicListi
 import { listingCapabilities } from "@/domain/listing/listing-capabilities";
 import { isApproved, isPublicListing, reviewLabel, type ReviewLabel } from "@/domain/listing/listing-review-rules";
 import { transactionHref } from "@/domain/listing/transaction-completion";
+import { listingIdSchema } from "@/domain/schemas/common";
 import type { CurrentUser } from "@/domain/types";
 
 // The Listing page view: everything on the Listing page that depends on who
@@ -32,11 +33,9 @@ export interface ListingPageView {
   transaction: { role: "buyer" | "seller"; href: string } | null;
 }
 
-const isListingId = (id: string) => /^[a-f\d]{24}$/i.test(id);
-
 /** One Listing snapshot per request, shared by the page view and the page metadata. */
 export const findListingSnapshot = cache(async (id: string) =>
-  isListingId(id) ? getReadRepositories().listings.find(id) : null);
+  listingIdSchema.safeParse(id).success ? getReadRepositories().listings.find(id) : null);
 
 const reviewCopy = {
   approved: "Your listing is public and the seller can start the auction. Changes will require another review.",

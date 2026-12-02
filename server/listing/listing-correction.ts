@@ -14,7 +14,7 @@ export type CorrectionTarget = { listingId: string; sellerId: string };
  */
 export type Correction = z.output<typeof listingCorrectionSchema>;
 
-export type CorrectionRefusal = { ok: false; reason: "not-found" | "not-owner" | "not-correctable" | "stale" | AssetRejection };
+export type CorrectionRefusal = { ok: false; reason: "not-found" | "not-seller" | "not-correctable" | "stale" | AssetRejection };
 export type CorrectionOutcome =
   | { ok: true; reviewStatus: ReviewStatus; reviewRevision: number }
   | CorrectionRefusal;
@@ -22,7 +22,7 @@ export type CorrectionOutcome =
 /** What the seller is told when the Listing itself refuses the Correction. */
 export const correctionRefusalMessages = {
   "not-found": "Listing not found.",
-  "not-owner": "Only the seller can edit this listing.",
+  "not-seller": "Only the seller can edit this listing.",
   "not-correctable": "Listings cannot be edited after bidding opens.",
   stale: "This listing changed. Reload before editing again.",
 } as const satisfies Record<Exclude<CorrectionRefusal["reason"], AssetRejection>, string>;
@@ -39,7 +39,7 @@ export async function correctListing({ listingId, sellerId }: CorrectionTarget, 
   const listing = await repository.find(listingId);
   if (!listing) return refuse("not-found");
   const { correct } = listingCapabilities(listing, { id: sellerId }, Date.now());
-  if (!correct.allowed) return refuse(correct.reason === "not-seller" ? "not-owner" : "not-correctable");
+  if (!correct.allowed) return refuse(correct.reason === "not-seller" ? correct.reason : "not-correctable");
   if (revision !== listing.reviewRevision) return refuse("stale");
 
   const assets = await checkListingAssets(sellerId, data, { images: listing.images, vehicleRecords: listing.vehicleRecords, listingId });

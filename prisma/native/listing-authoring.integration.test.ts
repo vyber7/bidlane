@@ -65,7 +65,7 @@ import { installServerTransport } from "@/server/realtime/server";
 import { listingCapabilities } from "@/domain/listing/listing-capabilities";
 import { isPublicListing } from "@/domain/listing/listing-review-rules";
 import { reviewStatuses } from "@/domain/listing/listing-codec";
-import { listingWritePredicates } from "./listing-guards";
+import { listingPredicates } from "./listing-guards";
 
 // Real-time updates reach the spy through the event channel's transport,
 // with the same wire arguments Pusher receives.
@@ -1169,10 +1169,10 @@ describe.skipIf(!url)(
         const asSeller = listingCapabilities(listing, { id: seller.id }, now);
         const asAdmin = listingCapabilities(listing, { id: admin.id, role: "ADMIN" }, now);
         const checks = {
-          correct: [asSeller.correct.allowed, listingWritePredicates.correctable(listing)],
-          review: [asAdmin.review.allowed, listingWritePredicates.reviewable(listing)],
-          start: [asSeller.start.allowed, listingWritePredicates.startable(listing)],
-          public: [isPublicListing(listing), listingWritePredicates.public()],
+          correct: [asSeller.correct.allowed, listingPredicates.correctable(listing)],
+          review: [asAdmin.review.allowed, listingPredicates.reviewable(listing)],
+          start: [asSeller.start.allowed, listingPredicates.startable(listing)],
+          public: [isPublicListing(listing), listingPredicates.public()],
         } as const;
         for (const [capability, [allows, predicate]] of Object.entries(checks)) {
           if (allows) allowed++;
@@ -1181,8 +1181,8 @@ describe.skipIf(!url)(
         }
         // Another seller's Correction or start never matches.
         const foreign = { ...listing, userId: other.id };
-        if ((await matches(id, listingWritePredicates.correctable(foreign))) ||
-          (await matches(id, listingWritePredicates.startable(foreign))))
+        if ((await matches(id, listingPredicates.correctable(foreign))) ||
+          (await matches(id, listingPredicates.startable(foreign))))
           disagreements.push(`foreign seller: ${name}`);
       }
       expect(disagreements).toEqual([]);

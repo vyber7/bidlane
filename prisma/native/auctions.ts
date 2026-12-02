@@ -1,6 +1,6 @@
 import { Long, ObjectId, type ClientSession, type Db } from "mongodb";
 import type { AcceptedBidResponse } from "@/domain/types/auction-events";
-import { listingWritePredicates } from "./listing-guards";
+import { listingPredicates } from "./listing-guards";
 import { decodeListing, listingProjection, type ListingField, type ReviewStatus } from "@/domain/listing/listing-codec";
 
 type AuctionDocument = {
@@ -111,7 +111,7 @@ export function auctionRepositories(database: Db, session?: ClientSession) {
         const result = await listings.updateOne(
           {
             _id: new ObjectId(listing.id),
-            ...listingWritePredicates.startable(listing),
+            ...listingPredicates.startable(listing),
           },
           {
             $set: {

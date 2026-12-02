@@ -34,7 +34,7 @@ describe("PATCH a Listing (Correction)", () => {
 
   it.each([
     ["not-found", 404, "Listing not found."],
-    ["not-owner", 403, "Only the seller can edit this listing."],
+    ["not-seller", 403, "Only the seller can edit this listing."],
     ["not-correctable", 409, "Listings cannot be edited after bidding opens."],
     ["stale", 409, "This listing changed. Reload before editing again."],
     ["file-not-uploaded", 400, "Use files uploaded through your BidLane account."],

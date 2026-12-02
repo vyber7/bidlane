@@ -1,4 +1,4 @@
-// The stored write predicates behind the Listing capabilities. Each one is the
+// The stored predicates behind the Listing capabilities. Each one is the
 // database half of a capability in domain/listing/listing-capabilities: a
 // guarded write matches exactly the stored Listings whose capability allows
 // the action, which the Listing-authoring integration test checks for every
@@ -22,7 +22,7 @@ function upcomingRevision({ reviewRevision }: CheckedListing) {
   };
 }
 
-export const listingWritePredicates = {
+export const listingPredicates = {
   /** The `correct` capability: the seller's Listing, still Upcoming at the checked revision. */
   correctable: (listing: SellerListing) => ({
     userId: new ObjectId(listing.userId),
@@ -32,9 +32,9 @@ export const listingWritePredicates = {
   reviewable: (listing: CheckedListing) => upcomingRevision(listing),
   /** The `start` capability: a correctable Listing that has Approval. */
   startable: (listing: SellerListing) => ({
-    ...listingWritePredicates.correctable(listing),
+    ...listingPredicates.correctable(listing),
     ...approvedFilter(),
   }),
-  /** isPublicListing: the Listings buyers may see, comment on and watch. */
+  /** isPublicListing: the Listings buyers may see, comment on and watch. Guards writes and filters reads. */
   public: () => publicListingFilter.native(),
 };

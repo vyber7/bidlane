@@ -15,7 +15,7 @@ export const PATCH = route({
   run: ({ user, params, body }) => correctListing({ listingId: params.id, sellerId: user.id }, body),
   refusals: {
     "not-found": refusal(404, "not-found"),
-    "not-owner": refusal(403, "not-owner"),
+    "not-seller": refusal(403, "not-seller"),
     "not-correctable": refusal(409, "not-correctable"),
     stale: refusal(409, "stale"),
     ...assetRefusals,

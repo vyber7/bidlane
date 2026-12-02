@@ -6,6 +6,7 @@ import { correctionRefusalMessages } from "@/server/listing/listing-correction";
 import { MAX_UPLOAD_BODY_BYTES, MAX_UPLOAD_BYTES, MAX_UPLOAD_SIZE_LABEL, UPLOAD_KINDS } from "@/domain/uploads/upload-policy";
 import { checkUploadLimit } from "@/server/quotas/upload-rate-limit";
 import { saveUploadedFile } from "@/server/uploads/server-upload";
+import { readBoundedBody } from "@/app/api/request-body";
 import { route } from "@/app/api/route-adapter";
 
 // Public, credential-free readiness contract for the coordinated cutover.
@@ -20,27 +21,13 @@ export const GET = route({
 const tooLarge = { ok: false, reason: "too-large" } as const;
 const invalid = (message: string) => ({ ok: false, reason: "invalid-upload", message }) as const;
 
-/** Counts actual streamed bytes; Content-Length can be absent or dishonest. */
 async function readForm(request: Request) {
   const contentType = request.headers.get("content-type") ?? "";
   if (!/^multipart\/form-data\s*;/i.test(contentType) || !request.body) return invalid("Choose a file to upload.");
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let length = 0;
+  const read = await readBoundedBody(request, MAX_UPLOAD_BODY_BYTES);
+  if (!read.ok) return read;
   try {
-    while (true) {
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      length += chunk.value.byteLength;
-      if (length > MAX_UPLOAD_BODY_BYTES) {
-        await reader.cancel();
-        return tooLarge;
-      }
-      chunks.push(chunk.value);
-    }
-  } finally { reader.releaseLock(); }
-  try {
-    return { ok: true, form: await new Response(Buffer.concat(chunks), { headers: { "Content-Type": contentType } }).formData() } as const;
+    return { ok: true, form: await new Response(read.bytes, { headers: { "Content-Type": contentType } }).formData() } as const;
   } catch { return invalid("Invalid file upload."); }
 }
 
@@ -92,7 +79,7 @@ export const POST = route({
   failure: {
     event: "upload.request_failed",
     message: "Uploads are temporarily unavailable. Please try again later.",
-    // Errors here may carry file contents or provider credentials.
+    // Errors here may carry the user's file or provider credentials.
     private: true,
   },
 });

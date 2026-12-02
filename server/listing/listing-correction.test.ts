@@ -81,7 +81,7 @@ describe("a refused Correction", () => {
     expect(await correctListing(target, correction())).toEqual({ ok: false, reason: "not-found" });
   });
   it("is refused for anyone but the seller, even an administrator", async () => {
-    expect(await correctListing({ listingId, sellerId: "admin" }, correction())).toEqual({ ok: false, reason: "not-owner" });
+    expect(await correctListing({ listingId, sellerId: "admin" }, correction())).toEqual({ ok: false, reason: "not-seller" });
     expect(listing()).toEqual(saved());
   });
   it("is refused once bidding opens", async () => {

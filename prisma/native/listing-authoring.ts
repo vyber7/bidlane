@@ -11,7 +11,7 @@ import type { z } from "@/domain/schemas/zod";
 import type { listingDecisionSchema } from "@/domain/schemas/listing-review";
 
 import { upcomingFilter } from "../listing-visibility";
-import { listingWritePredicates } from "./listing-guards";
+import { listingPredicates } from "./listing-guards";
 
 export type { ReviewStatus };
 type Decision = z.output<typeof listingDecisionSchema>;
@@ -258,7 +258,7 @@ export function listingAuthoringRepository(
       const updated = await collection.updateOne(
         {
           _id: new ObjectId(id),
-          ...listingWritePredicates.reviewable({ reviewRevision: input.revision }),
+          ...listingPredicates.reviewable({ reviewRevision: input.revision }),
         },
         {
           $set: {
@@ -314,7 +314,7 @@ export function listingAuthoringRepository(
       const updated = await collection.updateOne(
         {
           _id: new ObjectId(id),
-          ...listingWritePredicates.correctable({ userId, reviewRevision: revision }),
+          ...listingPredicates.correctable({ userId, reviewRevision: revision }),
         },
         {
           $set: {
