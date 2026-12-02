@@ -13,7 +13,10 @@ const inFlight = new Map<string, Promise<unknown>>();
 const listingListeners = new Map<string, Set<(event: "started" | "settled") => void>>();
 const getServerPending = () => false;
 
-function requestFinalization(listingId: string, key: string) {
+const requestKey = (listingId: string, deadline: string) => `${listingId}:${deadline}`;
+
+function requestFinalization(listingId: string, deadline: string) {
+  const key = requestKey(listingId, deadline);
   const pending = inFlight.get(key);
   if (pending) return pending;
 
@@ -37,7 +40,8 @@ export default function useAuctionFinalization({ listingId, deadline, closing, r
   closing: boolean;
   refresh: () => void;
 }) {
-  const key = `${listingId}:${deadline?.toISOString() ?? ""}`;
+  const deadlineId = deadline?.toISOString() ?? "";
+  const key = requestKey(listingId, deadlineId);
   const requested = useRef<string | null>(null);
 
   const subscribe = useCallback((onChange: () => void) => {
@@ -63,20 +67,20 @@ export default function useAuctionFinalization({ listingId, deadline, closing, r
   useEffect(() => {
     if (!closing || requested.current === key) return;
     requested.current = key;
-    void requestFinalization(listingId, key).catch((error: unknown) => {
+    void requestFinalization(listingId, deadlineId).catch((error: unknown) => {
       if (requested.current === key) requested.current = null;
       logger.warn("auction.auto_finalize_client_failed", { listingId, error: String(error) });
     });
-  }, [closing, key, listingId]);
+  }, [closing, deadlineId, key, listingId]);
 
   const retry = useCallback(async () => {
     try {
-      await requestFinalization(listingId, key);
+      await requestFinalization(listingId, deadlineId);
     } catch (error) {
       logger.error("auction.finalize.client_failed", error, { listingId });
       toast.error(getApiErrorMessage(error, "The auction results could not be finalized. Please try again."));
     }
-  }, [key, listingId]);
+  }, [deadlineId, listingId]);
 
   return { finalizing, retry };
 }

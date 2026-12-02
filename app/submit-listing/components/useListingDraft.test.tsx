@@ -48,6 +48,46 @@ describe("listing draft autosave", () => {
     rerender({ data: emptyDraftPayload }); await tick();
     expect(mocks.patch.mock.calls[0][1].payload).toEqual(emptyDraftPayload);
   });
+  it("saves corrected input after a definitive validation refusal", async () => {
+    const saved = dto(payload("Original"));
+    mocks.patch.mockRejectedValueOnce({ isAxiosError: true, response: { status: 400 } });
+    const { result, rerender } = renderHook(({ data }) => useListingDraft(data, saved, false), {
+      initialProps: { data: payload("Rejected") },
+    });
+    await tick();
+    expect(result.current.status).toBe("error");
+
+    rerender({ data: payload("Corrected") });
+    await tick();
+    expect(mocks.patch).toHaveBeenCalledTimes(2);
+    expect(mocks.patch).toHaveBeenLastCalledWith(`/api/listing-drafts/${id}`, expect.objectContaining({
+      revision: 1, payload: payload("Corrected"),
+    }));
+    expect(result.current.status).toBe("saved");
+  });
+  it("keeps the attempted revision if an uncertain Submission retry is unauthenticated", async () => {
+    const saved = dto(payload("Reviewed"));
+    mocks.post
+      .mockRejectedValueOnce(new Error("Connection lost"))
+      .mockRejectedValueOnce({ isAxiosError: true, response: { status: 401 } })
+      .mockResolvedValueOnce({ data: { id: "listing" } });
+    const { result, rerender } = renderHook(({ data }) => useListingDraft(data, saved, false), {
+      initialProps: { data: saved.payload },
+    });
+    await act(async () => { await expect(result.current.submit(saved.payload)).rejects.toThrow("Connection lost"); });
+    await act(async () => { await expect(result.current.submit(saved.payload)).rejects.toMatchObject({ response: { status: 401 } }); });
+    expect(result.current.submissionUncertain).toBe(true);
+
+    const newer = payload("Newer");
+    rerender({ data: newer });
+    await tick();
+    expect(mocks.patch).not.toHaveBeenCalled();
+    await act(async () => { await expect(result.current.submit(newer)).resolves.toBe("listing"); });
+    expect(mocks.patch).not.toHaveBeenCalled();
+    expect(mocks.post.mock.calls).toEqual(Array.from({ length: 3 }, () => [
+      "/api/new-listing", { draftId: id, revision: 1 },
+    ]));
+  });
   it("stops on a revision conflict and leaves unsaved inputs untouched", async () => {
     const saved = dto(payload("Porsche"));
     mocks.patch.mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: { error: "Changed in another tab" } } });

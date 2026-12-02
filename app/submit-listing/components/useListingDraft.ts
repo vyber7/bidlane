@@ -10,6 +10,10 @@ function newDraftId() {
 
 type SubmissionAttempt = { draftId: string; revision: number };
 
+function isUncertainWrite(status: number | undefined) {
+  return status === undefined || status === 408 || status >= 500;
+}
+
 export default function useListingDraft(payload: DraftPayload, initialDraft: ListingDraftDTO | undefined, paused: boolean) {
   const meta = useRef(initialDraft ? { id: initialDraft.id, revision: initialDraft.revision } : null);
   const creatingId = useRef<string | null>(null);
@@ -43,8 +47,8 @@ export default function useListingDraft(payload: DraftPayload, initialDraft: Lis
       if (mounted.current) { setStatus("saved"); setMessage(""); }
       return { ...meta.current, payload: snapshot, updatedAt: "", publishedListingId: null };
     }
-    const saveKey = retry.current?.serialized === serialized ? retry.current.saveKey : crypto.randomUUID();
-    retry.current = { serialized, saveKey };
+    const previous = retry.current?.serialized === serialized ? retry.current : null;
+    const saveKey = previous?.saveKey ?? crypto.randomUUID();
     if (mounted.current) { setStatus("saving"); setMessage(""); }
     try {
       let draft: ListingDraftDTO;
@@ -68,7 +72,11 @@ export default function useListingDraft(payload: DraftPayload, initialDraft: Lis
       }
       return draft;
     } catch (error) {
-      const conflict = axios.isAxiosError(error) && error.response?.status === 409;
+      const code = axios.isAxiosError(error) ? error.response?.status : undefined;
+      const conflict = code === 409;
+      retry.current = isUncertainWrite(code) || (previous && code === 401)
+        ? { serialized, saveKey }
+        : null;
       if (conflict) blocked.current = true;
       if (mounted.current) {
         setStatus(conflict ? "conflict" : "error");
@@ -99,10 +107,12 @@ export default function useListingDraft(payload: DraftPayload, initialDraft: Lis
     if (blocked.current) throw new Error("Reload this draft before submitting again.");
 
     // On retry, replay the attempted revision before any newer snapshot can be saved.
+    const replaying = submissionAttempt.current !== null;
     if (!submissionAttempt.current) {
       const { id, revision } = await saveSnapshot(next);
       submissionAttempt.current = { draftId: id, revision };
     }
+    if (mounted.current) setMessage("");
     try {
       const { data } = await axios.post<{ id: string }>("/api/new-listing", submissionAttempt.current);
       submittedListingId.current = data.id;
@@ -111,16 +121,20 @@ export default function useListingDraft(payload: DraftPayload, initialDraft: Lis
       return data.id;
     } catch (error) {
       const code = axios.isAxiosError(error) ? error.response?.status : undefined;
-      const uncertain = code === undefined || code === 408 || code >= 500;
+      // An authentication refusal happens before reading the Draft and cannot
+      // resolve the outcome of an earlier attempt.
+      const uncertain = isUncertainWrite(code) || (replaying && code === 401);
       if (!uncertain) submissionAttempt.current = null;
       if (code === 409) {
         blocked.current = true;
-        if (mounted.current) {
-          setStatus("conflict");
-          setMessage(getApiErrorMessage(error, "Reload this draft to see the latest saved version before editing again."));
-        }
+        if (mounted.current) setStatus("conflict");
       }
-      if (mounted.current) setSubmissionUncertain(uncertain);
+      if (mounted.current) {
+        setMessage(getApiErrorMessage(error, code === 409
+          ? "Reload this draft to see the latest saved version before editing again."
+          : "Unable to submit. Please try again."));
+        setSubmissionUncertain(uncertain);
+      }
       throw error;
     }
   }), [enqueue, saveSnapshot]);

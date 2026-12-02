@@ -1,6 +1,5 @@
 "use client";
 
-import { getApiErrorMessage } from "@/server/platform/api-error";
 
 import { useForm, useWatch } from "react-hook-form";
 import toast from "react-hot-toast";
@@ -90,8 +89,7 @@ export default function SubmitForm({ initialDraft, emailVerified = false }: { in
       toast.success("Listing submitted for admin review!");
       router.push(`/listing/${listingId}`);
       router.refresh();
-    } catch (error) {
-      setError(getApiErrorMessage(error, "Unable to submit. Please try again."));
+    } catch {
       submitting.current = false;
       setIsLoading(false);
     }
@@ -135,7 +133,7 @@ export default function SubmitForm({ initialDraft, emailVerified = false }: { in
       </ol>
       <h2 ref={heading} tabIndex={-1} className="mb-2 text-xl font-bold outline-none">{steps[step].title}</h2>
       <p className="mb-6 text-sm leading-6 text-slate-500">{step === 0 ? "Tell buyers about your vehicle. All details are required except the VIN and reserve price. You can edit everything before submitting." : step === 1 ? "Help buyers understand what they’re bidding on. Share what you know and be explicit about anything unknown." : step === 2 ? `Add up to ${MAX_LISTING_PHOTOS} photos. The first photo will be your cover image.` : "Review your listing below. Submit when everything looks right."}</p>
-      {error && error !== draft.message && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       <form hidden={step > 1} noValidate onSubmit={async (event) => {
         event.preventDefault();
         const activeFields: (keyof ListingDetailsFormValues)[] = step === 0
