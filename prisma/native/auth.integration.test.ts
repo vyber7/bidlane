@@ -49,6 +49,7 @@ import { PATCH as profile } from "@/app/api/account/profile/route";
 import { PATCH as preferences } from "@/app/api/account/notification-preferences/route";
 import { resetHash, resetPassword } from "@/server/auth/password-reset";
 import { changeAdminRole } from "@/scripts/admin-role.mjs";
+import { installFakeEmail, type FakeEmail } from "@/server/email/testing";
 
 const load = createRequire(import.meta.url);
 const core = join(dirname(load.resolve("next-auth")), "core");
@@ -77,6 +78,7 @@ describe.skipIf(!url)(
   "native authentication on a local MongoDB replica set",
   () => {
     let connection: DatabaseV8;
+    let email: FakeEmail;
     let repositories: NativeRepositories;
     let localUrl: string;
     beforeAll(async () => {
@@ -109,10 +111,12 @@ describe.skipIf(!url)(
       state.session = null;
       vi.stubEnv("NEXTAUTH_SECRET", secret);
       vi.stubEnv("NEXTAUTH_URL", "https://bidlane.net");
-      vi.stubEnv("RESEND_API_KEY", "local-test-no-email-sent");
-      vi.stubEnv("EMAIL_FROM", "BidLane <alerts@bidlane.net>");
+      email = installFakeEmail({ from: "BidLane <alerts@bidlane.net>" });
     });
-    afterEach(() => vi.unstubAllEnvs());
+    afterEach(() => {
+      email.uninstall();
+      vi.unstubAllEnvs();
+    });
     afterAll(async () => {
       if (connection) {
         await connection.database.dropDatabase();

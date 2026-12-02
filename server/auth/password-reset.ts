@@ -2,7 +2,7 @@ import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import bcrypt from "bcrypt";
 import { getNativeRepositories, withNativeTransaction } from "@/server/platform/native-repositories";
 import { ApiRequestError } from "@/server/platform/api-request";
-import { getEmailConfiguration } from "@/server/notifications/outbid-email";
+import { getEmailConfiguration } from "@/server/email/email";
 import { normalizeEmail } from "@/domain/utils/email";
 
 export const RESET_REQUEST_MESSAGE = "If an eligible account exists, you’ll receive a password reset email shortly. If you use Google or GitHub, continue with that sign-in method.";

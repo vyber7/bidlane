@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
-import { EmailProviderError, getEmailConfiguration, sendEmail } from "./outbid-email";
+import { EmailProviderError, getEmailConfiguration, sendEmail } from "@/server/email/email";
 import { resetHash, resetToken } from "@/server/auth/password-reset";
 import { logger } from "@/server/platform/logger";
 
@@ -60,7 +60,7 @@ export async function sendRecoveryEmails(batchSize = 20) {
         html = `<p>${text}</p>`;
       } else { await finish({ status: "SKIPPED" }); summary.skipped++; continue; }
       const payload = { from: config.from, to: [to], subject, text, html };
-      await sendEmail(config.apiKey, payload, `recovery/${job.id}/${resetHash(JSON.stringify(payload))}`);
+      await sendEmail(payload, `recovery/${job.id}/${resetHash(JSON.stringify(payload))}`);
       await finish({ status: "SENT" }); summary.sent++;
     } catch (error) {
       const retryable = !(error instanceof EmailProviderError) || error.retryable;

@@ -1,30 +1,35 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MongoServerError } from "mongodb";
-const mocks = vi.hoisted(() => ({ findUnique: vi.fn(), findByTokenHash: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn(), updateMany: vi.fn(), fetch: vi.fn() }));
+const mocks = vi.hoisted(() => ({ findUnique: vi.fn(), findByTokenHash: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn(), updateMany: vi.fn() }));
 vi.mock("@/server/platform/native-repositories", () => ({
   getNativeRepositories: () => ({ emailVerifications: { find: mocks.findUnique } }),
   withNativeTransaction: async (fn: (tx: unknown) => unknown) => fn({ emailVerifications: { find: mocks.findUnique, findByTokenHash: mocks.findByTokenHash, replace: mocks.upsert, claim: mocks.deleteMany, verifyUser: mocks.updateMany } }),
 }));
 import { requestEmailVerification, confirmEmailVerification, verificationHash } from "./email-verification";
+import { EmailProviderError } from "@/server/email/email";
+import { installFakeEmail, type FakeEmail } from "@/server/email/testing";
+let email: FakeEmail;
 const user = { id: "seller", email: "seller@example.com", emailVerified: null };
 const now = new Date("2026-11-03T12:00:00Z");
 beforeEach(() => {
   vi.clearAllMocks(); vi.useFakeTimers(); vi.setSystemTime(now);
-  vi.stubEnv("RESEND_API_KEY", "test-key"); vi.stubEnv("EMAIL_FROM", "BidLane <alerts@bidlane.net>"); vi.stubEnv("NEXTAUTH_URL", "https://bidlane.net");
-  vi.stubGlobal("fetch", mocks.fetch);
+  vi.stubEnv("NEXTAUTH_URL", "https://bidlane.net");
+  email = installFakeEmail({ from: "BidLane <alerts@bidlane.net>" });
   mocks.findUnique.mockResolvedValue(null); mocks.findByTokenHash.mockResolvedValue(null); mocks.upsert.mockResolvedValue({});
   mocks.deleteMany.mockResolvedValue({ count: 1 }); mocks.updateMany.mockResolvedValue({ count: 1 });
-  mocks.fetch.mockImplementation(async () => Response.json({ id: "mail" }));
 });
-afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+afterEach(() => { email.uninstall(); vi.useRealTimers(); vi.unstubAllEnvs(); });
 function record() { return { id: user.id, email: user.email, tokenHash: verificationHash("a".repeat(64)), requestedAt: now, expiresAt: new Date(now.getTime() + 1800000) }; }
 
 describe("email verification", () => {
   it("emails only the signed-in address and stores only an expiring token hash", async () => {
     await expect(requestEmailVerification(user)).resolves.toEqual({ sent: true });
-    const payload = JSON.parse(mocks.fetch.mock.calls[0][1].body);
-    expect(payload.to).toEqual([user.email]);
-    const link = new URL(payload.text.match(/https:\/\/\S+/)[0]);
+    expect(email.sent).toHaveLength(1);
+    const [{ message: payload, idempotencyKey }] = email.sent;
+    expect(idempotencyKey).toBeUndefined();
+    expect(Object.keys(payload)).toEqual(["from", "to", "subject", "text"]);
+    expect(payload).toMatchObject({ from: "BidLane <alerts@bidlane.net>", to: [user.email], subject: "Verify your BidLane email" });
+    const link = new URL(payload.text.match(/https:\/\/\S+/)![0]);
     expect(link.origin).toBe("https://bidlane.net"); expect(link.pathname).toBe("/verify-email"); expect(link.search).toBe("");
     const token = new URLSearchParams(link.hash.slice(1)).get("token")!;
     expect(token).toMatch(/^[a-f0-9]{64}$/);
@@ -40,32 +45,38 @@ describe("email verification", () => {
   it("throttles resends before contacting the mail provider", async () => {
     mocks.findUnique.mockResolvedValue(record());
     await expect(requestEmailVerification(user)).rejects.toMatchObject({ status: 429 });
-    expect(mocks.fetch).not.toHaveBeenCalled();
+    expect(email.attempted).toHaveLength(0);
   });
   it("reports cooldown when a concurrent first request wins the primary-key race", async () => {
     mocks.findUnique.mockResolvedValueOnce(null).mockResolvedValue(record());
     mocks.upsert.mockRejectedValueOnce(new MongoServerError({ code: 11000, message: "Concurrent insert" }));
     await expect(requestEmailVerification(user)).rejects.toMatchObject({ status: 429 });
-    expect(mocks.fetch).not.toHaveBeenCalled();
+    expect(email.attempted).toHaveLength(0);
   });
   it("does not turn an unrelated uniqueness failure into a cooldown", async () => {
     const error = new MongoServerError({ code: 11000, message: "Different unique key" });
     mocks.upsert.mockRejectedValueOnce(error);
     await expect(requestEmailVerification(user)).rejects.toBe(error);
-    expect(mocks.fetch).not.toHaveBeenCalled();
+    expect(email.attempted).toHaveLength(0);
   });
   it("does not send for an already verified account", async () => {
     expect(await requestEmailVerification({ ...user, emailVerified: now })).toEqual({ verified: true });
-    expect(mocks.fetch).not.toHaveBeenCalled();
+    expect(email.attempted).toHaveLength(0);
   });
   it("fails when mail configuration is unavailable", async () => {
-    vi.stubEnv("RESEND_API_KEY", "");
+    email.setSender(null);
     await expect(requestEmailVerification(user)).rejects.toMatchObject({ status: 503 });
     expect(mocks.upsert).not.toHaveBeenCalled();
   });
   it("reports a provider rejection without exposing its body", async () => {
-    mocks.fetch.mockResolvedValue(Response.json({ message: "private details" }, { status: 403 }));
-    await expect(requestEmailVerification(user)).rejects.toMatchObject({ status: 502 });
+    email.failNext(new EmailProviderError("http_403", true, 0, true));
+    const refusal = requestEmailVerification(user);
+    await expect(refusal).rejects.toMatchObject({ status: 502, message: "We couldn’t send your verification email. Wait one minute and try again." });
+  });
+  it("leaves a network failure to the route's unexpected-failure response", async () => {
+    const failure = new EmailProviderError("network_error", true);
+    email.failNext(failure);
+    await expect(requestEmailVerification(user)).rejects.toBe(failure);
   });
   it("claims the exact nonexpired token before verifying the matching user and email", async () => {
     const saved = record(); mocks.findByTokenHash.mockResolvedValue(saved);

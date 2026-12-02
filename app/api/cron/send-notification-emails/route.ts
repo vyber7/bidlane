@@ -1,5 +1,5 @@
 import { sendNotificationEmails } from "@/server/notifications/notification-email-delivery";
-import { getEmailConfiguration } from "@/server/notifications/outbid-email";
+import { getEmailConfiguration } from "@/server/email/email";
 import { errorResponse } from "@/server/platform/api-request";
 import { logger } from "@/server/platform/logger";
 

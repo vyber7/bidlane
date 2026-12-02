@@ -21,7 +21,6 @@ import type { AuthUser } from "./auth";
 
 const state = vi.hoisted(() => ({
   connection: undefined as DatabaseV8 | undefined,
-  fetch: vi.fn(),
 }));
 const sessions = new AsyncLocalStorage<{ user: { email: string } } | null>();
 vi.mock("@/server/platform/prismadb-v8", () => ({
@@ -40,6 +39,8 @@ import { POST as confirm } from "@/app/api/verify-email/route";
 import { verificationHash } from "@/server/auth/email-verification";
 import * as provider from "@/server/platform/native-repositories";
 import { TransactionRetryLimitError } from "./transaction-errors";
+import { EmailProviderError } from "@/server/email/email";
+import { installFakeEmail, type FakeEmail } from "@/server/email/testing";
 
 const url = process.env.NATIVE_TEST_DATABASE_URL;
 describe.skipIf(!url)(
@@ -48,6 +49,7 @@ describe.skipIf(!url)(
     let connection: DatabaseV8,
       repositories: NativeRepositories,
       user: AuthUser;
+    let email: FakeEmail;
     beforeAll(async () => {
       const parsed = new ConnectionString(url!);
       if (
@@ -71,13 +73,8 @@ describe.skipIf(!url)(
       vi.clearAllMocks();
       for (const item of await connection.database.listCollections().toArray())
         await connection.database.collection(item.name).deleteMany({});
-      vi.stubEnv("RESEND_API_KEY", "local-test-no-email-sent");
-      vi.stubEnv("EMAIL_FROM", "BidLane <alerts@bidlane.net>");
       vi.stubEnv("NEXTAUTH_URL", "https://bidlane.net");
-      vi.stubGlobal("fetch", state.fetch);
-      state.fetch.mockImplementation(async () =>
-        Response.json({ id: "local-mail" }),
-      );
+      email = installFakeEmail({ from: "BidLane <alerts@bidlane.net>" });
       user = await repositories.users.create({
         email: "proof@example.com",
         name: "Proof",
@@ -85,9 +82,9 @@ describe.skipIf(!url)(
       });
     });
     afterEach(() => {
+      email.uninstall();
       vi.restoreAllMocks();
       vi.unstubAllEnvs();
-      vi.unstubAllGlobals();
     });
     afterAll(async () => {
       if (connection) {
@@ -109,9 +106,9 @@ describe.skipIf(!url)(
         }),
       );
     const tokenFromMail = (index = 0): string => {
-      const body = JSON.parse(state.fetch.mock.calls[index][1].body);
+      const body = email.sent[index].message;
       return new URLSearchParams(
-        new URL(body.text.match(/https:\/\/\S+/)[0]).hash.slice(1),
+        new URL(body.text.match(/https:\/\/\S+/)![0]).hash.slice(1),
       ).get("token")!;
     };
     const saved = () => records().findOne({ _id: new ObjectId(user.id) });
@@ -140,9 +137,8 @@ describe.skipIf(!url)(
     }
 
     it("commits an ObjectId-keyed hash and expiry before emailing only the authenticated address", async () => {
-      state.fetch.mockImplementation(async () => {
+      email.onSend(async () => {
         expect(await saved()).not.toBeNull();
-        return Response.json({ id: "local-mail" });
       });
       expect((await request()).status).toBe(200);
       const token = tokenFromMail(),
@@ -155,8 +151,8 @@ describe.skipIf(!url)(
         30 * 60_000,
       );
       expect(JSON.stringify(record)).not.toContain(token);
-      const body = JSON.parse(state.fetch.mock.calls[0][1].body),
-        link = new URL(body.text.match(/https:\/\/\S+/)[0]);
+      const body = email.sent[0].message,
+        link = new URL(body.text.match(/https:\/\/\S+/)![0]);
       expect(body.to).toEqual([user.email]);
       expect(link.origin + link.pathname).toBe(
         "https://bidlane.net/verify-email",
@@ -179,7 +175,7 @@ describe.skipIf(!url)(
     it("sends once and returns cooldown for concurrent first requests", async () => {
       const responses = await Promise.all([request(), request()]);
       expect(responses.map((item) => item.status).sort()).toEqual([200, 429]);
-      expect(state.fetch).toHaveBeenCalledTimes(1);
+      expect(email.attempted).toHaveLength(1);
       expect(await records().countDocuments()).toBe(1);
     });
 
@@ -192,7 +188,7 @@ describe.skipIf(!url)(
       );
       const responses = await Promise.all([request(), request()]);
       expect(responses.map((item) => item.status).sort()).toEqual([200, 429]);
-      expect(state.fetch).toHaveBeenCalledTimes(2);
+      expect(email.attempted).toHaveLength(2);
       expect((await redeem(oldToken)).status).toBe(400);
       expect((await redeem(tokenFromMail(1))).status).toBe(200);
     });
@@ -261,19 +257,17 @@ describe.skipIf(!url)(
         expect((await request()).status).toBe(503);
       });
       expect(await saved()).toBeNull();
-      expect(state.fetch).not.toHaveBeenCalled();
+      expect(email.attempted).toHaveLength(0);
     });
 
     it("retains cooldown after provider rejection without exposing provider details", async () => {
-      state.fetch.mockImplementation(async () =>
-        Response.json({ message: "private provider details" }, { status: 403 }),
-      );
+      email.failNext(new EmailProviderError("http_403", true, 0, true));
       const response = await request();
       expect(response.status).toBe(502);
       expect(await response.text()).not.toContain("private provider");
       expect(await saved()).not.toBeNull();
       expect((await request()).status).toBe(429);
-      expect(state.fetch).toHaveBeenCalledTimes(1);
+      expect(email.attempted).toHaveLength(1);
     });
 
     it("emails once after a transaction retry using the hash that actually committed", async () => {
@@ -305,7 +299,7 @@ describe.skipIf(!url)(
           }, options),
       );
       expect((await request()).status).toBe(200);
-      expect(state.fetch).toHaveBeenCalledTimes(1);
+      expect(email.attempted).toHaveLength(1);
       expect((await saved())?.tokenHash).toBe(
         verificationHash(tokenFromMail()),
       );
@@ -332,7 +326,7 @@ describe.skipIf(!url)(
         );
       expect(await (await request()).json()).toEqual({ verified: true });
       expect(await saved()).toBeNull();
-      expect(state.fetch).not.toHaveBeenCalled();
+      expect(email.attempted).toHaveLength(0);
     });
 
     it("keeps bounded transaction failures retryable without sending an email", async () => {
@@ -341,7 +335,7 @@ describe.skipIf(!url)(
       );
       expect((await request()).status).toBe(503);
       expect((await redeem("a".repeat(64))).status).toBe(503);
-      expect(state.fetch).not.toHaveBeenCalled();
+      expect(email.attempted).toHaveLength(0);
       expect(await saved()).toBeNull();
     });
   },

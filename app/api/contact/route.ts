@@ -3,6 +3,7 @@ import { contactSchema } from "@/domain/schemas/contact";
 import { apiErrorResponse, errorResponse, parseApiInput, readJsonObject } from "@/server/platform/api-request";
 import { contactRetryAfter } from "@/server/quotas/contact-rate-limit";
 import { logger } from "@/server/platform/logger";
+import { EmailProviderError, emailSender, sendEmail } from "@/server/email/email";
 
 export async function POST(request: Request) {
   try {
@@ -10,9 +11,8 @@ export async function POST(request: Request) {
     // Silently accept the spam trap without emailing or consuming quotas.
     if (input.website) return Response.json({ success: true });
 
-    const apiKey = process.env.RESEND_API_KEY?.trim();
-    const from = process.env.EMAIL_FROM?.trim();
-    if (!apiKey || !from || /[\r\n]/.test(from)) {
+    const from = emailSender();
+    if (!from) {
       return errorResponse("Messaging is temporarily unavailable. Please email support@bidlane.net directly.", 503);
     }
 
@@ -33,20 +33,13 @@ export async function POST(request: Request) {
     // Preserve the same provider key on retries after an uncertain timeout.
     // Include the payload hash so edited messages never reuse a different body.
     const hash = createHash("sha256").update(JSON.stringify(payload)).digest("hex");
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-        "Idempotency-Key": `contact/${input.submissionId}/${hash}`,
-      },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(8000),
-    });
-    const result = await response.json().catch(() => null);
-    if (!response.ok || typeof result?.id !== "string" || !result.id) {
-      // Do not log provider bodies, which may contain the visitor's details.
-      logger.warn("contact.email_rejected", { status: response.status });
+    try {
+      await sendEmail(payload, `contact/${input.submissionId}/${hash}`);
+    } catch (error) {
+      // A request that never reached the provider is handled as unexpected below.
+      if (!(error instanceof EmailProviderError) || error.code === "network_error") throw error;
+      // Provider errors carry codes only, never bodies with the visitor's details.
+      logger.warn("contact.email_rejected", { code: error.code });
       return errorResponse("We couldn’t send your message. Please try again or email support@bidlane.net.", 502);
     }
     return Response.json({ success: true });

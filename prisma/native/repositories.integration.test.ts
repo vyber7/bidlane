@@ -31,6 +31,7 @@ vi.mock("@/server/platform/prismadb-v8", () => ({
 
 import { contactRetryAfter } from "@/server/quotas/contact-rate-limit";
 import { assertOwnedAssets } from "@/server/uploads/uploaded-assets";
+import { installFakeEmail, type FakeEmail } from "@/server/email/testing";
 import {
   requestPasswordReset,
   resetHash,
@@ -42,6 +43,7 @@ describe.skipIf(!url)(
   "native repositories on a local MongoDB replica set",
   () => {
     let connection: DatabaseV8;
+    let email: FakeEmail;
     let repositories: NativeRepositories;
     const userId = new ObjectId();
     const listingId = new ObjectId();
@@ -76,11 +78,13 @@ describe.skipIf(!url)(
       }
       vi.stubEnv("NEXTAUTH_SECRET", "local-native-repository-test-secret");
       vi.stubEnv("NEXTAUTH_URL", "https://bidlane.net");
-      vi.stubEnv("RESEND_API_KEY", "local-test-no-email-sent");
-      vi.stubEnv("EMAIL_FROM", "BidLane <alerts@bidlane.net>");
+      email = installFakeEmail({ from: "BidLane <alerts@bidlane.net>" });
       vi.stubEnv("NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME", "demo");
     });
-    afterEach(() => vi.unstubAllEnvs());
+    afterEach(() => {
+      email.uninstall();
+      vi.unstubAllEnvs();
+    });
     afterAll(async () => {
       if (connection) {
         await connection.database.dropDatabase();
