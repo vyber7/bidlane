@@ -1,13 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ request: vi.fn(), reset: vi.fn() }));
+const mocks = vi.hoisted(() => ({ request: vi.fn(), reset: vi.fn(), logError: vi.fn() }));
 vi.mock("@/server/auth/password-reset", () => ({ requestPasswordReset: mocks.request, resetPassword: mocks.reset, RESET_REQUEST_MESSAGE: "If an eligible account exists, a reset link will be emailed." }));
-vi.mock("@/server/platform/logger", () => ({ logger: { warn: vi.fn() } }));
+vi.mock("@/server/platform/logger", () => ({ logger: { error: mocks.logError } }));
 import { POST as requestReset } from "../forgot-password/route";
 import { POST as reset } from "./route";
-import { ApiRequestError } from "@/server/platform/api-request";
 const input = { token: "a".repeat(64), password: "a long password", confirmPassword: "a long password" };
 const request = (body: unknown) => new Request("http://localhost/api", { method: "POST", body: JSON.stringify(body) });
-beforeEach(() => { vi.clearAllMocks(); mocks.request.mockResolvedValue(undefined); mocks.reset.mockResolvedValue(undefined); });
+beforeEach(() => { vi.clearAllMocks(); mocks.request.mockResolvedValue({ ok: true }); mocks.reset.mockResolvedValue({ ok: true }); });
 describe("password recovery API", () => {
   it("returns the same response for any syntactically valid address, including throttled requests", async () => {
     const known = await requestReset(request({ email: " user@example.com " }));
@@ -34,12 +33,27 @@ describe("password recovery API", () => {
     for (const handler of [requestReset, reset]) expect((await handler(new Request("http://localhost/api", { method: "POST", body: "{" }))).status).toBe(400);
   });
   it("reports expired/replayed links without a server error", async () => {
-    mocks.reset.mockRejectedValueOnce(new ApiRequestError(400, "This reset link is invalid, expired, or already used."));
-    expect((await reset(request(input))).status).toBe(400);
+    mocks.reset.mockResolvedValueOnce({ ok: false, reason: "invalid-link" });
+    const response = await reset(request(input));
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({ error: "This reset link is invalid, expired, or already used. Request a new one." });
+  });
+  it("reports busy recovery as 503", async () => {
+    mocks.request.mockResolvedValueOnce({ ok: false, reason: "busy" }); mocks.reset.mockResolvedValueOnce({ ok: false, reason: "busy" });
+    expect((await requestReset(request({ email: "user@example.com" }))).status).toBe(503);
+    const response = await reset(request(input));
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toEqual({ error: "Could not reset your password. Please try again." });
+  });
+  it("reports unavailable recovery as 503", async () => {
+    mocks.request.mockResolvedValueOnce({ ok: false, reason: "unavailable" });
+    const response = await requestReset(request({ email: "user@example.com" }));
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toEqual({ error: "Password recovery is temporarily unavailable. Please try again later." });
   });
   it("never exposes internal errors containing recovery data", async () => {
     mocks.request.mockRejectedValueOnce(new Error("private@example.com"));
     const response = await requestReset(request({ email: "user@example.com" }));
-    expect(response.status).toBe(503); expect(await response.text()).not.toContain("private@example.com");
+    expect(response.status).toBe(500); expect(mocks.logError).toHaveBeenCalledOnce(); expect(await response.text()).not.toContain("private@example.com");
   });
 });

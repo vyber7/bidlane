@@ -33,7 +33,7 @@ vi.mock("@/server/platform/prismadb-v8", () => ({
 vi.mock("@/server/queries/getSession", () => ({
   getSession: async () => sessions.getStore() ?? null,
 }));
-vi.mock("@/server/platform/logger", () => ({ logger: { warn: vi.fn() } }));
+vi.mock("@/server/platform/logger", () => ({ logger: { warn: vi.fn(), error: vi.fn() } }));
 import { POST as requestVerification } from "@/app/api/account/verify-email/route";
 import { POST as confirm } from "@/app/api/verify-email/route";
 import { verificationHash } from "@/server/auth/email-verification";
@@ -96,7 +96,11 @@ describe.skipIf(!url)(
     const records = () => connection.database.collection("EmailVerification");
     const request = () =>
       sessions.run({ user: { email: user.email! } }, () =>
-        requestVerification(),
+        requestVerification(
+          new Request("http://localhost/api/account/verify-email", {
+            method: "POST",
+          }),
+        ),
       );
     const redeem = (token: string) =>
       confirm(
@@ -245,7 +249,7 @@ describe.skipIf(!url)(
       const token = tokenFromMail(),
         before = await saved();
       await rejectWrites("User", async () => {
-        expect((await redeem(token)).status).toBe(503);
+        expect((await redeem(token)).status).toBe(500);
       });
       expect(await saved()).toEqual(before);
       expect((await account())?.emailVerified).toBeNull();
@@ -254,7 +258,7 @@ describe.skipIf(!url)(
 
     it("never contacts the provider if storing the request fails", async () => {
       await rejectWrites("EmailVerification", async () => {
-        expect((await request()).status).toBe(503);
+        expect((await request()).status).toBe(500);
       });
       expect(await saved()).toBeNull();
       expect(email.attempted).toHaveLength(0);

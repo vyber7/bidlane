@@ -1,16 +1,17 @@
-import { apiErrorResponse, errorResponse, parseApiInput, readJsonObject } from "@/server/platform/api-request";
-import { resetPassword } from "@/server/auth/password-reset";
 import { passwordResetSchema } from "@/domain/schemas/password-reset";
-import { logger } from "@/server/platform/logger";
-export async function POST(request: Request) {
-  try {
-    const { token, password } = parseApiInput(passwordResetSchema, await readJsonObject(request));
-    await resetPassword(token, password);
-    return Response.json({ success: true }, { headers: { "Cache-Control": "no-store" } });
-  } catch (error) {
-    const response = apiErrorResponse(error);
-    if (response) return response;
-    logger.warn("password_reset.confirm_failed");
-    return errorResponse("Could not reset your password. Please try again.", 503);
-  }
-}
+import { resetPassword } from "@/server/auth/password-reset";
+import { route } from "@/app/api/route-adapter";
+
+const failed = "Could not reset your password. Please try again.";
+
+export const POST = route({
+  signIn: "none",
+  body: { schema: passwordResetSchema },
+  run: ({ body }) => resetPassword(body.token, body.password),
+  refusals: {
+    "invalid-link": [400, "This reset link is invalid, expired, or already used. Request a new one."],
+    busy: [503, failed],
+  },
+  respond: () => Response.json({ success: true }, { headers: { "Cache-Control": "no-store" } }),
+  failure: { event: "password_reset.confirm_failed", message: failed },
+});

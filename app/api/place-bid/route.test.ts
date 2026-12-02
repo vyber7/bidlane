@@ -69,4 +69,17 @@ describe("POST /api/place-bid", () => {
     expect(rejected.status).toBe(status);
     await expect(rejected.json()).resolves.toEqual({ error });
   });
+
+  it("answers a bid quota refusal with the quota's status, message and Retry-After", async () => {
+    mocks.placeBid.mockResolvedValue({ ok: false, reason: "rate-limited", retryAfter: 42 } satisfies BidOutcome);
+    const limited = await POST(request({ listingId, bidAmount: 1000 }));
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("Retry-After")).toBe("42");
+    await expect(limited.json()).resolves.toEqual({ error: "Too many requests. Please wait before trying again." });
+
+    mocks.placeBid.mockResolvedValue({ ok: false, reason: "unavailable" } satisfies BidOutcome);
+    const unavailable = await POST(request({ listingId, bidAmount: 1000 }));
+    expect(unavailable.status).toBe(503);
+    await expect(unavailable.json()).resolves.toEqual({ error: "This action is temporarily unavailable. Please try again later." });
+  });
 });

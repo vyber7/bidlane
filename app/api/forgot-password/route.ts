@@ -1,16 +1,14 @@
-import { apiErrorResponse, errorResponse, parseApiInput, readJsonObject } from "@/server/platform/api-request";
-import { requestPasswordReset, RESET_REQUEST_MESSAGE } from "@/server/auth/password-reset";
 import { passwordResetRequestSchema } from "@/domain/schemas/password-reset";
-import { logger } from "@/server/platform/logger";
-export async function POST(request: Request) {
-  try {
-    const { email } = parseApiInput(passwordResetRequestSchema, await readJsonObject(request));
-    await requestPasswordReset(email);
-    return Response.json({ message: RESET_REQUEST_MESSAGE }, { headers: { "Cache-Control": "no-store" } });
-  } catch (error) {
-    const response = apiErrorResponse(error);
-    if (response) return response;
-    logger.warn("password_reset.request_failed");
-    return errorResponse("Password recovery is temporarily unavailable. Please try again later.", 503);
-  }
-}
+import { requestPasswordReset, RESET_REQUEST_MESSAGE } from "@/server/auth/password-reset";
+import { route } from "@/app/api/route-adapter";
+
+const unavailable = "Password recovery is temporarily unavailable. Please try again later.";
+
+export const POST = route({
+  signIn: "none",
+  body: { schema: passwordResetRequestSchema },
+  run: ({ body }) => requestPasswordReset(body.email),
+  refusals: { unavailable: [503, unavailable], busy: [503, unavailable] },
+  respond: () => Response.json({ message: RESET_REQUEST_MESSAGE }, { headers: { "Cache-Control": "no-store" } }),
+  failure: { event: "password_reset.request_failed", message: unavailable },
+});

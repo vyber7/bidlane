@@ -1,7 +1,7 @@
 import type { Adapter, AdapterAccount, AdapterUser } from "next-auth/adapters";
 import type { AuthUser } from "@/prisma/native/auth";
 import { getNativeRepositories, withNativeTransaction } from "@/server/platform/native-repositories";
-import { assertEmailAvailable, findUsersByEmailIdentity } from "./email-identity";
+import { checkEmailAvailable, findUsersByEmailIdentity } from "./email-identity";
 import { normalizeEmail } from "@/domain/utils/email";
 
 function adapterUser(user: AuthUser): AdapterUser {
@@ -15,7 +15,10 @@ function adapterUser(user: AuthUser): AdapterUser {
 export function nativeAuthAdapter(): Adapter {
   return {
     async createUser(data: Omit<AdapterUser, "id">) {
-      const email = await assertEmailAvailable(data.email);
+      const available = await checkEmailAvailable(data.email);
+      // NextAuth has no refusals; a failed account creation must throw.
+      if (!available.ok) throw new Error(available.reason === "invalid-email" ? available.message : "An account with this email already exists");
+      const { email } = available;
       return adapterUser(await getNativeRepositories().users.create({ email, name: data.name, image: data.image, emailVerified: data.emailVerified }));
     },
     async getUser(id) {

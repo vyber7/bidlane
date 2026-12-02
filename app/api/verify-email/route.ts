@@ -1,18 +1,19 @@
 import { z } from "@/domain/schemas/zod";
-import { apiErrorResponse, errorResponse, parseApiInput, readJsonObject } from "@/server/platform/api-request";
 import { confirmEmailVerification } from "@/server/auth/email-verification";
-import { logger } from "@/server/platform/logger";
+import { route } from "@/app/api/route-adapter";
 
-const schema = z.object({ token: z.string().regex(/^[a-f0-9]{64}$/, "Invalid verification link.") });
-export async function POST(request: Request) {
-  try {
-    const { token } = parseApiInput(schema, await readJsonObject(request));
-    await confirmEmailVerification(token);
-    return Response.json({ verified: true });
-  } catch (error) {
-    const response = apiErrorResponse(error);
-    if (response) return response;
-    logger.warn("email_verification.confirm_failed");
-    return errorResponse("We couldn’t verify your email. Please try again.", 503);
-  }
-}
+const failed = "We couldn’t verify your email. Please try again.";
+
+export const POST = route({
+  signIn: "none",
+  body: { schema: z.object({ token: z.string().regex(/^[a-f0-9]{64}$/, "Invalid verification link.") }) },
+  run: ({ body }) => confirmEmailVerification(body.token),
+  refusals: {
+    "invalid-link": [400, "This verification link is invalid or expired. Request a new one from your profile."],
+    "already-used": [400, "This verification link has already been used."],
+    "account-changed": [400, "This verification link no longer matches your account."],
+    busy: [503, failed],
+  },
+  respond: () => Response.json({ verified: true }),
+  failure: { event: "email_verification.confirm_failed", message: failed },
+});

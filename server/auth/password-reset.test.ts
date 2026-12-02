@@ -6,6 +6,7 @@ vi.mock("@/server/platform/native-repositories", () => ({
 }));
 vi.mock("bcrypt", () => ({ default: { hash: mocks.hash } }));
 import { requestPasswordReset, resetPassword, resetHash, resetToken } from "./password-reset";
+import { TransactionRetryLimitError } from "@/prisma/native/transaction-errors";
 import { installFakeEmail, type FakeEmail } from "@/server/email/testing";
 let email: FakeEmail;
 const now = new Date("2026-11-03T12:00:00Z");
@@ -31,12 +32,12 @@ describe("request password reset", () => {
       return { id, expiresAt, count };
     });
     const results = await Promise.all(Array.from({ length: 40 }, (_, index) => requestPasswordReset(`user-${index}@example.com`)));
-    expect(results.every((result) => result === undefined)).toBe(true);
+    expect(results.every((result) => result.ok)).toBe(true);
     expect(mocks.enqueue).toHaveBeenCalledTimes(30);
   });
   it("silently rejects known global exhaustion without allocating an email bucket", async () => {
     mocks.quotaRead.mockResolvedValue({ count: 30 });
-    await expect(requestPasswordReset("fresh@example.com")).resolves.toBeUndefined();
+    await expect(requestPasswordReset("fresh@example.com")).resolves.toEqual({ ok: true });
     expect(mocks.quota).not.toHaveBeenCalled();
     expect(mocks.transaction).not.toHaveBeenCalled();
   });
@@ -56,7 +57,7 @@ describe("request password reset", () => {
     await Promise.all(Array.from({ length: 40 }, (_, index) => requestPasswordReset(index % 2 ? " User@EXAMPLE.com " : "user@example.com")));
     expect(mocks.enqueue).toHaveBeenCalledTimes(3);
     expect(counts.get(`global:${Math.floor(now.getTime() / 60_000)}`)).toBe(3);
-    await expect(requestPasswordReset("another@example.com")).resolves.toBeUndefined();
+    await expect(requestPasswordReset("another@example.com")).resolves.toEqual({ ok: true });
     expect(mocks.enqueue).toHaveBeenCalledTimes(4);
   });
   it.each(["User@example.com", "unknown@example.com"])("queues identical work for %s without looking up accounts or sending mail", async (email) => {
@@ -76,18 +77,25 @@ describe("request password reset", () => {
   });
   it.each(["global", "email"])("silently throttles the %s quota without account-dependent output", async (kind) => {
     mocks.quota.mockImplementation(async (id: string) => ({ count: id.startsWith(kind + ":") ? 31 : 1 }));
-    await expect(requestPasswordReset("user@example.com")).resolves.toBeUndefined();
+    await expect(requestPasswordReset("user@example.com")).resolves.toEqual({ ok: true });
     expect(mocks.replace).not.toHaveBeenCalled();
   });
   it("fails consistently without mail configuration", async () => {
     email.setSender(null);
-    await expect(requestPasswordReset("user@example.com")).rejects.toMatchObject({ status: 503 });
+    await expect(requestPasswordReset("user@example.com")).resolves.toEqual({ ok: false, reason: "unavailable" });
     expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+});
+describe("transaction contention", () => {
+  it("is reported as busy", async () => {
+    mocks.transaction.mockRejectedValue(new TransactionRetryLimitError());
+    await expect(requestPasswordReset("user@example.com")).resolves.toEqual({ ok: false, reason: "busy" });
+    await expect(resetPassword(token, "a long password")).resolves.toEqual({ ok: false, reason: "busy" });
   });
 });
 describe("consume a reset link", () => {
   it("claims an unused nonexpired token, changes only the bound credentials, revokes sessions, and queues a notice atomically", async () => {
-    await resetPassword(token, "a long password");
+    await expect(resetPassword(token, "a long password")).resolves.toEqual({ ok: true });
     expect(mocks.hash).toHaveBeenCalledWith("a long password", 12);
     expect(mocks.claim).toHaveBeenCalledWith({ id: record.id, tokenHash: record.tokenHash, nonce: record.nonce }, now);
     expect(mocks.updateUser).toHaveBeenCalledWith({ id: "user", email: "user@example.com", hashedPassword: "old-hash" }, { hashedPassword: "new-hash", sessionVersion: expect.stringMatching(/^[a-f0-9]{64}$/) }, now);
@@ -96,21 +104,21 @@ describe("consume a reset link", () => {
   });
   it.each([null, { ...record, usedAt: now }, { ...record, expiresAt: now }, { ...record, userId: null }])("rejects unusable links before hashing", async (value) => {
     mocks.findReset.mockResolvedValue(value);
-    await expect(resetPassword(token, "a long password")).rejects.toMatchObject({ status: 400 });
+    await expect(resetPassword(token, "a long password")).resolves.toEqual({ ok: false, reason: "invalid-link" });
     expect(mocks.hash).not.toHaveBeenCalled(); expect(mocks.updateUser).not.toHaveBeenCalled();
   });
   it("rejects replay or a replaced token at the atomic claim", async () => {
     mocks.claim.mockResolvedValue({ count: 0 });
-    await expect(resetPassword(token, "a long password")).rejects.toMatchObject({ status: 400 });
+    await expect(resetPassword(token, "a long password")).resolves.toEqual({ ok: false, reason: "invalid-link" });
     expect(mocks.updateUser).not.toHaveBeenCalled();
   });
   it.each([null, { id: "user", email: "other@example.com", hashedPassword: "old-hash" }, { id: "user", email: "user@example.com", hashedPassword: null }, { id: "user", email: "user@example.com", hashedPassword: "old-hash", sessionVersion: "changed" }])("rejects changed, deleted, or connected-only accounts", async (user) => {
     mocks.findUser.mockResolvedValue(user);
-    await expect(resetPassword(token, "a long password")).rejects.toMatchObject({ status: 400 });
+    await expect(resetPassword(token, "a long password")).resolves.toEqual({ ok: false, reason: "invalid-link" });
     expect(mocks.updateUser).not.toHaveBeenCalled();
   });
   it("guards against a concurrent password change and never queues a false notice", async () => {
     mocks.updateUser.mockResolvedValue({ count: 0 });
-    await expect(resetPassword(token, "a long password")).rejects.toMatchObject({ status: 400 }); expect(mocks.enqueue).not.toHaveBeenCalled();
+    await expect(resetPassword(token, "a long password")).resolves.toEqual({ ok: false, reason: "invalid-link" }); expect(mocks.enqueue).not.toHaveBeenCalled();
   });
 });

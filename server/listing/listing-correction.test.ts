@@ -104,7 +104,7 @@ describe("a refused Correction", () => {
     ["records", { vehicleRecords: [record] }],
   ])("is refused for %s the seller did not upload", async (_, data) => {
     store.assets.add(`other:${photo("stranger")}`); store.assets.add(`other:${record.url}`);
-    await expect(correctListing(target, correction(data))).rejects.toMatchObject({ status: 400 });
+    await expect(correctListing(target, correction(data))).resolves.toEqual({ ok: false, reason: "file-not-owned" });
     expect(listing()).toEqual(saved());
   });
 });

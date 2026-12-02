@@ -5,6 +5,9 @@ import type { CommentResponse } from "@/domain/types/auction-events";
 import { apiErrorResponse, readJsonObject, errorResponse, parseApiInput } from "@/server/platform/api-request";
 import { commentRequestSchema } from "@/domain/schemas/auction";
 import { postComment, type CommentRejection } from "@/server/engagement/engagement-commands";
+import { assetRefusals } from "@/app/api/asset-refusals";
+import { quotaUnavailable, tooManyRequests } from "@/app/api/quota-refusals";
+import type { RefusalHttp } from "@/app/api/route-adapter";
 
 // POST /api/comments
 // Required fields in the body: comment, listingId
@@ -15,7 +18,9 @@ const rejections = {
   "not-found": [404, "Listing not found"],
   "not-public": [409, "Comments open after the listing is approved."],
   busy: [503, "The listing is busy. Please try again."],
-} as const satisfies Record<CommentRejection, readonly [number, string]>;
+  unavailable: quotaUnavailable,
+  ...assetRefusals,
+} as const satisfies Record<CommentRejection | "unavailable", RefusalHttp>;
 
 export async function POST(req: Request) {
   try {
@@ -26,8 +31,8 @@ export async function POST(req: Request) {
     const { listingId, comment, image } = parseApiInput(commentRequestSchema, await readJsonObject(req, 32768));
     const outcome = await postComment({ author: currentUser, listingId, body: comment, image });
     if (!outcome.ok) {
-      const [status, message] = rejections[outcome.reason];
-      return errorResponse(message, status);
+      const [status, message, headers] = outcome.reason === "rate-limited" ? tooManyRequests(outcome.retryAfter) : rejections[outcome.reason] as RefusalHttp;
+      return Response.json({ error: message }, { status, headers });
     }
     return NextResponse.json({ comment: outcome.comment } satisfies CommentResponse, { status: 201 });
   } catch (error: unknown) {

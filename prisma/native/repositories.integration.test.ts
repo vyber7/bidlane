@@ -30,7 +30,7 @@ vi.mock("@/server/platform/prismadb-v8", () => ({
 }));
 
 import { contactRetryAfter } from "@/server/quotas/contact-rate-limit";
-import { assertOwnedAssets } from "@/server/uploads/uploaded-assets";
+import { checkOwnedAssets } from "@/server/uploads/uploaded-assets";
 import { installFakeEmail, type FakeEmail } from "@/server/email/testing";
 import {
   requestPasswordReset,
@@ -226,12 +226,12 @@ describe.skipIf(!url)(
         repositories.assets.register({ ...input, id: "different-public-id" }),
       ).rejects.toMatchObject({ code: 11000 });
       await expect(
-        assertOwnedAssets({
+        checkOwnedAssets({
           userId: userId.toHexString(),
           kind: "PHOTO",
           urls: [input.url],
         }),
-      ).resolves.toBeUndefined();
+      ).resolves.toEqual({ ok: true });
     });
 
     it("rejects wrong owners, purposes, listing bindings, and missing binding fields", async () => {
@@ -299,8 +299,9 @@ describe.skipIf(!url)(
           .map((row) => row.url)
           .sort(),
       ).toEqual([rows[0].url, rows[3].url].sort());
-      await expect(assertOwnedAssets(input)).rejects.toMatchObject({
-        status: 400,
+      await expect(checkOwnedAssets(input)).resolves.toEqual({
+        ok: false,
+        reason: "file-not-owned",
       });
     });
 
@@ -380,17 +381,12 @@ describe.skipIf(!url)(
 
     it("allows only one concurrent redemption and atomically queues one password-change notice", async () => {
       const { record, token } = await seedReset();
-      const results = await Promise.allSettled([
+      const results = await Promise.all([
         resetPassword(token, "a new long password"),
         resetPassword(token, "a new long password"),
       ]);
-      expect(
-        results.filter((result) => result.status === "fulfilled"),
-      ).toHaveLength(1);
-      const rejected = results.find((result) => result.status === "rejected");
-      expect(rejected?.status === "rejected" && rejected.reason.status).toBe(
-        400,
-      );
+      expect(results).toContainEqual({ ok: true });
+      expect(results).toContainEqual({ ok: false, reason: "invalid-link" });
       const user = await repositories.recoveryUsers.find(record.userId);
       expect(
         await bcrypt.compare("a new long password", user!.hashedPassword!),
@@ -410,7 +406,7 @@ describe.skipIf(!url)(
       const { record, token } = await seedReset({ sessionVersion: "revoked" });
       await expect(
         resetPassword(token, "a new long password"),
-      ).rejects.toMatchObject({ status: 400 });
+      ).resolves.toEqual({ ok: false, reason: "invalid-link" });
       expect(await repositories.passwordResets.find(record.id)).toMatchObject({
         usedAt: null,
       });

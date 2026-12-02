@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ user: vi.fn(), listing: vi.fn(), quota: vi.fn(), save: vi.fn() }));
+const mocks = vi.hoisted(() => ({ user: vi.fn(), listing: vi.fn(), quota: vi.fn(), save: vi.fn(), logError: vi.fn() }));
 vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));
 vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({ listingAuthoring: { find: mocks.listing } }) }));
-vi.mock("@/server/quotas/upload-rate-limit", () => ({ uploadRetryAfter: mocks.quota }));
+vi.mock("@/server/quotas/upload-rate-limit", () => ({ checkUploadLimit: mocks.quota }));
 vi.mock("@/server/uploads/server-upload", () => ({ saveUploadedFile: mocks.save }));
-vi.mock("@/server/platform/logger", () => ({ logger: { warn: vi.fn() } }));
+vi.mock("@/server/platform/logger", () => ({ logger: { error: mocks.logError } }));
 import { GET, POST } from "./route";
 import { MAX_UPLOAD_BODY_BYTES, MAX_UPLOAD_BYTES } from "@/domain/uploads/upload-policy";
 const listingId = "abcdef0123456789abcdef01";
@@ -13,7 +13,7 @@ function request(size = 10, fields: Record<string, string | undefined> = { kind:
   for (const [key, value] of Object.entries(fields)) if (value !== undefined) form.set(key, value);
   return new Request("http://localhost/api/uploads", { method: "POST", body: form });
 }
-beforeEach(() => { vi.clearAllMocks(); mocks.user.mockResolvedValue({ id: "seller" }); mocks.quota.mockResolvedValue(0); mocks.save.mockResolvedValue("https://example.test/registered.jpg"); mocks.listing.mockResolvedValue({ userId: "seller", status: "UPCOMING" }); });
+beforeEach(() => { vi.clearAllMocks(); mocks.user.mockResolvedValue({ id: "seller" }); mocks.quota.mockResolvedValue({ ok: true }); mocks.save.mockResolvedValue({ ok: true, url: "https://example.test/registered.jpg" }); mocks.listing.mockResolvedValue({ userId: "seller", status: "UPCOMING" }); });
 describe("authenticated bounded uploader", () => {
   it("exposes the credential-free cutover policy", async () => {
     const response = await GET(); expect(response.headers.get("cache-control")).toBe("no-store");
@@ -49,10 +49,11 @@ describe("authenticated bounded uploader", () => {
     expect(mocks.save).not.toHaveBeenCalled();
   });
   it("enforces quotas and fails closed when quota storage is unavailable", async () => {
-    mocks.quota.mockResolvedValueOnce(100);
+    mocks.quota.mockResolvedValueOnce({ ok: false, reason: "rate-limited", retryAfter: 100 });
     const response = await POST(request()); expect(response.status).toBe(429); expect(response.headers.get("retry-after")).toBe("100");
+    await expect(response.json()).resolves.toEqual({ error: "Upload limit reached. Please try again later." });
     mocks.quota.mockRejectedValueOnce(new Error("DB unavailable"));
-    expect((await POST(request())).status).toBe(503); expect(mocks.save).not.toHaveBeenCalled();
+    expect((await POST(request())).status).toBe(500); expect(mocks.logError).toHaveBeenCalledOnce(); expect(mocks.save).not.toHaveBeenCalled();
   });
   it.each([null, { userId: "other", status: "UPCOMING" }])("rejects unavailable or foreign listing context %j", async (listing) => {
     mocks.listing.mockResolvedValue(listing);
@@ -64,6 +65,22 @@ describe("authenticated bounded uploader", () => {
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({ error: "Listings cannot be edited after bidding opens." });
     expect(mocks.save).not.toHaveBeenCalled();
+  });
+  it.each([
+    [{ reason: "unconfigured" }, 503, "Uploads are temporarily unavailable."],
+    [{ reason: "too-large" }, 413, "Choose a file no larger than 4\u00a0MB."],
+    [{ reason: "unexpected-file" }, 400, "Upload a JPG, PNG, or WebP photo, or a PDF vehicle record, up to 4\u00a0MB."],
+    [{ reason: "unreadable-file", kind: "PHOTO" }, 400, "Choose a valid JPG, PNG, or WebP photo."],
+    [{ reason: "unreadable-file", kind: "RECORD" }, 400, "Choose a valid PDF, JPG, PNG, or WebP record."],
+    [{ reason: "storage-failed" }, 503, "Couldn’t upload the file. Check your connection and try again."],
+  ])("answers the storage refusal %j with %i", async (refusal, status, error) => {
+    mocks.save.mockResolvedValue({ ok: false, ...refusal });
+    const response = await POST(request());
+    expect(response.status).toBe(status); await expect(response.json()).resolves.toEqual({ error });
+  });
+  it("refuses a body that is not a multipart form", async () => {
+    const response = await POST(new Request("http://localhost/api/uploads", { method: "POST", body: "{}" }));
+    expect(response.status).toBe(400); await expect(response.json()).resolves.toEqual({ error: "Choose a file to upload." });
   });
   it("permits an owned upcoming listing context", async () => {
     expect((await POST(request(10, { kind: "RECORD", listingId }))).status).toBe(201);

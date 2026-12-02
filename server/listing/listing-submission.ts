@@ -1,4 +1,4 @@
-import { assertListingAssets } from "@/server/uploads/uploaded-assets";
+import { type AssetOutcome, checkListingAssets } from "@/server/uploads/uploaded-assets";
 import { requireVerifiedEmail } from "@/server/auth/verified-email";
 import type { DraftRecord } from "@/prisma/native/drafts";
 import { authoringTransactionOptions, isDuplicateKey, isTransactionContention } from "@/prisma/native/transaction-errors";
@@ -14,6 +14,11 @@ export function serializeDraft(draft: DraftRecord): ListingDraftDTO {
 }
 const conflict = () => new ApiRequestError(409, "This draft changed in another tab or device. Reload to see the latest saved version before editing again.");
 const notFound = () => new ApiRequestError(404, "Draft not found.");
+function requireAssets(assets: AssetOutcome) {
+  if (assets.ok) return;
+  if (assets.reason === "uploads-unavailable") throw new ApiRequestError(503, "Uploads are temporarily unavailable.");
+  throw new ApiRequestError(400, assets.reason === "file-not-uploaded" ? "Use files uploaded through your BidLane account." : "Use files uploaded through your BidLane account for this purpose.");
+}
 const sameSave = (draft: DraftRecord, input: { saveKey: string; payload: unknown }) => draft.lastSaveKey === input.saveKey && JSON.stringify(draftPayloadSchema.parse(draft.payload)) === JSON.stringify(input.payload);
 
 export async function createDraft(userId: string, input: z.output<typeof createDraftSchema>) {
@@ -25,7 +30,7 @@ export async function createDraft(userId: string, input: z.output<typeof createD
       if (existing.publishedListingId || !sameSave(existing, input)) throw conflict();
       return serializeDraft(existing);
     }
-    await assertListingAssets(userId, input.payload);
+    requireAssets(await checkListingAssets(userId, input.payload));
     const draft = await tx.drafts.create({ id: input.id, userId, payload: input.payload, lastSaveKey: input.saveKey }, new Date());
     return serializeDraft(draft);
   }, authoringTransactionOptions);
@@ -46,7 +51,7 @@ export async function updateDraft(userId: string, id: string, input: z.output<ty
     return serializeDraft(existing);
   }
   if (existing.revision !== input.revision) throw conflict();
-  await assertListingAssets(userId, input.payload, draftPayloadSchema.parse(existing.payload));
+  requireAssets(await checkListingAssets(userId, input.payload, draftPayloadSchema.parse(existing.payload)));
   const updatedAt = new Date();
   const updated = await getNativeRepositories().drafts.save(id, userId, input.revision, { payload: input.payload, lastSaveKey: input.saveKey }, updatedAt);
   if (updated.count !== 1) {

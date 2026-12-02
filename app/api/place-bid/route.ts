@@ -2,6 +2,7 @@ import { z } from "@/domain/schemas/zod";
 import { bidIdempotencyKeySchema, bidRequestSchema } from "@/domain/schemas/auction";
 import { placeBid } from "@/server/auction/auction-commands";
 import { emailVerificationRequired, route } from "@/app/api/route-adapter";
+import { quotaUnavailable, tooManyRequests } from "@/app/api/quota-refusals";
 
 export const POST = route({
   signIn: "user",
@@ -20,6 +21,8 @@ export const POST = route({
     "below-minimum": ({ minimumBid }) => [400, `Bid must be at least ${minimumBid}`],
     outpaced: [409, "The auction changed while placing this bid; please try again"],
     busy: [503, "Bidding is busy; retry this same request"],
+    "rate-limited": ({ retryAfter }) => tooManyRequests(retryAfter),
+    unavailable: quotaUnavailable,
   },
   respond: ({ response }) => Response.json(response, { status: 201 }),
   failure: { event: "bid.place_failed", message: "Internal Server Error" },

@@ -1,17 +1,21 @@
-import getCurrentUser from "@/server/queries/getCurrentUser";
-import { apiErrorResponse, errorResponse } from "@/server/platform/api-request";
 import { requestEmailVerification } from "@/server/auth/email-verification";
-import { logger } from "@/server/platform/logger";
+import { route } from "@/app/api/route-adapter";
 
-export async function POST() {
-  try {
-    const user = await getCurrentUser();
-    if (!user) return errorResponse("Please sign in to verify your email.", 401);
-    return Response.json(await requestEmailVerification(user));
-  } catch (error) {
-    const response = apiErrorResponse(error);
-    if (response) return response;
-    logger.warn("email_verification.request_failed");
-    return errorResponse("We couldn’t send your verification email. Please try again in a minute.", 503);
-  }
-}
+const failed = "We couldn’t send your verification email. Please try again in a minute.";
+
+export const POST = route({
+  signIn: "user",
+  run: ({ user }) => requestEmailVerification(user),
+  refusals: {
+    unavailable: [503, "Verification email is unavailable. Please try again later."],
+    cooldown: [429, "Please wait one minute before requesting another verification email."],
+    "send-failed": [502, "We couldn’t send your verification email. Wait one minute and try again."],
+    busy: [503, failed],
+  },
+  respond: ({ status }) => Response.json({ [status]: true }),
+  failure: {
+    event: "email_verification.request_failed",
+    message: failed,
+    context: ({ user }) => ({ userId: user?.id }),
+  },
+});

@@ -408,7 +408,7 @@ describe.skipIf(!url)(
         sessionVersion: "",
         usedAt: null,
       });
-      await resetPassword(reset, "a new long password");
+      expect(await resetPassword(reset, "a new long password")).toEqual({ ok: true });
       expect(await decodeSessionToken({ secret, token })).toBeNull();
       await expect(login()).rejects.toThrow("Invalid Credentials");
       const fresh = await credentials.options!.authorize!(

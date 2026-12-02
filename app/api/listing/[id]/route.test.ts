@@ -37,6 +37,9 @@ describe("PATCH a Listing (Correction)", () => {
     ["not-owner", 403, "Only the seller can edit this listing."],
     ["not-correctable", 409, "Listings cannot be edited after bidding opens."],
     ["stale", 409, "This listing changed. Reload before editing again."],
+    ["file-not-uploaded", 400, "Use files uploaded through your BidLane account."],
+    ["file-not-owned", 400, "Use files uploaded through your BidLane account for this purpose."],
+    ["uploads-unavailable", 503, "Uploads are temporarily unavailable."],
   ])("answers a %s refusal with %i", async (reason, status, error) => {
     mocks.correct.mockResolvedValue({ ok: false, reason });
     const response = await call(body);

@@ -18,7 +18,11 @@ import { POST as comments } from "./comments/route";
 import { POST as watchlist } from "./update-watchlist/route";
 import { POST as listing } from "./new-listing/route";
 import { POST as register } from "./register/route";
+import { POST as forgotPassword } from "./forgot-password/route";
+import { POST as resetPassword } from "./reset-password/route";
+import { POST as verifyEmail } from "./verify-email/route";
 import { PATCH as profile } from "./account/profile/route";
+import { PATCH as preferences } from "./account/notification-preferences/route";
 import { POST as views } from "./listing-view/route";
 import { PATCH as correction } from "./listing/[id]/route";
 
@@ -49,7 +53,11 @@ const endpoints: Endpoint[] = [
   { name: "watchlists", handler: watchlist, authenticated: true, adapted: { valid: () => json({ listingId, watching: true }) } },
   { name: "listing submission", handler: listing, authenticated: true },
   { name: "registration", handler: register },
-  { name: "profiles", handler: profile, authenticated: true },
+  { name: "forgotten passwords", handler: forgotPassword },
+  { name: "password resets", handler: resetPassword, adapted: { valid: () => json({ token: "a".repeat(64), password: "a long password", confirmPassword: "a long password" }) } },
+  { name: "email verification", handler: verifyEmail, adapted: { valid: () => json({ token: "a".repeat(64) }) } },
+  { name: "notification preferences", handler: preferences, authenticated: true, adapted: { valid: () => json({ outbidEmailsEnabled: true }) } },
+  { name: "profiles", handler: profile, authenticated: true, adapted: { valid: () => json({ name: "Driver", image: "" }) } },
   { name: "listing views", handler: views },
   {
     name: "listing corrections",
