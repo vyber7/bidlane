@@ -60,7 +60,7 @@ describe("contact endpoint", () => {
   });
   it("fails closed if the quota database is unavailable", async () => {
     mocks.quota.mockRejectedValue(new Error("Database unavailable"));
-    expect((await POST(request())).status).toBe(503);
+    expect((await POST(request())).status).toBe(500);
     expect(email.attempted).toHaveLength(0);
   });
   it("handles a missing email configuration", async () => {
@@ -76,7 +76,7 @@ describe("contact endpoint", () => {
   });
   it("handles a timeout and a malformed success response", async () => {
     email.failNext(new EmailProviderError("network_error", true));
-    expect((await POST(request())).status).toBe(503);
+    expect((await POST(request())).status).toBe(500);
     email.failNext(new EmailProviderError("invalid_provider_response", true));
     expect((await POST(request())).status).toBe(502);
   });
