@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getReviewQueue } from "@/server/listing/listing-review";
 import { reviewLabel, reviewLabels } from "@/domain/listing/listing-review-rules";
+import { isReviewStatus } from "@/domain/listing/listing-codec";
 import { ApiRequestError } from "@/server/platform/api-request";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +13,7 @@ export const metadata: Metadata = { title: "Listing Reviews", robots: { index: f
 
 export default async function ReviewQueue({ searchParams }: { searchParams: Promise<{ page?: string; review?: string }> }) {
   const query = await searchParams;
-  const filter = query.review === "APPROVED" || query.review === "CHANGES_REQUESTED" ? query.review : "PENDING";
+  const filter = isReviewStatus(query.review) ? query.review : "PENDING";
   const page = /^\d+$/.test(query.page || "") ? Math.min(10000, Math.max(1, Number(query.page))) : 1;
   const result = await getReviewQueue(page, filter).catch((error: unknown) => {
     if (error instanceof ApiRequestError) {
