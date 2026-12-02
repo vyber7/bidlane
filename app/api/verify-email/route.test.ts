@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ user: vi.fn(), request: vi.fn(), confirm: vi.fn(), logError: vi.fn() }));
+const mocks = vi.hoisted(() => ({ user: vi.fn(), request: vi.fn(), confirm: vi.fn(), logWarn: vi.fn() }));
 vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));
 vi.mock("@/server/auth/email-verification", () => ({ requestEmailVerification: mocks.request, confirmEmailVerification: mocks.confirm }));
-vi.mock("@/server/platform/logger", () => ({ logger: { error: mocks.logError } }));
+vi.mock("@/server/platform/logger", () => ({ logger: { warn: mocks.logWarn } }));
 import { POST as postRequest } from "../account/verify-email/route";
 import { POST as confirm } from "./route";
 beforeEach(() => { vi.clearAllMocks(); mocks.request.mockResolvedValue({ ok: true, status: "sent" }); mocks.confirm.mockResolvedValue({ ok: true }); });
@@ -59,6 +59,6 @@ describe("verification routes", () => {
     mocks.confirm.mockRejectedValueOnce(new Error("secret database value"));
     const response = await confirm(new Request("http://localhost/api/verify-email", { method: "POST", body: JSON.stringify({ token: "a".repeat(64) }) }));
     expect(response.status).toBe(500); expect(await response.text()).not.toContain("secret database");
-    expect(mocks.logError).toHaveBeenCalledOnce();
+    expect(mocks.logWarn).toHaveBeenCalledExactlyOnceWith("email_verification.confirm_failed", { errorType: "Error" });
   });
 });

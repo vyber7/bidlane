@@ -19,31 +19,16 @@ import Link from "next/link";
 import { FiArrowLeft, FiMapPin } from "react-icons/fi";
 import VehicleRecords from "@/app/components/VehicleRecords";
 import ListingEditor from "./components/ListingEditor";
-import { canViewListing } from "@/server/listing/listing-review";
-import { isApproved, isPublicListing, reviewLabel } from "@/domain/listing/listing-review-rules";
-import { toPublicListing, toSellerListing } from "@/domain/listing/listing-codec";
 import VehicleHistory from "@/app/components/VehicleHistory";
 import { vehicleSpecificationFields } from "@/domain/listing/vehicle-details";
-import { transactionHref } from "@/domain/listing/transaction-completion";
-import { listingCapabilities, type CapabilityListing, type Viewer } from "@/domain/listing/listing-capabilities";
 import { formatAmount } from "@/domain/utils/format";
 import { hiddenListingMetadata, listingMetadata, listingTitle } from "@/domain/listing/listing-metadata";
-import { cache } from "react";
-
-const isListingId = (id: string) => /^[a-f\d]{24}$/i.test(id);
-
-/** One database read per request, shared by the page and its metadata. */
-const findListing = cache((id: string) => getReadRepositories().listings.find(id));
+import { findListingSnapshot, getListingPageView } from "@/server/queries/listing-page-view";
 
 export async function generateMetadata(props: Params): Promise<Metadata> {
   const { id } = await props.params;
-  const listing = isListingId(id) ? await findListing(id) : null;
+  const listing = await findListingSnapshot(id);
   return listing ? listingMetadata(listing) : hiddenListingMetadata;
-}
-
-/** What the viewer may do with the Listing at request time. */
-function capabilitiesNow(listing: CapabilityListing, viewer: Viewer) {
-  return listingCapabilities(listing, viewer, Date.now());
 }
 
 interface Params {
@@ -52,11 +37,9 @@ interface Params {
 
 const Listing = async (props: Params) => {
   const { id } = await props.params;
-  if (!isListingId(id)) notFound();
-  const listing = await findListing(id);
-  if (!listing) notFound();
-  const currentUser = await getCurrentUser();
-  if (!canViewListing(listing, currentUser)) notFound();
+  const view = await getListingPageView(id, await getCurrentUser());
+  if (!view) notFound();
+  const { listing, auction, viewer, sections, review, transaction } = view;
 
   const [comments, bids, seller, liveAuctions] = await Promise.all(
     [
@@ -67,11 +50,9 @@ const Listing = async (props: Params) => {
     ],
   );
   const title = listingTitle(listing);
-  const can = capabilitiesNow(listing, currentUser);
-  const transaction = can.completeTransaction;
 
   return (
-    <AuctionProvider key={id} listing={toPublicListing(listing, currentUser?.id)} viewerId={currentUser?.id} bids={bids} comments={comments}>
+    <AuctionProvider key={id} listing={auction} viewerId={viewer?.id} bids={bids} comments={comments}>
       <div className="mx-auto max-w-6xl px-4 pb-16 pt-24 sm:px-6 lg:px-8">
         <Link
           href="/"
@@ -99,18 +80,18 @@ const Listing = async (props: Params) => {
           </div>
           <p className="mt-3 text-xs text-slate-500">Vehicle details and records are seller-reported. BidLane has not independently verified ownership, history, or condition. Email verification confirms inbox access, not identity or vehicle condition.</p>
         </header>
-        {transaction?.canComplete && (
+        {transaction && (
           <section className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-5" aria-label="Complete your transaction">
             <h2 className="font-bold text-gray-950">Finish the Handoff Together</h2>
             <p className="mt-2 text-sm text-gray-700">Track payment, paperwork, and pickup with your {transaction.role === "seller" ? "buyer" : "seller"}.</p>
-            <Link href={transactionHref(id)} className="mt-3 inline-block text-sm font-bold underline">Open Completion Checklist <span aria-hidden="true">→</span></Link>
+            <Link href={transaction.href} className="mt-3 inline-block text-sm font-bold underline">Open Completion Checklist <span aria-hidden="true">→</span></Link>
           </section>
         )}
-        {can.seeReviewStatus && <section className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-5" aria-label="Listing review status">
-          <h2 className="font-bold">{reviewLabel(listing)}</h2>
-          <p className="mt-2 text-sm text-slate-700">{isApproved(listing) ? "Your listing is public and the seller can start the auction. Changes will require another review." : "This listing is visible only to its seller and admins. Admin approval is required before buyers can see it or bidding can open."}</p>
-          {listing.reviewNote && <p className="mt-3 whitespace-pre-wrap break-words text-sm font-semibold">{listing.reviewNote}</p>}
-          {currentUser?.role === "ADMIN" && <Link href={`/admin/listings/${id}`} className="mt-3 inline-block text-sm font-bold underline">Review This Listing <span aria-hidden="true">→</span></Link>}
+        {review && <section className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-5" aria-label="Listing review status">
+          <h2 className="font-bold">{review.label}</h2>
+          <p className="mt-2 text-sm text-slate-700">{review.copy}</p>
+          {review.note && <p className="mt-3 whitespace-pre-wrap break-words text-sm font-semibold">{review.note}</p>}
+          {review.reviewHref && <Link href={review.reviewHref} className="mt-3 inline-block text-sm font-bold underline">Review This Listing <span aria-hidden="true">→</span></Link>}
         </section>}
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
           <div className="min-w-0 lg:col-start-1 lg:row-start-1">
@@ -124,7 +105,7 @@ const Listing = async (props: Params) => {
             className="space-y-5 lg:col-start-2 lg:row-start-1 lg:row-span-2"
             aria-label="Auction overview"
           >
-            {isPublicListing(listing) && <AuctionStatusBar />}
+            {sections.statusBar && <AuctionStatusBar />}
             <section className="rounded-2xl border border-slate-200 bg-white p-6">
               <h2 className="mb-4 text-lg font-bold tracking-tight">
                 Vehicle at a Glance
@@ -162,10 +143,10 @@ const Listing = async (props: Params) => {
           </aside>
           <div className="min-w-0 lg:col-start-1 lg:row-start-2">
             <div className="space-y-6">
-              {can.start.allowed && (
+              {sections.startForm && (
                 <AuctionStartForm listingId={id} />
               )}
-              {can.correct.allowed && <ListingEditor listing={toSellerListing(listing, currentUser)} />}
+              {sections.editor && <ListingEditor listing={sections.editor} />}
               <Description description={listing.description} />
               <VehicleHistory details={listing} id="condition" />
               <Gallery
@@ -176,9 +157,9 @@ const Listing = async (props: Params) => {
               <VehicleRecords records={listing.vehicleRecords} />
               <Bids
                 sellerName={seller?.name}
-                emailVerified={Boolean(currentUser?.emailVerified)}
+                emailVerified={Boolean(viewer?.emailVerified)}
               />
-              {isPublicListing(listing) && <Comments signedIn={Boolean(currentUser)} />}
+              {sections.comments && <Comments />}
             </div>
           </div>
         </div>

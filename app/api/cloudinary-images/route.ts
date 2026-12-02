@@ -2,7 +2,7 @@ import { z } from "@/domain/schemas/zod";
 import { listingIdSchema } from "@/domain/schemas/common";
 import getCurrentUser from "@/server/queries/getCurrentUser";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
-import { canViewListing } from "@/server/listing/listing-review";
+import { canViewListing } from "@/domain/listing/listing-capabilities";
 import { route } from "@/app/api/route-adapter";
 
 const invalidFolder = "Invalid listing image folder";

@@ -15,5 +15,5 @@ export const POST = route({
     busy: [503, failed],
   },
   respond: () => Response.json({ verified: true }),
-  failure: { event: "email_verification.confirm_failed", message: failed },
+  failure: { event: "email_verification.confirm_failed", message: failed, private: true },
 });

@@ -9,6 +9,7 @@ vi.mock("@/server/auction/auction-finalization", () => ({
 import { POST } from "./route";
 
 const listingId = "abcdef0123456789abcdef01";
+const auctionEndsAt = new Date("2026-09-10T12:00:00.000Z");
 
 function request(body: unknown = { listingId }) {
   return new Request("http://localhost/api/auction-finalize", {
@@ -21,51 +22,41 @@ function request(body: unknown = { listingId }) {
 describe("POST /api/auction-finalize", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.finalizeAuction.mockResolvedValue({
-      status: "finalized",
-      result: "SOLD",
-      auctionEndsAt: new Date("2026-09-10T12:00:00.000Z"),
-    });
+    mocks.finalizeAuction.mockResolvedValue({ ok: true, endedNow: true, result: "SOLD", auctionEndsAt });
   });
 
   it("validates the listing ID", async () => {
     const response = await POST(request({ listingId: "invalid" }));
 
     expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({ error: "Invalid listing ID" });
     expect(mocks.finalizeAuction).not.toHaveBeenCalled();
   });
 
-  it("allows an expired auction to be finalized", async () => {
+  it("ends an Auction whose deadline has passed", async () => {
     const response = await POST(request());
 
     expect(response.status).toBe(200);
     expect(mocks.finalizeAuction).toHaveBeenCalledWith(listingId);
-    await expect(response.json()).resolves.toMatchObject({
-      status: "finalized",
+    await expect(response.json()).resolves.toEqual({
+      ok: true,
+      endedNow: true,
       result: "SOLD",
+      auctionEndsAt: auctionEndsAt.toISOString(),
     });
   });
 
-  it("is idempotent when the auction already ended", async () => {
-    mocks.finalizeAuction.mockResolvedValue({
-      status: "already_finalized",
-      result: "SOLD",
-    });
+  it("is idempotent when the Auction already ended", async () => {
+    mocks.finalizeAuction.mockResolvedValue({ ok: true, endedNow: false, result: "SOLD" });
 
     const response = await POST(request());
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({
-      status: "already_finalized",
-      result: "SOLD",
-    });
+    await expect(response.json()).resolves.toEqual({ ok: true, endedNow: false, result: "SOLD" });
   });
 
-  it("rejects an early finalization request", async () => {
-    mocks.finalizeAuction.mockResolvedValue({
-      status: "not_due",
-      auctionEndsAt: new Date("2026-09-10T12:01:00.000Z"),
-    });
+  it("refuses a request before the deadline", async () => {
+    mocks.finalizeAuction.mockResolvedValue({ ok: false, reason: "not-due", auctionEndsAt: new Date("2026-09-10T12:01:00.000Z") });
 
     const response = await POST(request());
 
@@ -73,5 +64,14 @@ describe("POST /api/auction-finalize", () => {
     await expect(response.json()).resolves.toEqual({
       error: "Auction cannot end before its scheduled time",
     });
+  });
+
+  it("refuses a missing Listing", async () => {
+    mocks.finalizeAuction.mockResolvedValue({ ok: false, reason: "not-found" });
+
+    const response = await POST(request());
+
+    expect(response.status).toBe(404);
+    await expect(response.json()).resolves.toEqual({ error: "Listing not found" });
   });
 });

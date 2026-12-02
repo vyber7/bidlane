@@ -13,5 +13,5 @@ export const POST = route({
     busy: [503, failed],
   },
   respond: () => Response.json({ success: true }, { headers: { "Cache-Control": "no-store" } }),
-  failure: { event: "password_reset.confirm_failed", message: failed },
+  failure: { event: "password_reset.confirm_failed", message: failed, private: true },
 });

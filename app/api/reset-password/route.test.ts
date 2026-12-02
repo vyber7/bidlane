@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ request: vi.fn(), reset: vi.fn(), logError: vi.fn() }));
+const mocks = vi.hoisted(() => ({ request: vi.fn(), reset: vi.fn(), logWarn: vi.fn() }));
 vi.mock("@/server/auth/password-reset", () => ({ requestPasswordReset: mocks.request, resetPassword: mocks.reset, RESET_REQUEST_MESSAGE: "If an eligible account exists, a reset link will be emailed." }));
-vi.mock("@/server/platform/logger", () => ({ logger: { error: mocks.logError } }));
+vi.mock("@/server/platform/logger", () => ({ logger: { warn: mocks.logWarn } }));
 import { POST as requestReset } from "../forgot-password/route";
 import { POST as reset } from "./route";
 const input = { token: "a".repeat(64), password: "a long password", confirmPassword: "a long password" };
@@ -54,6 +54,6 @@ describe("password recovery API", () => {
   it("never exposes internal errors containing recovery data", async () => {
     mocks.request.mockRejectedValueOnce(new Error("private@example.com"));
     const response = await requestReset(request({ email: "user@example.com" }));
-    expect(response.status).toBe(500); expect(mocks.logError).toHaveBeenCalledOnce(); expect(await response.text()).not.toContain("private@example.com");
+    expect(response.status).toBe(500); expect(mocks.logWarn).toHaveBeenCalledExactlyOnceWith("password_reset.request_failed", { errorType: "Error" }); expect(await response.text()).not.toContain("private@example.com");
   });
 });

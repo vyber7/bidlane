@@ -10,5 +10,5 @@ export const POST = route({
   run: ({ body }) => requestPasswordReset(body.email),
   refusals: { unavailable: [503, unavailable], busy: [503, unavailable] },
   respond: () => Response.json({ message: RESET_REQUEST_MESSAGE }, { headers: { "Cache-Control": "no-store" } }),
-  failure: { event: "password_reset.request_failed", message: unavailable },
+  failure: { event: "password_reset.request_failed", message: unavailable, private: true },
 });

@@ -91,10 +91,14 @@ export interface RouteConfig<
   refusals: RefusalTable<O>;
   /** Builds the success response. */
   respond: (success: Success<O>, request: RouteRequest<P, Parsed<ParamsSchema>, BodyOf<B>, Parsed<QuerySchema>, Parsed<HeadersSchema>>) => Response;
-  /** Logged with the error, then answered with a 500 and the message. */
+  /** Logged with the error, then answered with the message and a 500 or the given status. */
   failure: {
     event: string;
     message: string;
+    /** The status of the answer. Defaults to 500. */
+    status?: number;
+    /** Logs a warning with only the error's type and no context, for errors that may carry personal data or secrets. */
+    private?: boolean;
     /** Extra log fields. Fields of the request that were not parsed yet are undefined. */
     context?: (request: Partial<RouteRequest<P, Parsed<ParamsSchema>, BodyOf<B>, Parsed<QuerySchema>, Parsed<HeadersSchema>>>) => Record<string, unknown>;
   };
@@ -169,8 +173,10 @@ export function route<
       // HTTP-coded errors (such as abuse quotas) answer with their own status.
       const coded = apiErrorResponse(error);
       if (coded) return coded;
-      logger.error(config.failure.event, error, config.failure.context?.(accepted));
-      return errorResponse(config.failure.message, 500);
+      const { event, message, status = 500, private: withoutDetails, context: logContext } = config.failure;
+      if (withoutDetails) logger.warn(event, { errorType: error instanceof Error ? error.name : "unknown" });
+      else logger.error(event, error, logContext?.(accepted));
+      return errorResponse(message, status);
     }
   };
 }

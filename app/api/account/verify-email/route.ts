@@ -16,6 +16,7 @@ export const POST = route({
   failure: {
     event: "email_verification.request_failed",
     message: failed,
-    context: ({ user }) => ({ userId: user?.id }),
+    // Errors here may carry tokens or addresses.
+    private: true,
   },
 });

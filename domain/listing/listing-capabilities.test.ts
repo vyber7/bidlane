@@ -120,6 +120,22 @@ describe("listingCapabilities: completeTransaction", () => {
   });
 });
 
+describe("listingCapabilities: view", () => {
+  it.each(afterBiddingOpens)("shows a %s Auction to every viewer in every Review state", (phase) => {
+    for (const reviewStatus of reviewStates)
+      for (const viewer of allViewers) expect(capabilitiesOf(phase, viewer, { reviewStatus }).view).toBe(true);
+  });
+
+  it("shows an Approved Upcoming Listing to every viewer", () => {
+    for (const viewer of allViewers) expect(capabilitiesOf("upcoming", viewer, { reviewStatus: "APPROVED" }).view).toBe(true);
+  });
+
+  it.each([null, "PENDING", "CHANGES_REQUESTED"] as const)("shows an Upcoming Listing in Review state %s only to its seller and administrators", (reviewStatus) => {
+    const viewing = allViewers.filter((viewer) => capabilitiesOf("upcoming", viewer, { reviewStatus }).view);
+    expect(viewing).toEqual(["seller", "admin"]);
+  });
+});
+
 describe("listingCapabilities: group", () => {
   it.each([
     ["upcoming", "upcoming"],
@@ -142,6 +158,7 @@ describe("listingCapabilities: legacy Listings", () => {
       start: { allowed: false, reason: "not-approved" },
       correct: { allowed: true },
       review: { allowed: false, reason: "not-admin" },
+      view: true,
       seeReviewStatus: true,
       completeTransaction: null,
       group: "upcoming",
