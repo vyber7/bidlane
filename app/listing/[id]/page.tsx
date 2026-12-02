@@ -116,7 +116,6 @@ const Listing = async (props: Params) => {
           <div className="min-w-0 lg:col-start-1 lg:row-start-1">
             <CoverImage
               key={`${id}:${listing.reviewRevision}`}
-              listingId={id}
               url={listing.coverImage || undefined}
               alt={title}
             />
@@ -166,12 +165,11 @@ const Listing = async (props: Params) => {
               {can.start.allowed && (
                 <AuctionStartForm listingId={id} />
               )}
-              {can.correct.allowed && <ListingEditor key={listing.reviewRevision} listing={toSellerListing(listing, currentUser)} />}
+              {can.correct.allowed && <ListingEditor listing={toSellerListing(listing, currentUser)} />}
               <Description description={listing.description} />
               <VehicleHistory details={listing} id="condition" />
               <Gallery
                 key={`${id}:${listing.reviewRevision}`}
-                listingId={id}
                 vehicleName={title}
                 initialImages={[...listing.images]}
               />
