@@ -107,6 +107,59 @@ describe("Correction outcomes", () => {
   });
 });
 
+describe("a Listing that changes while the editor is open", () => {
+  const approved = makeListing({ ...listing, reviewStatus: "APPROVED", reviewRevision: 5, description: "Approved text" });
+  const submit = async (container: HTMLElement) => { await act(async () => { fireEvent.submit(container.querySelector("form")!); }); };
+  const description = () => screen.getByLabelText("Description") as HTMLTextAreaElement;
+  const changed = () => screen.queryByText(/^This listing changed since you started editing/);
+
+  it("keeps the saved message while the refreshed Listing is still the saved one", async () => {
+    const { container, rerender } = render(<ListingEditor listing={listing} />);
+    await submit(container);
+    rerender(<ListingEditor listing={makeListing({ ...listing, reviewStatus: "PENDING", reviewRevision: 4 })} />);
+    expect(screen.getByText(/^Saved\./)).toBeDefined();
+  });
+
+  it("drops the saved message and edits the latest version once Review moves past it", async () => {
+    const { container, rerender } = render(<ListingEditor listing={listing} />);
+    fireEvent.change(description(), { target: { value: "Saved text" } });
+    await submit(container);
+    rerender(<ListingEditor listing={approved} />);
+    expect(screen.queryByText(/^Saved\./)).toBeNull();
+    expect(changed()).toBeNull();
+    expect(description().value).toBe("Approved text");
+    fireEvent.change(description(), { target: { value: "Next" } });
+    await submit(container);
+    expect(mocks.patch).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ revision: 5, data: expect.objectContaining({ description: "Next" }) }));
+  });
+
+  it("drops the saved message when the Review state changes without a new revision", async () => {
+    const { container, rerender } = render(<ListingEditor listing={listing} />);
+    await submit(container);
+    rerender(<ListingEditor listing={{ ...approved, reviewRevision: 4 }} />);
+    expect(screen.queryByText(/^Saved\./)).toBeNull();
+  });
+
+  it("keeps unsaved input and its old revision, and says so, so the save is refused instead of overwriting", async () => {
+    const { container, rerender } = render(<ListingEditor listing={listing} />);
+    fireEvent.change(description(), { target: { value: "Unsaved" } });
+    rerender(<ListingEditor listing={{ ...approved, make: "Changed" }} />);
+    expect(description().value).toBe("Unsaved");
+    expect(changed()).not.toBeNull();
+    await submit(container);
+    expect(mocks.patch).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ revision: 3, data: expect.objectContaining({ description: "Unsaved", make: listing.make }) }));
+  });
+
+  it("loads the latest version once the unsaved input is reverted", () => {
+    const { rerender } = render(<ListingEditor listing={listing} />);
+    fireEvent.change(description(), { target: { value: "Unsaved" } });
+    rerender(<ListingEditor listing={approved} />);
+    fireEvent.change(description(), { target: { value: listing.description } });
+    expect(changed()).toBeNull();
+    expect(description().value).toBe("Approved text");
+  });
+});
+
 describe("seller photo management", () => {
   const photos = ["https://res.cloudinary.com/demo/image/upload/a.jpg", "https://res.cloudinary.com/demo/image/upload/b.jpg", "https://res.cloudinary.com/demo/image/upload/c.jpg"];
   const multiPhoto = makeListing({ ...listing, images: photos, coverImage: photos[1] });

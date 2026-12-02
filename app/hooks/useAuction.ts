@@ -8,7 +8,7 @@ import { useRouter } from "next/navigation";
 import type { BidWithAuthor, CommentWithAuthor } from "@/domain/types";
 import useCountDown from "./useCountDown";
 import { describeAuction } from "@/domain/auction/auction-display";
-import { auctionView, type AuctionViewSnapshot } from "./auction-view-store";
+import { auctionView, initialSnapshot, mergeActivity, type AuctionViewSnapshot } from "./auction-view-store";
 
 const emptyBids: BidWithAuthor[] = [];
 const emptyComments: CommentWithAuthor[] = [];
@@ -40,11 +40,19 @@ export default function useAuction<T extends PublicListing>(
     (onChange: () => void) => view.subscribe(onChange, { refresh, showsActivity }),
     [view, refresh, showsActivity],
   );
-  const snapshot = useSyncExternalStore(subscribe, view.getSnapshot, view.getSnapshot);
+  // Hydration must render what the server did, even if the shared view has
+  // already moved on, so both use this component's own server data.
+  const serverSnapshot = useMemo(() => initialSnapshot(listing, bids, comments), [listing, bids, comments]);
+  const snapshot = useSyncExternalStore(subscribe, view.getSnapshot, () => serverSnapshot);
 
   useLayoutEffect(() => {
     view.receive(listing, showsActivity ? { bids, comments } : undefined);
   }, [view, listing, bids, comments, showsActivity]);
+
+  // The view receives this component's activity only after its first render,
+  // so every render includes it.
+  const currentBids = useMemo(() => showsActivity ? mergeActivity(bids, snapshot.bids) : emptyBids, [showsActivity, bids, snapshot.bids]);
+  const currentComments = useMemo(() => showsActivity ? mergeActivity(comments, snapshot.comments) : emptyComments, [showsActivity, comments, snapshot.comments]);
 
   // Keep this component's own Listing fields (such as the viewer's Watchlist
   // state) and take the Auction from the shared view.
@@ -58,8 +66,8 @@ export default function useAuction<T extends PublicListing>(
 
   return {
     listing: currentListing,
-    bids: showsActivity ? snapshot.bids : emptyBids,
-    comments: showsActivity ? snapshot.comments : emptyComments,
+    bids: currentBids,
+    comments: currentComments,
     ...countdown,
     phase,
     viewerId,

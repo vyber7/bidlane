@@ -23,9 +23,9 @@ type Tab = "active" | "wins" | "past";
 const BidsAndWinsDashboard = ({ bids: loaded, currentUserId }: { bids: AuctionBid[]; currentUserId: string }) => {
   // Each row follows its Auction's Real-time updates, so an Auction that is
   // finalized while the page is open moves to Wins or Past Bids.
-  const auctions = useAuctionViews(loaded.map((bid) => bid.auction));
+  const fileAuction = useAuctionViews(loaded.map((bid) => bid.auction));
   const bids = loaded.map((bid): AuctionBid => {
-    const { listing, group } = auctions(bid.auction);
+    const { listing, group } = fileAuction(bid.auction);
     return { ...bid, ...auctionStanding(listing, group, currentUserId) };
   });
   const active = bids.filter((bid) => bid.group === "live");

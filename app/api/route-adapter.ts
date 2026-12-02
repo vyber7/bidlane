@@ -92,13 +92,14 @@ export interface RouteConfig<
   refusals: RefusalTable<O>;
   /** Builds the success response. */
   respond: (success: Success<O>, request: RouteRequest<P, Parsed<ParamsSchema>, BodyOf<B>, Parsed<QuerySchema>, Parsed<HeadersSchema>>) => Response;
-  /** Logged with the error, then answered with the message and a 500 or the given status. */
+  /** Logged with the error, then answered with the message and a 500. */
   failure: {
     event: string;
     message: string;
-    /** The status of the answer. Defaults to 500. */
-    status?: number;
-    /** Logs a warning with only the error's type and no context, for errors that may carry personal data or secrets. */
+    /**
+     * Logs a warning with only the error's type and no context. Only for routes
+     * whose errors may carry personal data or secrets; ADR 0001 names them.
+     */
     private?: boolean;
     /** Extra log fields. Fields of the request that were not parsed yet are undefined. */
     context?: (request: Partial<RouteRequest<P, Parsed<ParamsSchema>, BodyOf<B>, Parsed<QuerySchema>, Parsed<HeadersSchema>>>) => Record<string, unknown>;
@@ -171,10 +172,10 @@ export function route<
       return refusalResponse(typeof answer === "function" ? answer(outcome as Refusal<O>) : answer);
     } catch (error) {
       if (error instanceof InvalidInput) return refusalResponse([400, error.message]);
-      const { event, message, status = 500, private: withoutDetails, context: logContext } = config.failure;
+      const { event, message, private: withoutDetails, context: logContext } = config.failure;
       if (withoutDetails) logger.warn(event, { errorType: error instanceof Error ? error.name : "unknown" });
       else logger.error(event, error, logContext?.(accepted));
-      return refusalResponse([status, message]);
+      return refusalResponse([500, message]);
     }
   };
 }

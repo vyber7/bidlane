@@ -6,7 +6,8 @@ import {
   type Document,
   type Filter,
 } from "mongodb";
-import type { OutbidEmailPayload } from "@/domain/notifications/outbid-email";
+import type { NotificationEmail } from "@/domain/notifications/outbid-email";
+import { isNotificationKind } from "@/domain/types/account";
 import { decodeListing, listingProjection } from "@/domain/listing/listing-codec";
 import { emailedListingFields, type EmailedListing } from "@/domain/notifications/notifications";
 
@@ -25,7 +26,7 @@ type EmailDocument = {
   emailLockedUntil?: Date | null;
   emailLockToken?: string | null;
   emailFirstAttemptAt?: Date | null;
-  emailPayload?: OutbidEmailPayload | null;
+  emailPayload?: NotificationEmail | null;
 };
 export type NotificationEmailFinish = {
   emailStatus: EmailStatus;
@@ -161,7 +162,7 @@ export function notificationEmailRepository(
         id: document._id.toHexString(),
         userId: document.userId.toHexString(),
         eventKey: text(document.eventKey),
-        kind: text(document.kind),
+        kind: isNotificationKind(document.kind) ? document.kind : null,
         readAt: date(document.readAt),
         emailListingId: document.emailListingId?.toHexString() ?? null,
         emailAttempts:
@@ -172,7 +173,7 @@ export function notificationEmailRepository(
             : text(document.emailLockToken),
         emailFirstAttemptAt: date(document.emailFirstAttemptAt),
         emailPayload: (document.emailPayload ??
-          null) as OutbidEmailPayload | null,
+          null) as NotificationEmail | null,
         user: user
           ? {
               email: user.email == null ? null : text(user.email),
@@ -185,7 +186,7 @@ export function notificationEmailRepository(
     async prepare(
       id: string,
       token: string,
-      payload: OutbidEmailPayload,
+      payload: NotificationEmail,
       now: Date,
     ) {
       const result = await collection.updateOne(

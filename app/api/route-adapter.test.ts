@@ -199,17 +199,17 @@ describe("outcomes", () => {
     expect(mocks.logError).toHaveBeenCalledWith("test.failed", error, { userId: "user" });
   });
 
-  it("logs only the type of a private failure and answers with the route's failure status", async () => {
+  it("logs only the type of a private failure", async () => {
     const privateHandler = route({
       signIn: "none",
       run: tried,
       refusals: { missing: [404, "Not found"], "too-low": [400, "Too low"], busy: [503, "Busy"], throttled: [429, "Slow down"] },
       respond: () => Response.json({}),
-      failure: { ...failure, status: 503, private: true, context: () => ({ email: "buyer@example.com" }) },
+      failure: { ...failure, private: true, context: () => ({ email: "buyer@example.com" }) },
     });
     tried.mockRejectedValue(new TypeError("provider rejected buyer@example.com"));
     const response = await privateHandler(post());
-    expect(response.status).toBe(503);
+    expect(response.status).toBe(500);
     await expect(response.json()).resolves.toEqual({ error: failure.message });
     expect(mocks.logWarn).toHaveBeenCalledExactlyOnceWith("test.failed", { errorType: "TypeError" });
     expect(mocks.logError).not.toHaveBeenCalled();

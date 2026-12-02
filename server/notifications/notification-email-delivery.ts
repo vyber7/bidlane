@@ -75,11 +75,12 @@ export async function sendNotificationEmails(batchSize = 20) {
         continue;
       }
       // Relevance is checked on every attempt, so a retry never emails about
-      // an Auction that has closed since the first attempt.
+      // an Auction that is no longer Open.
       const listing = notification.emailListingId
         ? await notificationEmails.listing(notification.emailListingId)
         : null;
-      if (notification.readAt || !listing || !policy.isRelevant(listing, notification.userId, now)) {
+      const attempt = { userId: notification.userId, read: notification.readAt !== null, retry: payload !== null };
+      if (!listing || !policy.isRelevant(listing, attempt, now)) {
         await skip("alert_no_longer_relevant");
         continue;
       }

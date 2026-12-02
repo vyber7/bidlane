@@ -34,6 +34,8 @@ function listingFields(form: HTMLFormElement) {
 }
 
 export default function ListingEditor({ listing }: { listing: SellerListing }) {
+  // The version being edited. A newer one replaces it only when nothing is unsaved.
+  const [base, setBase] = useState(listing);
   const [images, setImages] = useState(listing.images);
   const [cover, setCover] = useState(listing.coverImage || listing.images[0]);
   const [records, setRecords] = useState(() => readVehicleRecords(listing.vehicleRecords));
@@ -55,9 +57,28 @@ export default function ListingEditor({ listing }: { listing: SellerListing }) {
     JSON.stringify(images) !== JSON.stringify(savedMedia.images) ||
     JSON.stringify(records) !== JSON.stringify(savedMedia.records);
 
+  const outdated = listing.reviewRevision > revision;
+  if (outdated && !dirty && !saving) {
+    const loadedImages = listing.images;
+    const loadedCover = listing.coverImage || listing.images[0];
+    const loadedRecords = readVehicleRecords(listing.vehicleRecords);
+    setBase(listing);
+    setRevision(listing.reviewRevision);
+    setImages(loadedImages);
+    setCover(loadedCover);
+    setRecords(loadedRecords);
+    setSavedMedia({ images: loadedImages, cover: loadedCover, records: loadedRecords });
+    setSavedReview(null);
+    setError("");
+    setFieldErrors({});
+  }
+  // The refreshed Listing may still be the version before the save.
+  const savedIsCurrent = listing.reviewRevision < revision ||
+    (listing.reviewRevision === revision && listing.reviewStatus === savedReview);
+
   useEffect(() => {
     if (formRef.current) savedFields.current = JSON.stringify(listingFields(formRef.current));
-  }, []);
+  }, [base]);
 
   useEffect(() => {
     if (focusInvalidField.current) {
@@ -127,27 +148,27 @@ export default function ListingEditor({ listing }: { listing: SellerListing }) {
     }}>
       <fieldset disabled={saving} className="min-w-0 space-y-5">
         <legend className="sr-only">Listing corrections</legend>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div key={`fields-${base.reviewRevision}`} className="grid gap-4 sm:grid-cols-2">
           {textFields.map(([name, label]) => <div key={name} className="text-sm font-bold">
             <label htmlFor={`${id}-${name}`}>{label}</label>
-            <input {...fieldProps(name)} type={numberFields.has(name) ? "number" : "text"} inputMode={numberFields.has(name) ? "numeric" : undefined} autoComplete="off" spellCheck={numberFields.has(name) ? undefined : false} step="1" defaultValue={listing[name] ?? ""} className={inputClass} />
+            <input {...fieldProps(name)} type={numberFields.has(name) ? "number" : "text"} inputMode={numberFields.has(name) ? "numeric" : undefined} autoComplete="off" spellCheck={numberFields.has(name) ? undefined : false} step="1" defaultValue={base[name] ?? ""} className={inputClass} />
             {fieldError(name)}
           </div>)}
           {vehicleSpecificationFields.map(({ id: name, label, options }) => <div key={name} className="text-sm font-bold">
             <label htmlFor={`${id}-${name}`}>{label}</label>
-            <select {...fieldProps(name)} autoComplete="off" defaultValue={listing[name] || ""} className={inputClass}><option value="">Select…</option>{options.map((option) => <option key={option}>{option}</option>)}</select>
+            <select {...fieldProps(name)} autoComplete="off" defaultValue={base[name] || ""} className={inputClass}><option value="">Select…</option>{options.map((option) => <option key={option}>{option}</option>)}</select>
             {fieldError(name)}
           </div>)}
         </div>
-        <div className="text-sm font-bold">
+        <div key={`description-${base.reviewRevision}`} className="text-sm font-bold">
           <label htmlFor={`${id}-description`}>Description</label>
-          <textarea {...fieldProps("description")} autoComplete="off" defaultValue={listing.description} rows={5} className={inputClass} />
+          <textarea {...fieldProps("description")} autoComplete="off" defaultValue={base.description} rows={5} className={inputClass} />
           {fieldError("description")}
         </div>
-        {vehicleDisclosureFields.map(({ id: name, label, hint }) => <div key={name} className="text-sm font-bold">
+        {vehicleDisclosureFields.map(({ id: name, label, hint }) => <div key={`${name}-${base.reviewRevision}`} className="text-sm font-bold">
           <label htmlFor={`${id}-${name}`}>{label}</label>
           <span id={`${id}-${name}-hint`} className="mt-1 block text-xs font-normal text-slate-600">{hint}</span>
-          <textarea {...fieldProps(name)} aria-describedby={fieldErrors[name] ? `${id}-${name}-hint ${errorId(name)}` : `${id}-${name}-hint`} autoComplete="off" maxLength={4000} defaultValue={listing[name] || ""} rows={3} className={inputClass} />
+          <textarea {...fieldProps(name)} aria-describedby={fieldErrors[name] ? `${id}-${name}-hint ${errorId(name)}` : `${id}-${name}-hint`} autoComplete="off" maxLength={4000} defaultValue={base[name] || ""} rows={3} className={inputClass} />
           {fieldError(name)}
         </div>)}
         <RecordUploads records={records} onChange={(next) => {
@@ -190,7 +211,8 @@ export default function ListingEditor({ listing }: { listing: SellerListing }) {
         </div>
         <button type="submit" className="rounded-lg bg-slate-950 px-5 py-3 text-sm font-bold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 disabled:opacity-50">{saving ? "Saving…" : "Save & Submit for Review"}</button>
       </fieldset>
-      {savedReview && <p role="status" className="mt-4 text-sm font-semibold text-slate-700">Saved. Review status: {reviewLabel({ reviewStatus: savedReview })}. Buyers can&apos;t see this listing until it is approved.</p>}
+      {savedReview && savedIsCurrent && <p role="status" className="mt-4 text-sm font-semibold text-slate-700">Saved. Review status: {reviewLabel({ reviewStatus: savedReview })}. Buyers can&apos;t see this listing until it is approved.</p>}
+      {outdated && dirty && <p role="status" className="mt-4 text-sm font-semibold text-slate-700">This listing changed since you started editing. Your unsaved changes are still here but can&apos;t be saved. Copy what you need, then reload the page.</p>}
       {(error || fieldErrors[""]) && <p role="alert" className="mt-4 text-sm text-rose-700">{error || fieldErrors[""]}</p>}
     </form>
   </details>;

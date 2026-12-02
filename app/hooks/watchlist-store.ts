@@ -9,9 +9,15 @@ import { getApiErrorMessage } from "@/server/platform/api-error";
 import { userChannel } from "@/server/realtime/catalog";
 import { listenRealtime } from "@/server/realtime/client";
 
-/** How long a local Watchlist change outranks a contradicting Real-time update. */
+/** How long a local Watchlist change outranks an older server snapshot and its echo is expected. */
 export const WATCH_INTENT_MS = 30_000;
 const failureMessage = "The Watchlist could not be updated. Please try again.";
+
+/** The Real-time update the server sends for one of this page's own changes. */
+interface Echo {
+  watching: boolean;
+  until: number;
+}
 
 interface Entry {
   /** What every view shows. */
@@ -20,13 +26,17 @@ interface Entry {
   confirmed: boolean;
   /** The Listing snapshot the Watchlist dashboard shows. */
   listing?: PublicListing;
-  /**
-   * The user's latest choice on this page. A Real-time update that contradicts
-   * it while it is pending is the server echoing an earlier change.
-   */
-  intent?: { watching: boolean; until: number };
+  /** Until when the user's latest choice on this page outranks server snapshots. */
+  intentUntil: number;
   /** A request is in flight. Requests for one Listing run one at a time. */
   sending: boolean;
+  /** The request whose response sets `confirmed`; none once a newer change superseded it. */
+  request?: Echo;
+  /**
+   * Echoes of this page's requests still to arrive, oldest first. An update
+   * that matches none of them is a change made in another tab or device.
+   */
+  echoes: Echo[];
   /** Callers waiting for the pending change to settle. */
   waiters: Array<(saved: boolean) => void>;
 }
@@ -108,7 +118,7 @@ export class WatchlistStore {
     const entry = this.entry(listing.id);
     entry.listing ??= listing;
     entry.watching = watching;
-    entry.intent = { watching, until: Date.now() + WATCH_INTENT_MS };
+    entry.intentUntil = Date.now() + WATCH_INTENT_MS;
     if (watching && !this.order.includes(listing.id)) this.order.unshift(listing.id);
     this.changed();
     const settled = new Promise<boolean>((resolve) => entry.waiters.push(resolve));
@@ -123,24 +133,31 @@ export class WatchlistStore {
       while (entry.watching !== entry.confirmed || entry.waiters.length) {
         const waiters = entry.waiters.splice(0);
         const desired = entry.watching;
+        const echo: Echo = { watching: desired, until: Date.now() + WATCH_INTENT_MS };
+        entry.request = echo;
+        entry.echoes.push(echo);
         try {
           const response = await axios.post<WatchlistResponse>("/api/update-watchlist", { listingId, watching: desired });
-          entry.confirmed = response.data.watching;
+          if (entry.request === echo) {
+            entry.confirmed = response.data.watching;
+            if (entry.watching === desired) {
+              entry.watching = entry.confirmed;
+              entry.intentUntil = Date.now() + WATCH_INTENT_MS;
+            }
+          }
         } catch (error) {
-          entry.intent = undefined;
+          entry.echoes = entry.echoes.filter((expected) => expected !== echo);
+          entry.intentUntil = 0;
           entry.watching = entry.confirmed;
           for (const resolve of [...waiters, ...entry.waiters.splice(0)]) resolve(false);
           toast.error(getApiErrorMessage(error, failureMessage));
           return;
         }
-        if (entry.watching === desired) {
-          entry.watching = entry.confirmed;
-          if (entry.intent) entry.intent.until = Date.now() + WATCH_INTENT_MS;
-        }
         for (const resolve of waiters) resolve(true);
       }
     } finally {
       entry.sending = false;
+      entry.request = undefined;
       this.changed();
       this.releaseIfIdle();
     }
@@ -150,34 +167,58 @@ export class WatchlistStore {
   private apply({ listing: payload, watching }: WatchlistUpdateEvent) {
     const listing = deserializeListing(payload);
     const entry = this.entry(listing.id);
-    const intent = this.isPending(entry) ? entry.intent : undefined;
-    if (intent && intent.watching !== watching) return;
-    if (!entry.sending) {
-      entry.intent = undefined;
-      entry.watching = entry.confirmed = watching;
-    }
+    const own = this.receiveEcho(entry, watching);
+    if (own) {
+      // Show nothing new while a later own change is in flight or still to echo.
+      if (!entry.sending && !entry.echoes.length) entry.watching = entry.confirmed = watching;
+    } else this.applyElsewhere(entry, watching);
+
     const listed = this.order.includes(listing.id);
-    if (watching && !listed) {
+    if (watching && entry.watching && !listed) {
       entry.listing = listing;
       this.order.unshift(listing.id);
-    } else if (!watching && listed && !intent) {
+    } else if (!own && !watching && !entry.watching && listed) {
       // Removed elsewhere: it has no place to be restored to here.
       this.order = this.order.filter((id) => id !== listing.id);
     }
     this.changed();
   }
 
+  /** Whether the update is the echo of one of this page's own changes, which it then stops expecting. */
+  private receiveEcho(entry: Entry, watching: boolean) {
+    const now = Date.now();
+    entry.echoes = entry.echoes.filter(({ until }) => until > now);
+    const index = entry.echoes.findIndex((echo) => echo.watching === watching);
+    if (index < 0) return false;
+    // Echoes arrive in order, so any before this one were missed.
+    entry.echoes = entry.echoes.slice(index + 1);
+    return true;
+  }
+
+  /** Applies a change made in another tab or device, unless a newer choice on this page is being saved. */
+  private applyElsewhere(entry: Entry, watching: boolean) {
+    entry.confirmed = watching;
+    if (entry.request && !entry.echoes.includes(entry.request)) {
+      // Our request committed first, so its response is already out of date.
+      const superseded = entry.watching === entry.request.watching;
+      entry.request = undefined;
+      if (!superseded) return;
+    } else if (entry.sending) return;
+    entry.watching = watching;
+    entry.intentUntil = 0;
+  }
+
   private entry(listingId: string) {
     let entry = this.entries.get(listingId);
     if (!entry) {
-      entry = { watching: false, confirmed: false, sending: false, waiters: [] };
+      entry = { watching: false, confirmed: false, intentUntil: 0, sending: false, echoes: [], waiters: [] };
       this.entries.set(listingId, entry);
     }
     return entry;
   }
 
   private isPending(entry: Entry) {
-    return entry.sending || Boolean(entry.intent && entry.intent.until > Date.now());
+    return entry.sending || entry.intentUntil > Date.now();
   }
 
   private changed() {

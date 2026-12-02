@@ -55,13 +55,13 @@ describe("durable outbid email delivery", () => {
     expect(email.attempted).toHaveLength(0);
   });
 
-  it.each(["disabled", "no-email", "read", "leading", "ended", "expired"])("skips a %s alert before its first delivery", async (scenario) => {
+  it.each(["disabled", "no-email", "read", "leading", "ended", "closing"])("skips a %s alert before its first delivery", async (scenario) => {
     if (scenario === "disabled") job.user.outbidEmailsEnabled = false;
     if (scenario === "no-email") job.user.email = null;
     if (scenario === "read") job.readAt = auctionNow;
     if (scenario === "leading") mocks.listing.mockResolvedValue(makeListing({ highestBidderId: "buyer" }));
     if (scenario === "ended") mocks.listing.mockResolvedValue(makeListing({ status: "ENDED" }));
-    if (scenario === "expired") mocks.listing.mockResolvedValue(makeListing({ auctionEndsAt: auctionNow }));
+    if (scenario === "closing") mocks.listing.mockResolvedValue(makeListing({ auctionEndsAt: auctionNow }));
     await expect(sendNotificationEmails()).resolves.toMatchObject({ skipped: 1 });
     expect(email.attempted).toHaveLength(0); expect(job.emailStatus).toBe("SKIPPED");
   });
@@ -74,11 +74,11 @@ describe("durable outbid email delivery", () => {
     expect(email.sent).toEqual([expect.objectContaining({ idempotencyKey: `ending-soon/${job.id}`, message: expect.objectContaining({ subject: "Auction ending soon — 2020 Porsche 911" }) })]);
   });
 
-  it.each(["disabled", "ended", "expired"])("skips %s reminders", async (scenario) => {
+  it.each(["disabled", "ended", "closing"])("skips %s reminders", async (scenario) => {
     job.kind = "auction";
     if (scenario === "disabled") job.user.endingSoonEmailsEnabled = false;
     if (scenario === "ended") mocks.listing.mockResolvedValue(makeListing({ status: "ENDED" }));
-    if (scenario === "expired") mocks.listing.mockResolvedValue(makeListing({ auctionEndsAt: auctionNow }));
+    if (scenario === "closing") mocks.listing.mockResolvedValue(makeListing({ auctionEndsAt: auctionNow }));
     await expect(sendNotificationEmails()).resolves.toMatchObject({ skipped: 1 });
     expect(email.attempted).toHaveLength(0);
   });
@@ -111,6 +111,22 @@ describe("durable outbid email delivery", () => {
     mocks.listing.mockResolvedValue(makeListing({ status: "ENDED" }));
     await expect(sendNotificationEmails()).resolves.toMatchObject({ skipped: 1 });
     expect(email.attempted).toHaveLength(2);
+  });
+
+  it.each(["read", "leading"] as const)("sends an outbid retry even once the alert is %s", async (scenario) => {
+    email.failNext(new EmailProviderError("network_error", true));
+    await sendNotificationEmails();
+    if (scenario === "read") job.readAt = auctionNow;
+    else mocks.listing.mockResolvedValue(makeListing({ highestBidderId: "buyer" }));
+    await expect(sendNotificationEmails()).resolves.toMatchObject({ sent: 1, skipped: 0 });
+  });
+
+  it("skips a reminder retry once the reminder is read", async () => {
+    job.kind = "auction";
+    email.failNext(new EmailProviderError("network_error", true));
+    await sendNotificationEmails();
+    job.readAt = auctionNow;
+    await expect(sendNotificationEmails()).resolves.toMatchObject({ sent: 0, skipped: 1 });
   });
 
   it("backs off temporary errors without losing the immutable request", async () => {

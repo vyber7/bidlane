@@ -12,7 +12,7 @@ import {
   toPublicListing,
   type ListingField,
 } from "@/domain/listing/listing-codec";
-import { listingWritePredicates } from "./listing-guards";
+import { listingPredicates } from "./listing-guards";
 import type { ReviewStatus } from "./listing-authoring";
 
 type ListingDocument = {
@@ -163,7 +163,7 @@ export function engagementRepositories(database: Db, session?: ClientSession) {
       },
       async touchComment(id: string, now: Date) {
         const result = await listings.updateOne(
-          { _id: new ObjectId(id), ...listingWritePredicates.public() },
+          { _id: new ObjectId(id), ...listingPredicates.public() },
           { $set: { lastCommentAt: now, updatedAt: now } },
           options,
         );
@@ -229,7 +229,7 @@ export function engagementRepositories(database: Db, session?: ClientSession) {
           user = new ObjectId(userId);
         // Relation-only connect/disconnect did not change either updatedAt.
         const result = await listings.updateOne(
-          { _id: listing, ...listingWritePredicates.public() },
+          { _id: listing, ...listingPredicates.public() },
           watching
             ? { $addToSet: { watchersIds: user } }
             : { $pull: { watchersIds: user } },
@@ -263,7 +263,7 @@ export function engagementRepositories(database: Db, session?: ClientSession) {
           .find(
             {
               watchersIds: new ObjectId(userId),
-              ...listingWritePredicates.public(),
+              ...listingPredicates.public(),
             },
             { ...options, projection: watchedProjection },
           )

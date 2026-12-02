@@ -6,7 +6,7 @@ import {
   type Document,
 } from "mongodb";
 import type { NotificationDraft } from "@/domain/notifications/notifications";
-import type { AccountNotification, NotificationReadScope } from "@/domain/types/account";
+import { isNotificationKind, type AccountNotification, type NotificationReadScope } from "@/domain/types/account";
 
 const unread = { readAt: { $eq: null, $exists: true } };
 const date = (value: unknown): Date => {
@@ -25,7 +25,7 @@ function notification(
   readAt: Date | null;
 } {
   if (
-    !["bid", "auction", "comment"].includes(document.kind) ||
+    !isNotificationKind(document.kind) ||
     !["success", "warning", "neutral"].includes(document.tone)
   )
     throw new Error("Invalid notification metadata");

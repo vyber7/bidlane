@@ -39,8 +39,6 @@ type Endpoint = {
   jsonBody?: boolean;
   /** A request the command accepts, so that the unavailable database fails it. Omitted for routes that do no fallible work. */
   valid?: () => Request;
-  /** The status of an unexpected failure, when it is not 500. */
-  failureStatus?: number;
   /** An unexpected failure logs only the error's type. */
   private?: boolean;
 };
@@ -61,7 +59,6 @@ const endpoints: Record<string, Endpoint> = {
   "POST comments": write("user", { listingId, comment: "Great car" }),
   "POST contact": {
     ...write("none", { name: "Driver", email: "driver@example.com", topic: "General question", message: "Hello", submissionId: saveKey }),
-    failureStatus: 503,
     private: true,
   },
   "GET cron/ending-soon-reminders": read("scheduled-job"),
@@ -174,7 +171,7 @@ it("refuses an oversized CSP report in the same way", async () => {
 });
 
 describe("unexpected failures", () => {
-  it.each(named(({ valid }) => valid))("$name logs the failure and answers with a JSON error", async ({ name, call, valid, signIn, failureStatus = 500, private: withoutDetails }) => {
+  it.each(named(({ valid }) => valid))("$name logs the failure and answers with a JSON error", async ({ name, call, valid, signIn, private: withoutDetails }) => {
     // Every account may act, except that a verified email needs no verification message.
     if (name !== "POST account/verify-email") mocks.currentUser.mockResolvedValue(verified);
     const request = valid!();
@@ -184,7 +181,7 @@ describe("unexpected failures", () => {
     }
     const response = await call(request);
     expect(mocks.database).toHaveBeenCalled();
-    expect(response.status).toBe(failureStatus);
+    expect(response.status).toBe(500);
     expect(response.headers.get("content-type")).toContain("application/json");
     await expect(response.json()).resolves.toEqual({ error: expect.any(String) });
     if (withoutDetails) {

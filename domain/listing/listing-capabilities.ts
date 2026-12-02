@@ -1,7 +1,7 @@
-import type { DecodedListing, ReviewStatus } from "./listing-codec";
+import type { DecodedListing } from "./listing-codec";
 import { auctionPhase, type AuctionPhase } from "@/domain/auction/auction-lifecycle";
 import { soldAuction } from "./transaction-completion";
-import { isPublicListing } from "./listing-review-rules";
+import { isApproved, isPublicListing } from "./listing-review-rules";
 
 // Listing capabilities: what a viewer may do with a Listing right now, and
 // which group its Auction belongs in. Commands guard with these answers and
@@ -74,11 +74,6 @@ export function listingCapabilities(listing: CapabilityListing, viewer: Viewer, 
  */
 export function canViewListing(listing: Pick<DecodedListing, "userId" | "status" | "reviewStatus">, viewer: Viewer) {
   return isPublicListing(listing) || Boolean(viewer && (viewer.id === listing.userId || viewer.role === "ADMIN"));
-}
-
-/** Approval: the Review decision that makes an Upcoming Listing public and lets its seller start the Auction. */
-export function isApproved(listing: { reviewStatus: ReviewStatus | null }) {
-  return listing.reviewStatus === "APPROVED";
 }
 
 /** The group a stored Auction is filed under at `now`. */

@@ -1,4 +1,4 @@
-export type OutbidEmailPayload = {
+export type NotificationEmail = {
   from: string;
   to: string[];
   subject: string;
@@ -29,7 +29,7 @@ export function buildOutbidEmail({
   vehicle: string;
   listingId: string;
   endingSoon?: boolean;
-}): OutbidEmailPayload {
+}): NotificationEmail {
   const auctionUrl = new URL(`/listing/${listingId}#bids`, origin).href;
   const settingsUrl = new URL("/account/notifications", origin).href;
   const title = endingSoon ? "Auction ending soon" : "You’ve been outbid";

@@ -56,5 +56,5 @@ export const POST = route({
   },
   respond: () => Response.json({ success: true }),
   // Database/network errors can contain request data; keep contact logs private.
-  failure: { event: "contact.send_failed", message: sendFailed, status: 503, private: true },
+  failure: { event: "contact.send_failed", message: sendFailed, private: true },
 });

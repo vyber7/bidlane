@@ -9,9 +9,12 @@ import {
   auctionLiveNotifications,
   auctionResultNotifications,
   commentNotifications,
+  emailedAs,
   emailPolicy,
   endingSoonNotifications,
   outbidNotifications,
+  policiesByKind,
+  type NotificationDraft,
 } from "./notifications";
 
 describe("notification events", () => {
@@ -127,23 +130,50 @@ describe("notification email policies", () => {
     expect(emailPolicy("comment")).toBeNull();
   });
 
+  it("refuses two email policies that share a kind", () => {
+    const policy = emailPolicy("auction")!;
+    expect(() => policiesByKind([policy, { ...policy, namespace: "auction-live" }])).toThrow("auction");
+  });
+
+  it("makes a builder name its email policy to become emailable", () => {
+    // @ts-expect-error -- a plain Listing id would leave the policy to whichever one owns the kind
+    const draft: NotificationDraft = { ...outbid, emailListingId: "abcdef0123456789abcdef01" };
+    // @ts-expect-error -- "auction-live" has no email policy
+    expect(() => emailedAs("auctionLive", makeListing())).toThrow();
+    expect(draft.kind).toBe("bid");
+  });
+
+  const first = { userId: "buyer", read: false, retry: false };
+  const retry = { ...first, retry: true };
+
   it("keeps an outbid email relevant only while the Auction is Open and the recipient is not leading", () => {
     const policy = emailPolicy(outbid.kind)!;
     const now = auctionNow;
-    expect(policy.isRelevant(makeListing({ highestBidderId: "rival" }), "buyer", now)).toBe(true);
-    expect(policy.isRelevant(makeListing({ highestBidderId: "buyer" }), "buyer", now)).toBe(false);
-    expect(policy.isRelevant(makeListing({ auctionEndsAt: now }), "buyer", now)).toBe(false);
-    expect(policy.isRelevant(makeListing(ended), "buyer", now)).toBe(false);
-    expect(policy.isRelevant(makeListing({ status: "UPCOMING" }), "buyer", now)).toBe(false);
+    expect(policy.isRelevant(makeListing({ highestBidderId: "rival" }), first, now)).toBe(true);
+    expect(policy.isRelevant(makeListing({ highestBidderId: "buyer" }), first, now)).toBe(false);
+    expect(policy.isRelevant(makeListing({ highestBidderId: "rival" }), { ...first, read: true }, now)).toBe(false);
+    for (const attempt of [first, retry]) {
+      expect(policy.isRelevant(makeListing({ auctionEndsAt: now }), attempt, now)).toBe(false);
+      expect(policy.isRelevant(makeListing(ended), attempt, now)).toBe(false);
+      expect(policy.isRelevant(makeListing({ status: "UPCOMING" }), attempt, now)).toBe(false);
+    }
   });
 
-  it("keeps an ending-soon email relevant while the Auction is Open, for the audience its builder chose", () => {
+  it("retries an outbid email whose provider may have accepted it, whatever the recipient did since", () => {
+    const policy = emailPolicy(outbid.kind)!;
+    expect(policy.isRelevant(makeListing({ highestBidderId: "buyer" }), { ...retry, read: true }, auctionNow)).toBe(true);
+  });
+
+  it("keeps an ending-soon email relevant while unread and the Auction is Open, for the audience its builder chose", () => {
     const policy = emailPolicy(endingSoon.kind)!;
     const now = auctionNow;
-    expect(policy.isRelevant(makeListing(), "watcher", now)).toBe(true);
-    expect(policy.isRelevant(makeListing({ highestBidderId: "watcher" }), "watcher", now)).toBe(true);
-    expect(policy.isRelevant(makeListing({ auctionEndsAt: now }), "watcher", now)).toBe(false);
-    expect(policy.isRelevant(makeListing(ended), "watcher", now)).toBe(false);
+    for (const attempt of [first, retry]) {
+      expect(policy.isRelevant(makeListing(), attempt, now)).toBe(true);
+      expect(policy.isRelevant(makeListing({ highestBidderId: "buyer" }), attempt, now)).toBe(true);
+      expect(policy.isRelevant(makeListing(), { ...attempt, read: true }, now)).toBe(false);
+      expect(policy.isRelevant(makeListing({ auctionEndsAt: now }), attempt, now)).toBe(false);
+      expect(policy.isRelevant(makeListing(ended), attempt, now)).toBe(false);
+    }
   });
 
   it("builds each kind's email for its recipient", () => {
