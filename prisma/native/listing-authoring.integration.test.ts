@@ -647,7 +647,7 @@ describe.skipIf(!url)(
     });
 
     it.each(["missing", "null", "zero"])(
-      "reviews legacy listings with a %s revision and stores a BSON audit",
+      "reviews listings with %s legacy fields and stores a BSON audit",
       async (kind) => {
         const listing = await repositories.listingAuthoring.create(
           seller.id,
@@ -660,8 +660,8 @@ describe.skipIf(!url)(
             .updateOne(
               { _id: new ObjectId(listing.id) },
               kind === "missing"
-                ? { $unset: { reviewRevision: "" } }
-                : { $set: { reviewRevision: null } },
+                ? { $unset: { status: "", reviewRevision: "" } }
+                : { $set: { status: null, reviewRevision: null } },
             );
         expect((await decide(listing.id)).status).toBe(200);
         expect(
@@ -843,6 +843,44 @@ describe.skipIf(!url)(
       ).toBe(409);
     });
 
+    it.each(["missing", "null"] as const)(
+      "returns an Approved Listing with %s legacy fields to Awaiting review on Correction",
+      async (kind) => {
+        const listing = await repositories.listingAuthoring.create(
+          seller.id,
+          validated(),
+          new Date(),
+        );
+        await connection.database.collection("Listing").updateOne(
+          { _id: new ObjectId(listing.id) },
+          {
+            $set: {
+              reviewStatus: "APPROVED",
+              reviewNote: "Previously approved",
+              ...(kind === "null" && { status: null, reviewRevision: null }),
+            },
+            ...(kind === "missing" && { $unset: { status: "", reviewRevision: "" } }),
+          },
+        );
+
+        const edited = await correctListing(
+          { listingId: listing.id, sellerId: seller.id },
+          { kind: "details", revision: 0, data: { ...validated(), miles: 1200 } },
+        );
+        expect(edited).toEqual({ changed: true, reviewStatus: "PENDING", reviewRevision: 1 });
+        expect(await asUser(admin, () => getListingReview(listing.id))).toMatchObject({
+          miles: 1200,
+          reviewNote: null,
+          reviewStatus: "PENDING",
+          reviewRevision: 1,
+          phase: "upcoming",
+          canReview: true,
+        });
+        expect((await decide(listing.id, 0)).status).toBe(409);
+        expect((await openAuction(listing.id)).status).toBe(409);
+      },
+    );
+
     it("returns an Approved Listing to Awaiting review after every kind of Correction", async () => {
       const listing = await repositories.listingAuthoring.create(
         seller.id,
@@ -951,6 +989,10 @@ describe.skipIf(!url)(
         validated(),
         new Date(),
       );
+      await connection.database.collection("Listing").updateOne(
+        { _id: new ObjectId(listing.id) },
+        { $set: { status: null } },
+      );
       expect((await decide(listing.id)).status).toBe(200);
       const results = await Promise.all([
         openAuction(listing.id),
@@ -982,6 +1024,10 @@ describe.skipIf(!url)(
         validated(),
         new Date(),
       );
+      await connection.database.collection("Listing").updateOne(
+        { _id: new ObjectId(listing.id) },
+        { $unset: { status: "", reviewRevision: "" } },
+      );
       const [edited, reviewed] = await Promise.all([
         asUser(seller, () =>
           records(
@@ -1000,6 +1046,40 @@ describe.skipIf(!url)(
           vin: "BCNR33-012345",
         });
       else expect(record.reviewStatus).toBe("APPROVED");
+    });
+
+    it("opens bidding or saves a competing Correction on the Approved revision", async () => {
+      const listing = await repositories.listingAuthoring.create(
+        seller.id,
+        validated(),
+        new Date(),
+      );
+      await connection.database.collection("Listing").updateOne(
+        { _id: new ObjectId(listing.id) },
+        { $unset: { status: "", reviewRevision: "" }, $set: { reviewStatus: "APPROVED" } },
+      );
+      const [opened, corrected] = await Promise.allSettled([
+        openAuction(listing.id),
+        correctListing(
+          { listingId: listing.id, sellerId: seller.id },
+          { kind: "details", revision: 0, data: { ...validated(), miles: 1200 } },
+        ),
+      ]);
+      expect(opened.status).toBe("fulfilled");
+      if (opened.status === "rejected") throw opened.reason;
+      const detail = await asUser(admin, () => getListingReview(listing.id));
+      if (opened.value.status === 201) {
+        expect(corrected).toMatchObject({ status: "rejected", reason: { status: 409 } });
+        expect(detail).toMatchObject({
+          phase: "open", canReview: false, miles: 1000, reviewStatus: "APPROVED", reviewRevision: 0,
+        });
+      } else {
+        expect(opened.value.status).toBe(409);
+        expect(corrected).toMatchObject({ status: "fulfilled", value: { changed: true } });
+        expect(detail).toMatchObject({
+          phase: "upcoming", canReview: true, miles: 1200, reviewStatus: "PENDING", reviewRevision: 1,
+        });
+      }
     });
 
     it("rejects wrong-owner media edits and hides unapproved galleries from other users", async () => {
@@ -1088,14 +1168,23 @@ describe.skipIf(!url)(
         .collection("Listing")
         .updateOne(
           { _id: new ObjectId(ids[0]) },
-          { $unset: { reviewStatus: "" } },
+          { $unset: { status: "", reviewStatus: "" } },
         );
       await connection.database
         .collection("Listing")
         .updateOne(
           { _id: new ObjectId(ids[1]) },
-          { $set: { reviewStatus: null } },
+          { $set: { status: null, reviewStatus: null } },
         );
+      const live = await repositories.listingAuthoring.create(
+        seller.id,
+        validated(),
+        new Date(base - 1),
+      );
+      await connection.database.collection("Listing").updateOne(
+        { _id: new ObjectId(live.id) },
+        { $set: { status: "LIVE" } },
+      );
       const first = await asUser(admin, () => getReviewQueue());
       expect(first.listings.map((item) => item.id)).toEqual(ids.slice(0, 20));
       expect(first.hasMore).toBe(true);

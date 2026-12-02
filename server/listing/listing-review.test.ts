@@ -10,7 +10,7 @@ const store = vi.hoisted(() => ({
   user: null as { id: string; name?: string; role?: string } | null,
   listings: new Map<string, StoredListing>(),
   reviews: [] as { listingId: string; decision: string; reviewer: string }[],
-  auctions: new Map<string, Record<string, unknown>>(),
+  nextAuction: new Map<string, Record<string, unknown>>(),
   beforeSave: undefined as (() => void) | undefined,
   transactionError: undefined as unknown,
 }));
@@ -42,7 +42,7 @@ const fakeRepositories = vi.hoisted(() => () => ({
   auctions: {
     find: async (id: string) => {
       const listing = store.listings.get(id);
-      return listing ? { status: listing.status, result: null, auctionStartsAt: null, auctionEndsAt: null, startingBid: 10000, currentBid: null, bidIncrement: 500, highestBidderId: null, ...store.auctions.get(id) } : null;
+      return listing ? { status: listing.status, result: null, auctionStartsAt: null, auctionEndsAt: null, startingBid: 10000, currentBid: null, bidIncrement: 500, highestBidderId: null, ...store.nextAuction.get(id) } : null;
     },
   },
 }));
@@ -64,7 +64,7 @@ const listing = () => store.listings.get(listingId)!;
 
 beforeEach(() => {
   store.user = admin;
-  store.listings.clear(); store.auctions.clear(); store.reviews = []; store.beforeSave = undefined; store.transactionError = undefined;
+  store.listings.clear(); store.nextAuction.clear(); store.reviews = []; store.beforeSave = undefined; store.transactionError = undefined;
   store.listings.set(listingId, stored());
 });
 
@@ -142,6 +142,10 @@ describe("the review queue", () => {
 });
 
 describe("a Listing's Review detail", () => {
+  it("shows eligibility and phase for the revision displayed even if a later read sees bidding open", async () => {
+    store.nextAuction.set(listingId, { status: "LIVE", auctionEndsAt: new Date(Date.now() + 60_000) });
+    expect(await getListingReview(listingId)).toMatchObject({ reviewRevision: 3, phase: "upcoming", canReview: true });
+  });
   it("includes its Review history", async () => {
     await approve();
     expect(await getListingReview(listingId)).toMatchObject({ id: listingId, reviews: [{ decision: "APPROVED", reviewer: "admin" }] });
@@ -153,8 +157,8 @@ describe("a Listing's Review detail", () => {
     [{ status: "ENDED", result: "SOLD", currentBid: 12000 }, "sold"],
     [{ status: "ENDED", result: "RESERVE_NOT_MET" }, "unsold"],
   ])("reports the Auction phase for %j", async (auction, phase) => {
-    store.auctions.set(listingId, auction);
-    expect(await getListingReview(listingId)).toHaveProperty("phase", phase);
+    store.listings.set(listingId, stored(auction));
+    expect(await getListingReview(listingId)).toMatchObject({ phase, canReview: phase === "upcoming" });
   });
   it("is not found for a missing Listing", async () => {
     await expect(getListingReview("missing")).rejects.toMatchObject({ status: 404 });
