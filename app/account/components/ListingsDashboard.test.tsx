@@ -7,6 +7,7 @@ import { makePublicListing, makeSellerListing } from "@/app/test/auction-fixture
 import { installFakeRealtime, type FakeRealtime } from "@/server/realtime/testing";
 import { serializeListing } from "@/domain/utils/listing-serialization";
 import ListingsDashboard from "./ListingsDashboard";
+import type { PublicListing } from "@/domain/listing/listing-codec";
 
 const mocks = vi.hoisted(() => ({ post: vi.fn(), router: { refresh: () => {} } }));
 vi.mock("next/navigation", () => ({
@@ -18,12 +19,21 @@ vi.mock("axios", async (importOriginal) => {
   return { ...actual, default: { ...actual.default, post: mocks.post } };
 });
 vi.mock("react-hot-toast", () => ({ default: { error: vi.fn() } }));
-vi.mock("./AccountListingBox", () => ({
-  default: ({ listing, onRemove }: { listing: { model: string }; onRemove?: () => void }) => <>
-    <span>{listing.model}</span>
-    {onRemove && <button type="button" onClick={onRemove}>Remove {listing.model}</button>}
-  </>,
-}));
+// Each row reads its Auction view as the real card does, without its images.
+vi.mock("./AccountListingBox", async () => {
+  const { default: useAuction } = await import("@/app/hooks/useAuction");
+  return {
+    default: function Row({ listing, onRemove }: { listing: PublicListing; onRemove?: () => void }) {
+      const { display, timeLeft } = useAuction(listing);
+      return <>
+        <span>{listing.model}</span>
+        <span data-testid={`chip-${listing.id}`}>{display.headline}</span>
+        <span data-testid={`time-${listing.id}`}>{timeLeft}</span>
+        {onRemove && <button type="button" onClick={onRemove}>Remove {listing.model}</button>}
+      </>;
+    },
+  };
+});
 
 function subscribe(notify: () => void) {
   window.addEventListener("popstate", notify);
@@ -254,5 +264,67 @@ describe("following Real-time updates", () => {
 
     deliverEnded("mine");
     expect(liveNow()).toBe("Live now0");
+  });
+});
+
+describe("one Auction view per Listing", () => {
+  const finalizeCalls = () => mocks.post.mock.calls.filter(([url]) => url === "/api/auction-finalize");
+  const mine = (overrides: Parameters<typeof makeSellerListing>[0] = {}) =>
+    ({ ...makeSellerListing({ id: "mine", model: "Boxster", ...overrides }), reviewLabel: "Approved" as const });
+
+  beforeEach(() => window.history.replaceState(null, "", "/account/listings"));
+
+  it("keeps one Real-time subscription for a Listing shown on the dashboard and in its row", () => {
+    // On the My Vehicles tab, a watched Listing is followed by the dashboard alone.
+    const watched = makePublicListing({ id: "watched", model: "Cayman" });
+    render(<ListingsDashboard uploaded={[mine()]} initialWatching={[watched]} currentUserId="seller" />);
+    expect(screen.queryByText("Cayman")).toBeNull();
+    expect(screen.getByText("Boxster")).toBeDefined();
+    expect(realtime.listeners("listing:mine")).toBe(realtime.listeners("listing:watched"));
+  });
+
+  it("requests Finalization once for a Closing Auction shown on the dashboard and in its row", () => {
+    render(<ListingsDashboard uploaded={[mine({ auctionEndsAt: new Date(Date.now() - 1000) })]} initialWatching={[]} currentUserId="seller" />);
+    expect(screen.getByText("Boxster")).toBeDefined();
+    expect(finalizeCalls()).toEqual([["/api/auction-finalize", { listingId: "mine" }]]);
+  });
+
+  it("moves my Listing from Upcoming to Live to Ended as Real-time updates arrive, and its row agrees", () => {
+    window.history.replaceState(null, "", "/account/listings?status=live");
+    render(<ListingsDashboard uploaded={[mine({ status: "UPCOMING" })]} initialWatching={[]} currentUserId="seller" />);
+    expect(screen.queryByText("Boxster")).toBeNull();
+
+    act(() => realtime.deliver("listing:mine", "auction-started", {
+      auctionStartsAt: new Date(Date.now() - 1000).toISOString(),
+      auctionEndsAt: new Date(Date.now() + 3_600_000).toISOString(),
+      startingBid: 10000,
+      bidIncrement: 500,
+    }));
+    expect(screen.getByText("Boxster")).toBeDefined();
+    expect(screen.getByTestId("chip-mine").textContent).toBe("Live auction");
+
+    act(() => realtime.deliver("listing:mine", "auction-ended", { auctionEndsAt: new Date().toISOString(), result: "SOLD" }));
+    expect(screen.queryByText("Boxster")).toBeNull();
+    act(() => window.history.replaceState(null, "", "/account/listings?status=ended"));
+    expect(screen.getByText("Boxster")).toBeDefined();
+    expect(screen.getByTestId("chip-mine").textContent).not.toBe("Live auction");
+  });
+
+  it("corrects a missed Real-time update from the next refresh without going back to older data", () => {
+    window.history.replaceState(null, "", "/account/listings?status=live");
+    const live = mine();
+    const { rerender } = render(<ListingsDashboard uploaded={[live]} initialWatching={[]} currentUserId="seller" />);
+    expect(screen.getByText("Boxster")).toBeDefined();
+
+    // The auction-ended update was missed; the refreshed page data carries it.
+    const ended = mine({ status: "ENDED", result: "SOLD", currentBid: 12000 });
+    rerender(<ListingsDashboard uploaded={[ended]} initialWatching={[]} currentUserId="seller" />);
+    expect(screen.queryByText("Boxster")).toBeNull();
+
+    // A refresh that started before the Auction ended does not move it back.
+    rerender(<ListingsDashboard uploaded={[mine()]} initialWatching={[]} currentUserId="seller" />);
+    expect(screen.queryByText("Boxster")).toBeNull();
+    act(() => window.history.replaceState(null, "", "/account/listings?status=ended"));
+    expect(screen.getByText("Boxster")).toBeDefined();
   });
 });
