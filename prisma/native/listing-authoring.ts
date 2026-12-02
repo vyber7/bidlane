@@ -6,12 +6,12 @@ import {
   type Document,
 } from "mongodb";
 import type { ValidatedListing } from "@/domain/schemas/listing";
-import { decodeListing, listingProjection, type ListingField, type ReviewStatus } from "@/domain/listing/listing-codec";
+import { decodeListing, isReviewStatus, listingProjection, type ListingField, type ReviewStatus } from "@/domain/listing/listing-codec";
 import type { z } from "@/domain/schemas/zod";
 import type { listingDecisionSchema } from "@/domain/schemas/listing-review";
 
 import { upcomingFilter } from "../listing-visibility";
-import { upcomingRevisionFilter } from "./listing-guards";
+import { listingWritePredicates } from "./listing-guards";
 
 export type { ReviewStatus };
 type Decision = z.output<typeof listingDecisionSchema>;
@@ -29,16 +29,6 @@ const nullableText = (value: unknown) => (value == null ? null : text(value));
 const date = (value: unknown): Date => {
   if (!(value instanceof Date) || !Number.isFinite(value.getTime()))
     throw new Error("Invalid listing date");
-  return value;
-};
-const reviewStatus = (value: unknown): ReviewStatus | null => {
-  if (value == null) return null;
-  if (
-    value !== "PENDING" &&
-    value !== "APPROVED" &&
-    value !== "CHANGES_REQUESTED"
-  )
-    throw new Error("Invalid listing review status");
   return value;
 };
 const authoredFields = [
@@ -103,11 +93,6 @@ export function listingAuthoringRepository(
   const users = database.collection("User");
   const reviews = database.collection("ListingReview");
   const options = { session };
-  const editFilter = (id: string, userId: string, revision: number) => ({
-    _id: new ObjectId(id),
-    userId: new ObjectId(userId),
-    ...upcomingRevisionFilter(revision),
-  });
   const find = async (id: string) => {
     if (!ObjectId.isValid(id)) return null;
     const document = await collection.findOne(
@@ -254,8 +239,8 @@ export function listingAuthoringRepository(
           email: nullableText(user.email),
         },
         reviews: history.map((item) => {
-          const decision = reviewStatus(item.decision);
-          if (!decision) throw new Error("Invalid review decision");
+          const decision = item.decision;
+          if (!isReviewStatus(decision)) throw new Error("Invalid review decision");
           return {
             id: item._id.toHexString(),
             listingId: item.listingId.toHexString(),
@@ -273,7 +258,7 @@ export function listingAuthoringRepository(
       const updated = await collection.updateOne(
         {
           _id: new ObjectId(id),
-          ...upcomingRevisionFilter(input.revision),
+          ...listingWritePredicates.reviewable({ reviewRevision: input.revision }),
         },
         {
           $set: {
@@ -327,7 +312,10 @@ export function listingAuthoringRepository(
         ...storedAsIs
       } = changes;
       const updated = await collection.updateOne(
-        editFilter(id, userId, revision),
+        {
+          _id: new ObjectId(id),
+          ...listingWritePredicates.correctable({ userId, reviewRevision: revision }),
+        },
         {
           $set: {
             // Fields a Correction leaves out are kept, never written as null.

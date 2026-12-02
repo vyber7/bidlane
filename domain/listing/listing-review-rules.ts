@@ -32,7 +32,7 @@ export const reviewLabels = {
   PENDING: "Awaiting review",
   APPROVED: "Approved",
   CHANGES_REQUESTED: "Changes requested",
-} as const;
+} as const satisfies Record<ReviewStatus, string>;
 
 export type ReviewLabel = (typeof reviewLabels)[keyof typeof reviewLabels];
 
