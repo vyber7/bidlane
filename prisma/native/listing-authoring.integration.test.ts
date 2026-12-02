@@ -64,6 +64,10 @@ import { GET as gallery } from "@/app/api/cloudinary-images/route";
 import { correctListing } from "@/server/listing/listing-correction";
 import { POST as start } from "@/app/api/auction-start/route";
 import { installServerTransport } from "@/server/realtime/server";
+import { listingCapabilities } from "@/domain/listing/listing-capabilities";
+import { isPublicListing } from "@/domain/listing/listing-review-rules";
+import { reviewStatuses } from "@/domain/listing/listing-codec";
+import { listingWritePredicates } from "./listing-guards";
 
 // Real-time updates reach the spy through the event channel's transport,
 // with the same wire arguments Pusher receives.
@@ -1215,6 +1219,68 @@ describe.skipIf(!url)(
       await expect(
         asUser(other, () => getListingReview(ids[0])),
       ).rejects.toMatchObject({ status: 403 });
+    });
+
+    it("accepts a guarded write exactly when the Listing capabilities allow it, for every stored shape", async () => {
+      const now = Date.now();
+      const hour = 3_600_000;
+      // Absent fields are left out of the stored document; null is stored as null.
+      const absent = Symbol("absent");
+      const auctions = {
+        "missing status": { status: absent },
+        "null status": { status: null },
+        Upcoming: { status: "UPCOMING" },
+        Open: { status: "LIVE", auctionStartsAt: new Date(now - hour), auctionEndsAt: new Date(now + hour), startingBid: Long.fromNumber(1000), bidIncrement: Long.fromNumber(100) },
+        Closing: { status: "LIVE", auctionStartsAt: new Date(now - 2 * hour), auctionEndsAt: new Date(now - hour) },
+        Sold: { status: "ENDED", result: "SOLD", auctionStartsAt: new Date(now - 2 * hour), auctionEndsAt: new Date(now - hour), currentBid: Long.fromNumber(1000), highestBidderId: new ObjectId(other.id) },
+        Unsold: { status: "ENDED", result: "RESERVE_NOT_MET", auctionStartsAt: new Date(now - 2 * hour), auctionEndsAt: new Date(now - hour) },
+      };
+      const reviews = { missing: absent, null: null, ...Object.fromEntries(reviewStatuses.map((status) => [status, status])) };
+      const revisions = { missing: absent, null: null, "0": Long.ZERO, "4": Long.fromNumber(4) };
+
+      const listings = connection.database.collection("Listing");
+      const shapes: { name: string; id: ObjectId }[] = [];
+      for (const [auction, fields] of Object.entries(auctions))
+        for (const [review, reviewStatus] of Object.entries(reviews))
+          for (const [revision, reviewRevision] of Object.entries(revisions)) {
+            const { id } = await repositories.listingAuthoring.create(seller.id, validated(), new Date(now));
+            const stored = { ...fields, reviewStatus, reviewRevision };
+            const set = Object.fromEntries(Object.entries(stored).filter(([, value]) => value !== absent));
+            const unset = Object.fromEntries(Object.entries(stored).filter(([, value]) => value === absent).map(([key]) => [key, ""]));
+            await listings.updateOne({ _id: new ObjectId(id) }, { $set: set, ...(Object.keys(unset).length && { $unset: unset }) });
+            shapes.push({ name: `${auction}, Review ${review}, revision ${revision}`, id: new ObjectId(id) });
+          }
+      expect(shapes).toHaveLength(7 * (reviewStatuses.length + 2) * 4);
+
+      const matches = async (id: ObjectId, predicate: object) =>
+        (await listings.countDocuments({ _id: id, ...predicate })) === 1;
+      const disagreements: string[] = [];
+      let allowed = 0;
+      for (const { name, id } of shapes) {
+        const listing = (await repositories.listingAuthoring.find(id.toHexString()))!;
+        const asSeller = listingCapabilities(listing, { id: seller.id }, now);
+        const asAdmin = listingCapabilities(listing, { id: admin.id, role: "ADMIN" }, now);
+        const checks = {
+          correct: [asSeller.correct.allowed, listingWritePredicates.correctable(listing)],
+          review: [asAdmin.review.allowed, listingWritePredicates.reviewable(listing)],
+          start: [asSeller.start.allowed, listingWritePredicates.startable(listing)],
+          public: [isPublicListing(listing), listingWritePredicates.public()],
+        } as const;
+        for (const [capability, [allows, predicate]] of Object.entries(checks)) {
+          if (allows) allowed++;
+          if (allows !== (await matches(id, predicate)))
+            disagreements.push(`${capability}: ${name} (capability ${allows ? "allows" : "refuses"})`);
+        }
+        // Another seller's Correction or start never matches.
+        const foreign = { ...listing, userId: other.id };
+        if ((await matches(id, listingWritePredicates.correctable(foreign))) ||
+          (await matches(id, listingWritePredicates.startable(foreign))))
+          disagreements.push(`foreign seller: ${name}`);
+      }
+      expect(disagreements).toEqual([]);
+      // Sanity: the table exercises both answers.
+      expect(allowed).toBeGreaterThan(0);
+      expect(allowed).toBeLessThan(shapes.length * 4);
     });
   },
 );
