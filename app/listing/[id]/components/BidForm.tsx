@@ -10,7 +10,7 @@ import { getApiErrorMessage } from "@/server/platform/api-error";
 import { capitalize, formatPrice } from "@/domain/utils/format";
 import type { AcceptedBidResponse } from "@/domain/types/auction-events";
 import type { BidFormValues } from "@/domain/types/forms";
-import { bidRequestSchema } from "@/domain/schemas/auction";
+import { bidRequestSchema, classifyFailedBidRequest } from "@/domain/schemas/auction";
 import { MAX_INTEGER, validationMessage } from "@/domain/schemas/common";
 import Link from "next/link";
 import { EXTENSION_WINDOW_MS } from "@/domain/auction/auction-lifecycle";
@@ -74,9 +74,9 @@ export default function BidForm({ emailVerified = false }: { emailVerified?: boo
     } catch (error: unknown) {
       const message = getApiErrorMessage(error, "Your bid could not be placed. Check the current price and try again.");
       const status = axios.isAxiosError(error) ? error.response?.status : undefined;
-      // A missing response, timeout, or server error may follow a committed bid.
-      // Keep the exact reviewed amount and key until its outcome is resolved.
-      if (status && status >= 400 && status < 500 && status !== 408 && status !== 429) {
+      // An uncertain outcome may follow a committed bid. Keep the exact reviewed
+      // amount and key until a retry with that key settles it.
+      if (classifyFailedBidRequest(status) === "rejected") {
         setPendingKey(null);
         setRequestError(message);
         closeReview();

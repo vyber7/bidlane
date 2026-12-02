@@ -129,6 +129,8 @@ describe("bid review", () => {
     new Error("Network response lost"),
     { isAxiosError: true, response: { status: 500 } },
     { isAxiosError: true, response: { status: 503 } },
+    { isAxiosError: true, response: { status: 408 } },
+    { isAxiosError: true, response: { status: 429 } },
   ])("retains the request key and amount after an uncertain outcome, even after auction end (%j)", async (error) => {
     mocks.post.mockRejectedValueOnce(error);
     const listing = makeListing();
@@ -156,6 +158,23 @@ describe("bid review", () => {
     await reviewBid("14000");
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirm Bid of $14,000" })); });
     expect(mocks.post.mock.calls[1][2].headers["Idempotency-Key"]).not.toBe(mocks.post.mock.calls[0][2].headers["Idempotency-Key"]);
+  });
+
+  it.each([
+    { status: 400, error: "Bid amount must be a whole number", why: "validation" },
+    { status: 401, error: "Please sign in", why: "sign-in" },
+    { status: 409, error: "This auction is not open for bidding", why: "Auction not open" },
+  ])("shows a rejected bid's error and lets the bidder change the amount ($why)", async ({ status, error }) => {
+    mocks.post.mockRejectedValueOnce({ isAxiosError: true, response: { status, data: { error } } });
+    render(view());
+    const input = await reviewBid();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirm Bid of $12,000" })); });
+    expect(screen.getByRole("alert").textContent).toBe(error);
+    expect(screen.queryByRole("button", { name: "Retry Same Bid" })).toBeNull();
+    expect(input).toHaveProperty("disabled", false);
+    await reviewBid("13000");
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirm Bid of $13,000" })); });
+    expect(mocks.post.mock.calls[1][1]).toEqual({ listingId: makeListing().id, bidAmount: 13000 });
   });
 
   it("uses a new key for a new confirmation after a definitive rejection", async () => {
