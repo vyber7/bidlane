@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SubmitForm from "./SubmitForm";
+import { emptyDraftPayload, type ListingDraftDTO } from "@/domain/schemas/listing-draft";
 
 const mocks = vi.hoisted(() => ({ post: vi.fn(), patch: vi.fn(), push: vi.fn(), refresh: vi.fn() }));
 vi.mock("axios", async (importOriginal) => {
@@ -20,7 +21,7 @@ vi.mock("next-cloudinary", () => ({
 vi.mock("@/app/components/AuthorizedUploadButton", () => ({ default: ({ children, onUpload }: { children: ReactNode; onUpload: (url: string) => void }) => <button type="button" onClick={() => onUpload("https://res.cloudinary.com/demo/image/upload/car.jpg")}>{children}</button> }));
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   window.history.replaceState(null, "", "/submit-listing");
   mocks.post.mockImplementation(async (url, body) => ({ data: url === "/api/listing-drafts" ? { id: body.id, revision: 1, payload: body.payload, updatedAt: new Date().toISOString(), publishedListingId: null } : { id: "new-listing" } }));
   mocks.patch.mockImplementation(async (url, body) => ({ data: { id: url.split("/").at(-1), revision: body.revision + 1, payload: body.payload, updatedAt: new Date().toISOString(), publishedListingId: null } }));
@@ -40,7 +41,65 @@ function fillDetails() {
   }
 }
 
+const reviewedDraft: ListingDraftDTO = {
+  id: "abcdef0123456789abcdef01",
+  revision: 4,
+  updatedAt: "2026-12-01T00:00:00Z",
+  publishedListingId: null,
+  payload: {
+    ...emptyDraftPayload,
+    step: 3,
+    images: ["https://res.cloudinary.com/demo/image/upload/car.jpg"],
+    details: {
+      ...emptyDraftPayload.details,
+      make: "Porsche", model: "911", year: "2020", miles: "42000", location: "Miami, FL",
+      description: "One-owner enthusiast vehicle.",
+      transmission: "Manual", drivetrain: "Rear-wheel drive", titleStatus: "Unknown",
+      serviceHistory: "History unknown", modifications: "None known", knownFlaws: "None known",
+    },
+  },
+};
+
 describe("guided vehicle submission", () => {
+  it("recovers the Listing from a lost Submission response after the seller makes more edits", async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.post.mockRejectedValueOnce(new Error("Connection lost after Submission committed"));
+      mocks.post.mockResolvedValueOnce({ data: { id: "recovered-listing" } });
+      render(<SubmitForm emailVerified initialDraft={reviewedDraft} />);
+      await next("Submit Listing");
+      expect(screen.getByText("Unable to submit. Please try again.")).toBeDefined();
+
+      await next("Edit Details");
+      fireEvent.change(screen.getByLabelText("Model", { exact: true }), { target: { value: "911 Turbo" } });
+      await act(async () => { vi.advanceTimersByTime(1500); });
+      expect(mocks.patch).not.toHaveBeenCalled();
+
+      await next("Retry Submission");
+      expect(mocks.post).toHaveBeenLastCalledWith("/api/new-listing", { draftId: reviewedDraft.id, revision: 4 });
+      expect(mocks.push).toHaveBeenCalledWith("/listing/recovered-listing");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("preserves unsaved edits and offers reload when Submission retry encounters a genuine revision conflict", async () => {
+    const guidance = "This draft changed in another tab or device. Reload to see the latest saved version before editing again.";
+    mocks.post.mockRejectedValueOnce(new Error("Connection lost"));
+    mocks.post.mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: { error: guidance } } });
+    render(<SubmitForm emailVerified initialDraft={reviewedDraft} />);
+    await next("Submit Listing");
+    await next("Edit Details");
+    fireEvent.change(screen.getByLabelText("Model", { exact: true }), { target: { value: "911 Turbo" } });
+
+    await next("Retry Submission");
+    expect(screen.getByRole("alert").textContent).toBe(guidance);
+    expect(screen.getByRole("button", { name: "Reload Saved Draft" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Save Draft" })).toHaveProperty("disabled", true);
+    expect(screen.getByLabelText("Model", { exact: true })).toHaveProperty("value", "911 Turbo");
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
+
   it("blocks fractional mileage before leaving the details step", async () => {
     render(<SubmitForm emailVerified />);
     fillDetails();
@@ -123,8 +182,11 @@ describe("draft resume and exit", () => {
   it("keeps draft saving available before email verification", async () => {
     render(<SubmitForm emailVerified={false} />);
     fireEvent.change(screen.getByLabelText("Make", { exact: true }), { target: { value: "Porsche" } });
-    await next("Save & Exit");
+    await next("Save Draft");
     expect(mocks.post).toHaveBeenCalledWith("/api/listing-drafts", expect.anything());
+    expect(mocks.push).not.toHaveBeenCalled();
+    await next("Save & Exit");
+    expect(mocks.push).toHaveBeenCalledWith("/account/listings");
     expect(mocks.post.mock.calls.some(([url]) => url === "/api/new-listing")).toBe(false);
   });
   it("saves incomplete details and exits without submitting", async () => {
