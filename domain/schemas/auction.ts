@@ -9,6 +9,28 @@ export const bidRequestSchema = z.object({
   bidAmount: safeIntegerSchema("Bid amount"),
 });
 
+const explicitEndTime = z.union([z.iso.datetime({ offset: true }), z.number()]);
+
+/** A seller's request to open bidding. The closing time must name its time zone. */
+export const auctionStartRequestSchema = z.object({
+  listingId: listingIdSchema,
+  startingBid: safeIntegerSchema("Starting bid", { allowZero: true }),
+  bidIncrement: safeIntegerSchema("Bid increment"),
+  endTime: z.unknown().transform((value, context) => {
+    const parsed = explicitEndTime.safeParse(value);
+    const endsAt = parsed.success ? new Date(parsed.data) : null;
+    if (endsAt && !Number.isNaN(endsAt.getTime())) return endsAt;
+    context.addIssue({ code: "custom", message: "Choose an end time with a time zone." });
+    return z.NEVER;
+  }),
+});
+
+/** A user's request to add a Listing to, or remove it from, their Watchlist. */
+export const watchlistRequestSchema = z.object({
+  listingId: listingIdSchema,
+  watching: z.boolean({ error: "Watchlist state must be a boolean" }),
+});
+
 /**
  * Whether a failed bid request was definitely rejected or might have committed.
  * The bid command is idempotent per Idempotency-Key, so an uncertain outcome is

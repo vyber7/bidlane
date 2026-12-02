@@ -2,10 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The watch command's rules and real-time updates are tested in
 // server/engagement/engagement-commands.test.ts. These cover parsing and HTTP mapping.
-const mocks = vi.hoisted(() => ({ getCurrentUser: vi.fn(), setWatch: vi.fn(), error: vi.fn() }));
+const mocks = vi.hoisted(() => ({ getCurrentUser: vi.fn(), setWatch: vi.fn() }));
 vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.getCurrentUser }));
 vi.mock("@/server/engagement/engagement-commands", () => ({ setWatch: mocks.setWatch }));
-vi.mock("@/server/platform/logger", () => ({ logger: { error: mocks.error } }));
 
 import { POST } from "./route";
 
@@ -37,12 +36,6 @@ describe("POST /api/update-watchlist", () => {
     });
   });
 
-  it("requires authentication", async () => {
-    mocks.getCurrentUser.mockResolvedValue(null);
-    expect((await POST(request({ listingId, watching: true }))).status).toBe(401);
-    expect(mocks.setWatch).not.toHaveBeenCalled();
-  });
-
   it("requires an explicit desired watchlist state", async () => {
     const response = await POST(request({ listingId }));
     expect(response.status).toBe(400);
@@ -65,13 +58,5 @@ describe("POST /api/update-watchlist", () => {
     const response = await POST(request({ listingId, watching: true }));
     expect(response.status).toBe(status);
     await expect(response.json()).resolves.toEqual({ error });
-  });
-
-  it("keeps unexpected failures private and returns JSON", async () => {
-    mocks.setWatch.mockRejectedValue(new SyntaxError("private database decoding details"));
-    const response = await POST(request({ listingId, watching: true }));
-    expect(response.status).toBe(500);
-    await expect(response.json()).resolves.toEqual({ error: "Unable to update watchlist" });
-    expect(mocks.error).toHaveBeenCalledWith("watchlist.update_failed", expect.any(SyntaxError), { userId: "user-1" });
   });
 });

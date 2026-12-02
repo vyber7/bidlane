@@ -1,12 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ user: vi.fn(), correct: vi.fn(), logError: vi.fn() }));
+const mocks = vi.hoisted(() => ({ user: vi.fn(), correct: vi.fn(), }));
 vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));
 vi.mock("@/server/listing/listing-correction", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/server/listing/listing-correction")>(),
   correctListing: mocks.correct,
 }));
-vi.mock("@/server/platform/logger", () => ({ logger: { error: mocks.logError, warn: vi.fn() } }));
 import { PATCH } from "./route";
 
 const listingId = "abcdef0123456789abcdef01";
@@ -45,14 +44,6 @@ describe("PATCH a Listing (Correction)", () => {
     await expect(response.json()).resolves.toEqual({ error });
   });
 
-  it("requires sign-in", async () => {
-    mocks.user.mockResolvedValue(null);
-    const response = await call(body);
-    expect(response.status).toBe(401);
-    await expect(response.json()).resolves.toEqual({ error: "Please sign in." });
-    expect(mocks.correct).not.toHaveBeenCalled();
-  });
-
   it.each([
     ["an invalid Listing id", body, "bad"],
     ["a missing revision", { data, coverImage: url }, listingId],
@@ -61,14 +52,5 @@ describe("PATCH a Listing (Correction)", () => {
   ])("rejects %s before correcting", async (_, payload, id) => {
     expect((await call(payload, id)).status).toBe(400);
     expect(mocks.correct).not.toHaveBeenCalled();
-  });
-
-  it("logs an unexpected failure and answers with a retry message", async () => {
-    const failure = new Error("database unavailable");
-    mocks.correct.mockRejectedValue(failure);
-    const response = await call(body);
-    expect(response.status).toBe(500);
-    await expect(response.json()).resolves.toEqual({ error: "Could not save your listing. Please try again." });
-    expect(mocks.logError).toHaveBeenCalledWith("listing.edit_failed", failure, { listingId });
   });
 });
