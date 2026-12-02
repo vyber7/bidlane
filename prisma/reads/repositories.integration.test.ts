@@ -42,7 +42,7 @@ vi.mock("@/server/platform/logger", () => ({
 }));
 vi.mock("@/server/uploads/server-upload", () => ({ saveUploadedFile: state.save }));
 import { makeListing } from "@/app/test/auction-fixtures";
-import { canViewListing } from "@/server/listing/listing-review";
+import { canViewListing } from "@/domain/listing/listing-capabilities";
 import { toPublicListing, toSellerListing } from "@/domain/listing/listing-codec";
 import { getSellerProfile } from "@/server/listing/seller-profile";
 import getBids from "@/server/queries/getBids";

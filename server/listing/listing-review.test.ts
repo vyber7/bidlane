@@ -55,7 +55,8 @@ vi.mock("@/server/platform/native-repositories", () => ({
 }));
 import { TransactionRetryLimitError } from "@/prisma/native/transaction-errors";
 import { isPublicListing } from "@/domain/listing/listing-review-rules";
-import { canViewListing, getListingReview, getReviewQueue, reviewListing } from "./listing-review";
+import { getListingReview, getReviewQueue, reviewListing } from "./listing-review";
+import { canViewListing } from "@/domain/listing/listing-capabilities";
 
 const listingId = "abcdef0123456789abcdef01";
 const admin = { id: "admin", name: "Reviewer", role: "ADMIN" };

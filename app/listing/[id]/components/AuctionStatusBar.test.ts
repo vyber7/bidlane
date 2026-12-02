@@ -53,22 +53,9 @@ describe("auction expiry controls", () => {
     expect(liveRegion.textContent).toContain("Sold. Sold for $12,000.");
   });
 
-  it.each([
-    ["seller", "View Sale Details"],
-    ["buyer", "View Purchase Details"],
-  ])("takes the sold vehicle's %s to the handoff details", (user, label) => {
+  it.each(["seller", "buyer"])("leaves the handoff link to the page for the sold vehicle's %s", (user) => {
     render(auction(makeListing({ status: "ENDED", result: "SOLD", currentBid: 10000, highestBidderId: "buyer" }), user));
-    expect(screen.getByRole("link", { name: label }).getAttribute("href")).toBe(`/account/shipments#transaction-${makeListing().id}`);
-  });
-
-  it.each(["visitor", ""])("does not offer contact details to an uninvolved visitor (%s)", (user) => {
-    render(auction(makeListing({ status: "ENDED", result: "SOLD", currentBid: 10000, highestBidderId: "buyer" }), user));
-    expect(screen.queryByRole("link", { name: /View (purchase|sale) details/ })).toBeNull();
-  });
-
-  it("does not offer a sale handoff when the reserve was not met", () => {
-    render(auction(makeListing({ status: "ENDED", result: "RESERVE_NOT_MET", highestBidderId: "buyer" })));
-    expect(screen.queryByRole("link", { name: /View (purchase|sale) details/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /details/i })).toBeNull();
   });
 
   it("enables the seller's retry button after finalization settles", async () => {

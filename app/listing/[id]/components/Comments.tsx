@@ -5,8 +5,8 @@ import CommentForm from "./CommentForm";
 import CommentBox from "./CommentBox";
 import { useAuctionView } from "@/app/context/AuctionContext";
 
-export default function Comments({ signedIn }: { signedIn: boolean }) {
-  const { listing, comments, bids } = useAuctionView();
+export default function Comments() {
+  const { listing, comments, bids, viewerId } = useAuctionView();
 
   return (
     <section
@@ -16,7 +16,7 @@ export default function Comments({ signedIn }: { signedIn: boolean }) {
     >
       <h2 id="comments-heading" className="text-2xl font-bold tracking-tight">Comments &amp; Bids</h2>
       <div className="my-4">
-        {signedIn ? <CommentForm listingId={listing.id} /> : (
+        {viewerId ? <CommentForm listingId={listing.id} /> : (
           <Link
             href={{ pathname: "/signin", query: { callbackUrl: `/listing/${listing.id}#comments` } }}
             className="inline-block rounded-lg bg-amber-400 px-5 py-3 text-sm font-bold text-slate-950 hover:bg-amber-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500"
