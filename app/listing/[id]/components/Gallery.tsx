@@ -1,22 +1,14 @@
 "use client";
 
-import { getApiErrorMessage } from "@/server/platform/api-error";
-
 import { CldImage } from "next-cloudinary";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import AuthorizedUploadButton from "@/app/components/AuthorizedUploadButton";
 import Image from "next/image";
-import axios from "axios";
-import toast from "react-hot-toast";
 import clsx from "clsx";
-import { logger } from "@/server/platform/logger";
-import { MAX_LISTING_PHOTOS } from "@/domain/schemas/listing";
 import { formatCount } from "@/domain/utils/format";
 
+/** The Listing's photos, read-only. Sellers change photos in the Listing editor. */
 interface GalleryProps {
-  listingId: string;
-  owner?: boolean;
   vehicleName?: string;
   initialImages: readonly string[];
 }
@@ -31,8 +23,6 @@ const previewOptions = {
 const dialogButtonClass = "rounded-lg px-4 py-2 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 aria-disabled:cursor-default aria-disabled:opacity-30 aria-disabled:hover:bg-transparent";
 
 const Gallery: React.FC<GalleryProps> = ({
-  listingId,
-  owner,
   vehicleName = "Vehicle",
   initialImages,
 }) => {
@@ -45,8 +35,7 @@ const Gallery: React.FC<GalleryProps> = ({
   const [isOpen, setIsOpen] = useState(linkedPhoto !== null);
   const [preparedImage, setPreparedImage] = useState<string | null>(null);
   const [selectedImage, setSelectedImage] = useState(linkedPhoto ?? 0);
-  const [uploadedImages, setUploadedImages] = useState<string[]>([]);
-  const images = Array.from(new Set([...initialImages, ...uploadedImages]));
+  const images = Array.from(new Set(initialImages));
   const previewImages = isOpen
     ? images.slice(Math.max(0, selectedImage - 1), selectedImage + 2)
     : images.filter((image) => image === preparedImage);
@@ -68,26 +57,6 @@ const Gallery: React.FC<GalleryProps> = ({
 
   const showPrevious = () => setSelectedImage((i) => Math.max(0, i - 1));
   const showNext = () => setSelectedImage((i) => (i < images.length - 1 ? i + 1 : i));
-
-  const handleUpload = (imageUrl: string) => {
-    return axios
-      .post(`/api/listing/${listingId}/photos`, { imageUrl })
-      .then(() => {
-        setUploadedImages((current) =>
-          Array.from(new Set([...current, imageUrl])),
-        );
-        toast.success("Image uploaded successfully!");
-      })
-      .catch((error: unknown) => {
-        logger.error("gallery.image_save_failed", error, { listingId });
-        toast.error(
-          getApiErrorMessage(
-            error,
-            "The image could not be saved to this listing.",
-          ),
-        );
-      });
-  };
 
   return (
     <section id="photos" className="rounded-2xl">
@@ -138,19 +107,6 @@ const Gallery: React.FC<GalleryProps> = ({
           </button>
         ))}
       </div>
-      {owner && images.length < MAX_LISTING_PHOTOS && (
-        <AuthorizedUploadButton
-          kind="PHOTO" listingId={listingId}
-          maxFiles={MAX_LISTING_PHOTOS - images.length}
-          onUpload={handleUpload}
-          className={clsx(
-            images.length ? "mt-4" : "",
-            "rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50",
-          )}
-        >
-          Add Images
-        </AuthorizedUploadButton>
-      )}
       <dialog
         ref={dialogRef}
         onClose={() => {
