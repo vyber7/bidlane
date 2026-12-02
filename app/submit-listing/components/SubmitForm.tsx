@@ -3,7 +3,6 @@
 import { getApiErrorMessage } from "@/server/platform/api-error";
 
 import { useForm, useWatch } from "react-hook-form";
-import axios from "axios";
 import toast from "react-hot-toast";
 import { useEffect, useRef, useState } from "react";
 import { CldImage } from "next-cloudinary";
@@ -63,6 +62,7 @@ export default function SubmitForm({ initialDraft, emailVerified = false }: { in
   const watched = useWatch({ control });
   const payload: DraftPayload = { details: { ...initialListingDetails, ...watched }, images, vehicleRecords: records, photoChecklist, step };
   const draft = useListingDraft(payload, initialDraft, isLoading);
+  const saveDisabled = isLoading || draft.saving || draft.submissionUncertain || draft.status === "conflict";
   const snapshot = (): DraftPayload => ({ ...payload, details: getValues() });
 
   async function saveDraft(exit = false) {
@@ -77,17 +77,18 @@ export default function SubmitForm({ initialDraft, emailVerified = false }: { in
 
   async function submitListing() {
     if (submitting.current || !emailVerified) return;
-    const data = { ...details, images, vehicleRecords: records };
-    const validationError = validationMessage(listingSchema, data);
-    if (validationError !== true) { setError(validationError); return; }
+    const next = snapshot();
+    if (!draft.submissionUncertain) {
+      const validationError = validationMessage(listingSchema, { ...next.details, images: next.images, vehicleRecords: next.vehicleRecords });
+      if (validationError !== true) { setError(validationError); return; }
+    }
     submitting.current = true;
     setIsLoading(true);
     setError("");
     try {
-      const saved = await draft.save(snapshot());
-      const response = await axios.post<{ id: string }>("/api/new-listing", { draftId: saved.id, revision: saved.revision });
+      const listingId = await draft.submit(next);
       toast.success("Listing submitted for admin review!");
-      router.push(`/listing/${response.data.id}`);
+      router.push(`/listing/${listingId}`);
       router.refresh();
     } catch (error) {
       setError(getApiErrorMessage(error, "Unable to submit. Please try again."));
@@ -113,11 +114,17 @@ export default function SubmitForm({ initialDraft, emailVerified = false }: { in
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p role="status" className="text-sm font-semibold text-slate-700">{draft.saving ? "Saving Draft…" : draft.dirty ? "Unsaved changes" : draft.status === "saved" ? "Draft saved" : "Private listing draft"}</p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={isLoading || draft.saving || draft.status === "conflict"} onClick={() => void saveDraft()} className={secondary}>Save Draft</button>
-            <button type="button" disabled={isLoading || draft.saving || draft.status === "conflict"} onClick={() => void saveDraft(true)} className={secondary}>Save & Exit</button>
+            <button type="button" disabled={saveDisabled} onClick={() => void saveDraft()} className={secondary}>Save Draft</button>
+            <button type="button" disabled={saveDisabled} onClick={() => void saveDraft(true)} className={secondary}>Save & Exit</button>
           </div>
         </div>
         <p className="mt-2 text-xs leading-5 text-slate-500">Changes save automatically. Wait for “Draft saved” before leaving, or use Save & exit. Drafts aren’t listed publicly; find them in Account → Listings.</p>
+        {draft.submissionUncertain && (
+          <div className="mt-3">
+            <p className="mb-2 text-sm text-slate-700">Retry Submission to recover the Listing for the version you already reviewed. Draft saving is paused until the outcome is known.</p>
+            <button type="button" disabled={isLoading || !emailVerified} onClick={submitListing} className={primary}>Retry Submission</button>
+          </div>
+        )}
         {draft.message && <p role="alert" className="mt-3 text-sm text-rose-700">{draft.message}</p>}
         {draft.status === "conflict" && <button type="button" onClick={() => window.location.reload()} className="mt-2 text-sm font-bold underline">Reload Saved Draft</button>}
       </div>
@@ -128,7 +135,7 @@ export default function SubmitForm({ initialDraft, emailVerified = false }: { in
       </ol>
       <h2 ref={heading} tabIndex={-1} className="mb-2 text-xl font-bold outline-none">{steps[step].title}</h2>
       <p className="mb-6 text-sm leading-6 text-slate-500">{step === 0 ? "Tell buyers about your vehicle. All details are required except the VIN and reserve price. You can edit everything before submitting." : step === 1 ? "Help buyers understand what they’re bidding on. Share what you know and be explicit about anything unknown." : step === 2 ? `Add up to ${MAX_LISTING_PHOTOS} photos. The first photo will be your cover image.` : "Review your listing below. Submit when everything looks right."}</p>
-      {error && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {error && error !== draft.message && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       <form hidden={step > 1} noValidate onSubmit={async (event) => {
         event.preventDefault();
         const activeFields: (keyof ListingDetailsFormValues)[] = step === 0
@@ -235,7 +242,7 @@ export default function SubmitForm({ initialDraft, emailVerified = false }: { in
           </div>
         </article>
         {!emailVerified && <p className="mt-5 text-sm text-amber-900">Your draft can be saved now. <Link href="/account/profile" className="font-bold underline">Verify your email</Link> before submitting.</p>}
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-slate-500">Ready? Submit to create your listing.</p><button type="button" disabled={isLoading || !emailVerified || draft.status === "conflict"} onClick={submitListing} className={primary}>{isLoading ? "Submitting…" : "Submit Listing"}</button></div>
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-slate-500">Ready? Submit to create your listing.</p><button type="button" disabled={isLoading || !emailVerified || draft.submissionUncertain || draft.status === "conflict"} onClick={submitListing} className={primary}>{isLoading ? "Submitting…" : "Submit Listing"}</button></div>
       </>}
       </fieldset>
     </div>
