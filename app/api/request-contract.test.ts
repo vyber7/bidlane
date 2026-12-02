@@ -50,7 +50,7 @@ const endpoints: Endpoint[] = [
   { name: "listing submission", handler: listing, authenticated: true },
   { name: "registration", handler: register },
   { name: "profiles", handler: profile, authenticated: true },
-  { name: "listing views", handler: views },
+  { name: "listing views", handler: views, adapted: { valid: () => json({ listingId }) } },
   {
     name: "listing corrections",
     handler: (request) => correction(request, { params: Promise.resolve({ id: listingId }) }),

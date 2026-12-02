@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ currentUser: vi.fn(), logError: vi.fn() }));
+const mocks = vi.hoisted(() => ({ currentUser: vi.fn(), logError: vi.fn(), logWarn: vi.fn() }));
 vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.currentUser }));
-vi.mock("@/server/platform/logger", () => ({ logger: { error: mocks.logError, warn: vi.fn() } }));
+vi.mock("@/server/platform/logger", () => ({ logger: { error: mocks.logError, warn: mocks.logWarn } }));
 
 import { route } from "./route-adapter";
 import { z } from "@/domain/schemas/zod";
@@ -198,6 +198,22 @@ describe("outcomes", () => {
     expect(response.status).toBe(500);
     await expect(response.json()).resolves.toEqual({ error: failure.message });
     expect(mocks.logError).toHaveBeenCalledWith("test.failed", error, { userId: "user" });
+  });
+
+  it("logs only the type of a private failure and answers with the route's failure status", async () => {
+    const privateHandler = route({
+      signIn: "none",
+      run: tried,
+      refusals: { missing: [404, "Not found"], "too-low": [400, "Too low"], busy: [503, "Busy"], throttled: [429, "Slow down"] },
+      respond: () => Response.json({}),
+      failure: { ...failure, status: 503, private: true, context: () => ({ email: "buyer@example.com" }) },
+    });
+    tried.mockRejectedValue(new TypeError("provider rejected buyer@example.com"));
+    const response = await privateHandler(post());
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toEqual({ error: failure.message });
+    expect(mocks.logWarn).toHaveBeenCalledExactlyOnceWith("test.failed", { errorType: "TypeError" });
+    expect(mocks.logError).not.toHaveBeenCalled();
   });
 
   it("passes an HTTP-coded error from a module that has not moved to typed refusals", async () => {

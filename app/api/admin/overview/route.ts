@@ -1,14 +1,10 @@
-import { getAdminOverview } from "@/server/auth/admin";
-import { apiErrorResponse, errorResponse } from "@/server/platform/api-request";
-import { logger } from "@/server/platform/logger";
+import { readAdminOverview } from "@/server/auth/admin";
+import { route } from "@/app/api/route-adapter";
 
-export async function GET() {
-  try {
-    return Response.json(await getAdminOverview(), { headers: { "Cache-Control": "private, no-store" } });
-  } catch (error) {
-    const response = apiErrorResponse(error);
-    if (response) return response;
-    logger.error("admin.overview_failed", error);
-    return errorResponse("Unable to load administration overview", 500);
-  }
-}
+export const GET = route({
+  signIn: "admin",
+  run: async ({ user }) => ({ ok: true as const, overview: await readAdminOverview(user) }),
+  refusals: {},
+  respond: ({ overview }) => Response.json(overview, { headers: { "Cache-Control": "private, no-store" } }),
+  failure: { event: "admin.overview_failed", message: "Unable to load administration overview" },
+});
