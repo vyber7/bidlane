@@ -139,7 +139,7 @@ describe("request parsing", () => {
 });
 
 describe("outcomes", () => {
-  type Tried = { ok: true; value: number } | { ok: false; reason: "missing" } | { ok: false; reason: "too-low"; minimum: number } | { ok: false; reason: "busy" };
+  type Tried = { ok: true; value: number } | { ok: false; reason: "missing" } | { ok: false; reason: "too-low"; minimum: number } | { ok: false; reason: "busy" } | { ok: false; reason: "throttled"; retryAfter: number };
   const tried = vi.fn<() => Promise<Tried>>();
   const handler = route({
     signIn: "user",
@@ -148,6 +148,7 @@ describe("outcomes", () => {
       missing: [404, "Not found"],
       "too-low": ({ minimum }) => [400, `At least ${minimum}`],
       busy: [503, "Busy, try again"],
+      throttled: ({ retryAfter }) => [429, "Slow down", { "Retry-After": String(retryAfter) }],
     },
     respond: ({ value }, { user }) => Response.json({ value, userId: user.id }, { status: 201 }),
     failure: { ...failure, context: ({ user }) => ({ userId: user?.id }) },
@@ -176,10 +177,18 @@ describe("outcomes", () => {
       signIn: "none",
       run: tried,
       // @ts-expect-error -- "busy" has no answer
-      refusals: { missing: [404, "Not found"], "too-low": [400, "Too low"] },
+      refusals: { missing: [404, "Not found"], "too-low": [400, "Too low"], throttled: [429, "Slow down"] },
       respond: () => Response.json({}),
       failure,
     });
+  });
+
+  it("adds the headers a refusal answer names", async () => {
+    tried.mockResolvedValue({ ok: false, reason: "throttled", retryAfter: 15 });
+    const response = await handler(post());
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("15");
+    await expect(response.json()).resolves.toEqual({ error: "Slow down" });
   });
 
   it("logs an unexpected failure with its error and context and answers 500", async () => {

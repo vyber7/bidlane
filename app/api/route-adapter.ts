@@ -20,7 +20,8 @@ import type { CurrentUser } from "@/domain/types";
  */
 export type SignInPolicy = "none" | "user" | "verified" | "admin" | "scheduled-job";
 
-export type RefusalHttp = readonly [status: number, message: string];
+/** How a refusal is answered: its status, its message and any headers, such as Retry-After. */
+export type RefusalHttp = readonly [status: number, message: string, headers?: Record<string, string>];
 
 /** The shared sign-in responses. Routes and refusal tables use these instead of their own wording. */
 export const signInRequired: RefusalHttp = [401, "Please sign in to continue."];
@@ -102,7 +103,11 @@ export interface RouteConfig<
 /** What Next.js passes a route handler; routes without dynamic segments may be called without it. */
 export type RouteContext = { params: Promise<Record<string, string | string[] | undefined>> };
 
-const respondWith = ([status, message]: RefusalHttp) => errorResponse(message, status);
+function respondWith([status, message, headers]: RefusalHttp) {
+  const response = errorResponse(message, status);
+  for (const [name, value] of Object.entries(headers ?? {})) response.headers.set(name, value);
+  return response;
+}
 
 class InvalidInput {
   constructor(readonly message: string) {}
