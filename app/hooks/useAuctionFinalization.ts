@@ -1,28 +1,28 @@
 "use client";
 
 import axios from "axios";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { toast } from "react-hot-toast";
 import { logger } from "@/server/platform/logger";
 import { getApiErrorMessage } from "@/server/platform/api-error";
 
-// Automatic Finalization requests in flight, keyed by Listing and deadline.
+// Finalization requests in flight, keyed by Listing and deadline.
 // Every view of the same Closing Auction shares one request; once it settles
 // it is forgotten, so a later view may ask again (the endpoint is idempotent).
-const inFlight = new Map<string, Promise<boolean>>();
+const inFlight = new Map<string, Promise<unknown>>();
+const listingListeners = new Map<string, Set<(event: "started" | "settled") => void>>();
+const getServerPending = () => false;
 
 function requestFinalization(listingId: string, key: string) {
-  let request = inFlight.get(key);
-  if (!request) {
-    request = axios
-      .post("/api/auction-finalize", { listingId })
-      .then(() => true, (error: unknown) => {
-        logger.warn("auction.auto_finalize_client_failed", { listingId, error: String(error) });
-        return false;
-      })
-      .finally(() => inFlight.delete(key));
-    inFlight.set(key, request);
-  }
+  const pending = inFlight.get(key);
+  if (pending) return pending;
+
+  const request = axios.post("/api/auction-finalize", { listingId }).finally(() => {
+    inFlight.delete(key);
+    listingListeners.get(listingId)?.forEach((listener) => listener("settled"));
+  });
+  inFlight.set(key, request);
+  listingListeners.get(listingId)?.forEach((listener) => listener("started"));
   return request;
 }
 
@@ -39,34 +39,44 @@ export default function useAuctionFinalization({ listingId, deadline, closing, r
 }) {
   const key = `${listingId}:${deadline?.toISOString() ?? ""}`;
   const requested = useRef<string | null>(null);
-  const [autoPending, setAutoPending] = useState<string | null>(null);
-  const [retrying, setRetrying] = useState(false);
+
+  const subscribe = useCallback((onChange: () => void) => {
+    let listeners = listingListeners.get(listingId);
+    if (!listeners) {
+      listeners = new Set();
+      listingListeners.set(listingId, listeners);
+    }
+    const listener = (event: "started" | "settled") => {
+      onChange();
+      // Even an earlier deadline's refusal can reveal an Extension we missed.
+      if (event === "settled") refresh();
+    };
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+      if (listeners.size === 0) listingListeners.delete(listingId);
+    };
+  }, [listingId, refresh]);
+  const getPending = useCallback(() => inFlight.has(key), [key]);
+  const finalizing = useSyncExternalStore(subscribe, getPending, getServerPending);
 
   useEffect(() => {
     if (!closing || requested.current === key) return;
     requested.current = key;
-    setAutoPending(key);
-    void requestFinalization(listingId, key).then((finalized) => {
-      // A failed request may be asked again for the same deadline; a request
-      // for an older deadline must not clear the pending state of a newer one.
-      if (!finalized && requested.current === key) requested.current = null;
-      setAutoPending((current) => current === key ? null : current);
-      refresh();
+    void requestFinalization(listingId, key).catch((error: unknown) => {
+      if (requested.current === key) requested.current = null;
+      logger.warn("auction.auto_finalize_client_failed", { listingId, error: String(error) });
     });
-  }, [closing, key, listingId, refresh]);
+  }, [closing, key, listingId]);
 
   const retry = useCallback(async () => {
-    setRetrying(true);
     try {
-      await axios.post("/api/auction-finalize", { listingId });
-      refresh();
+      await requestFinalization(listingId, key);
     } catch (error) {
       logger.error("auction.finalize.client_failed", error, { listingId });
       toast.error(getApiErrorMessage(error, "The auction results could not be finalized. Please try again."));
-    } finally {
-      setRetrying(false);
     }
-  }, [listingId, refresh]);
+  }, [key, listingId]);
 
-  return { finalizing: retrying || autoPending === key, retry };
+  return { finalizing, retry };
 }
