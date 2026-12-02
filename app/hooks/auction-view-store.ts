@@ -26,6 +26,11 @@ export interface AuctionViewSnapshot {
   finalizing: boolean;
 }
 
+/** The Auction as a server snapshot describes it, before any newer data. */
+export function initialSnapshot(auction: AuctionState, bids: BidWithAuthor[] = [], comments: CommentWithAuthor[] = []): AuctionViewSnapshot {
+  return { auction: auctionState(auction), bids, comments, finalizing: false };
+}
+
 export interface AuctionViewConsumer {
   /** Refreshes the page's server data, to recover missed Real-time updates. */
   refresh: () => void;
@@ -76,7 +81,7 @@ function mergeAuction(previous: AuctionState, incoming: AuctionState): AuctionSt
 }
 
 /** Adds incoming activity by id, returning `previous` itself when nothing is new. */
-function mergeActivity<T extends { id: string }>(previous: T[], incoming: readonly T[]) {
+export function mergeActivity<T extends { id: string }>(previous: T[], incoming: readonly T[]) {
   const byId = new Map(previous.map((item) => [item.id, item]));
   if (incoming.every((item) => byId.get(item.id) === item)) return previous;
   for (const item of incoming) byId.set(item.id, item);
@@ -129,7 +134,7 @@ export class AuctionView {
   private failed: string | null = null;
 
   constructor(readonly listingId: string, auction: AuctionState) {
-    this.snapshot = { auction: auctionState(auction), bids: [], comments: [], finalizing: false };
+    this.snapshot = initialSnapshot(auction);
   }
 
   getSnapshot = () => this.snapshot;
