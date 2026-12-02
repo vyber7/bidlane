@@ -57,9 +57,7 @@ import {
 import { listingSchema } from "@/domain/schemas/listing";
 import { POST as submit } from "@/app/api/new-listing/route";
 import { POST as review } from "@/app/api/admin/listings/[id]/review/route";
-import { PATCH as records } from "@/app/api/listing/[id]/vehicle-details/route";
-import { POST as cover } from "@/app/api/listing/[id]/cover-image/route";
-import { POST as photos } from "@/app/api/listing/[id]/photos/route";
+import { PATCH as correction } from "@/app/api/listing/[id]/route";
 import { GET as gallery } from "@/app/api/cloudinary-images/route";
 import { correctListing } from "@/server/listing/listing-correction";
 import { POST as start } from "@/app/api/auction-start/route";
@@ -105,6 +103,17 @@ const request = (body: unknown) =>
     body: JSON.stringify(body),
   });
 const context = (id: string) => ({ params: Promise.resolve({ id }) });
+/** Sends a Correction through the Listing PATCH route, as the Listing editor does. */
+const correct = (
+  user: AuthUser,
+  id: string,
+  revision: number,
+  data: Partial<ReturnType<typeof validated>> = {},
+  coverImage?: string,
+) =>
+  asUser(user, () =>
+    correction(request({ revision, data: { ...validated(), ...data }, coverImage }), context(id)),
+  );
 const asUser = <T>(user: AuthUser | null, operation: () => T): T =>
   sessions.run(user ? { user: { email: user.email! } } : null, operation);
 
@@ -749,7 +758,7 @@ describe.skipIf(!url)(
       ).toBe(1);
     });
 
-    it("invalidates approval for cover, records, and gallery edits and freezes them after auction start", async () => {
+    it("invalidates approval for a Correction of photos, cover and records and freezes Corrections after auction start", async () => {
       const listing = await repositories.listingAuthoring.create(
         seller.id,
         validated(),
@@ -766,13 +775,19 @@ describe.skipIf(!url)(
         bytes: 10,
         format: "jpg",
       });
-      expect(
-        (
-          await asUser(seller, () =>
-            cover(request({ url: coverUrl }), context(listing.id)),
-          )
-        ).status,
-      ).toBe(200);
+      const corrected = await correct(
+        seller,
+        listing.id,
+        1,
+        { images: [image, coverUrl], vin: "BCNR33-012345", vehicleRecords: [] },
+        coverUrl,
+      );
+      expect(corrected.status).toBe(200);
+      await expect(corrected.json()).resolves.toEqual({
+        saved: true,
+        reviewStatus: "PENDING",
+        reviewRevision: 2,
+      });
       expect(
         await connection.database
           .collection("Listing")
@@ -782,65 +797,17 @@ describe.skipIf(!url)(
         reviewRevision: Long.fromNumber(2),
         coverImage: coverUrl,
         images: [image, coverUrl],
+        vin: "BCNR33-012345",
       });
       expect((await decide(listing.id, 1)).status).toBe(409);
-      expect(
-        (
-          await asUser(seller, () =>
-            records(
-              request({ vin: "BCNR33-012345", vehicleRecords: [] }),
-              context(listing.id),
-            ),
-          )
-        ).status,
-      ).toBe(200);
-      const extra = coverUrl.replace("cover.jpg", "detail.jpg");
-      await repositories.assets.register({
-        id: "fixture:extra",
-        userId: seller.id,
-        listingId: listing.id,
-        kind: "PHOTO",
-        url: extra,
-        bytes: 10,
-        format: "jpg",
-      });
-      expect(
-        (
-          await asUser(seller, () =>
-            photos(request({ imageUrl: extra }), context(listing.id)),
-          )
-        ).status,
-      ).toBe(200);
-      expect(
-        (await repositories.listingAuthoring.find(listing.id))?.reviewRevision,
-      ).toBe(4);
       expect((await openAuction(listing.id)).status).toBe(409);
-      expect((await decide(listing.id, 4)).status).toBe(200);
+      expect((await decide(listing.id, 2)).status).toBe(200);
       expect((await openAuction(listing.id)).status).toBe(201);
-      expect(
-        (
-          await asUser(seller, () =>
-            cover(request({ url: image }), context(listing.id)),
-          )
-        ).status,
-      ).toBe(409);
-      expect(
-        (
-          await asUser(seller, () =>
-            records(
-              request({ vin: "", vehicleRecords: [] }),
-              context(listing.id),
-            ),
-          )
-        ).status,
-      ).toBe(409);
-      expect(
-        (
-          await asUser(seller, () =>
-            photos(request({ imageUrl: image }), context(listing.id)),
-          )
-        ).status,
-      ).toBe(409);
+      const frozen = await correct(seller, listing.id, 3, { images: [image] });
+      expect(frozen.status).toBe(409);
+      await expect(frozen.json()).resolves.toEqual({
+        error: "Listings cannot be edited after bidding opens.",
+      });
     });
 
     it.each(["missing", "null"] as const)(
@@ -865,9 +832,9 @@ describe.skipIf(!url)(
 
         const edited = await correctListing(
           { listingId: listing.id, sellerId: seller.id },
-          { kind: "details", revision: 0, data: { ...validated(), miles: 1200 } },
+          { revision: 0, data: { ...validated(), miles: 1200 } },
         );
-        expect(edited).toEqual({ changed: true, reviewStatus: "PENDING", reviewRevision: 1 });
+        expect(edited).toEqual({ ok: true, reviewStatus: "PENDING", reviewRevision: 1 });
         expect(await asUser(admin, () => getListingReview(listing.id))).toMatchObject({
           miles: 1200,
           reviewNote: null,
@@ -881,7 +848,7 @@ describe.skipIf(!url)(
       },
     );
 
-    it("returns an Approved Listing to Awaiting review after every kind of Correction", async () => {
+    it("returns a Listing to Awaiting review after each Correction and hides its gallery until approved again", async () => {
       const listing = await repositories.listingAuthoring.create(
         seller.id,
         validated(),
@@ -898,51 +865,22 @@ describe.skipIf(!url)(
         format: "jpg",
       });
       const target = { listingId: listing.id, sellerId: seller.id };
-      const corrections = [
-        {
-          kind: "details",
+      expect((await decide(listing.id, 0, "CHANGES_REQUESTED")).status).toBe(200);
+      expect(
+        await correctListing(target, {
           revision: 1,
-          data: { ...validated(), miles: 1200, reservePrice: 50000 },
-        },
-        { kind: "records", vin: "BCNR33-012345", vehicleRecords: [] },
-        { kind: "galleryPhoto", url: detail },
-        { kind: "coverPhoto", url: detail },
-      ] as const;
-      for (const [index, correction] of corrections.entries()) {
-        const revision = index * 2;
-        expect(
-          (await decide(listing.id, revision, "CHANGES_REQUESTED")).status,
-        ).toBe(200);
-        expect(
-          await correctListing(
-            target,
-            correction.kind === "details"
-              ? { ...correction, revision: revision + 1 }
-              : correction,
-          ),
-        ).toEqual({
-          changed: true,
-          reviewStatus: "PENDING",
-          reviewRevision: revision + 2,
-        });
-        expect(
-          await connection.database
-            .collection("Listing")
-            .findOne(
-              { _id: new ObjectId(listing.id) },
-              { promoteLongs: false },
-            ),
-        ).toMatchObject({
-          reviewStatus: "PENDING",
-          reviewNote: null,
-          reviewRevision: Long.fromNumber(revision + 2),
-        });
-      }
+          data: { ...validated(), miles: 1200, reservePrice: 50000, vin: "BCNR33-012345", images: [image, detail] },
+          coverImage: detail,
+        }),
+      ).toEqual({ ok: true, reviewStatus: "PENDING", reviewRevision: 2 });
       expect(
         await connection.database
           .collection("Listing")
           .findOne({ _id: new ObjectId(listing.id) }, { promoteLongs: false }),
       ).toMatchObject({
+        reviewStatus: "PENDING",
+        reviewNote: null,
+        reviewRevision: Long.fromNumber(2),
         miles: Long.fromNumber(1200),
         reservePrice: Long.fromNumber(50000),
         year: Long.fromNumber(2020),
@@ -950,37 +888,16 @@ describe.skipIf(!url)(
         images: [image, detail],
         coverImage: detail,
       });
+      expect((await decide(listing.id, 2)).status).toBe(200);
+      const galleryRequest = () =>
+        new Request(
+          `http://localhost/api/cloudinary-images?folder=listing-${listing.id}`,
+        );
+      expect((await asUser(null, () => gallery(galleryRequest()))).status).toBe(200);
       expect(
-        await correctListing(target, { kind: "galleryPhoto", url: detail }),
-      ).toEqual({ changed: false, reviewStatus: "PENDING", reviewRevision: 8 });
-      expect((await decide(listing.id, 8)).status).toBe(200);
-      expect(
-        (
-          await asUser(null, () =>
-            gallery(
-              new Request(
-                `http://localhost/api/cloudinary-images?folder=listing-${listing.id}`,
-              ),
-            ),
-          )
-        ).status,
-      ).toBe(200);
-      await correctListing(target, {
-        kind: "records",
-        vin: "",
-        vehicleRecords: [],
-      });
-      expect(
-        (
-          await asUser(null, () =>
-            gallery(
-              new Request(
-                `http://localhost/api/cloudinary-images?folder=listing-${listing.id}`,
-              ),
-            ),
-          )
-        ).status,
-      ).toBe(404);
+        await correctListing(target, { revision: 3, data: validated() }),
+      ).toEqual({ ok: true, reviewStatus: "PENDING", reviewRevision: 4 });
+      expect((await asUser(null, () => gallery(galleryRequest()))).status).toBe(404);
     });
 
     it("prevents approval and auction start from racing past the same revision", async () => {
@@ -1029,12 +946,7 @@ describe.skipIf(!url)(
         { $unset: { status: "", reviewRevision: "" } },
       );
       const [edited, reviewed] = await Promise.all([
-        asUser(seller, () =>
-          records(
-            request({ vin: "BCNR33-012345", vehicleRecords: [] }),
-            context(listing.id),
-          ),
-        ),
+        correct(seller, listing.id, 0, { vin: "BCNR33-012345" }),
         decide(listing.id),
       ]);
       expect([200, 409]).toContain(edited.status);
@@ -1062,20 +974,20 @@ describe.skipIf(!url)(
         openAuction(listing.id),
         correctListing(
           { listingId: listing.id, sellerId: seller.id },
-          { kind: "details", revision: 0, data: { ...validated(), miles: 1200 } },
+          { revision: 0, data: { ...validated(), miles: 1200 } },
         ),
       ]);
       expect(opened.status).toBe("fulfilled");
       if (opened.status === "rejected") throw opened.reason;
       const detail = await asUser(admin, () => getListingReview(listing.id));
       if (opened.value.status === 201) {
-        expect(corrected).toMatchObject({ status: "rejected", reason: { status: 409 } });
+        expect(corrected).toMatchObject({ status: "fulfilled", value: { ok: false } });
         expect(detail).toMatchObject({
           phase: "open", canReview: false, miles: 1000, reviewStatus: "APPROVED", reviewRevision: 0,
         });
       } else {
         expect(opened.value.status).toBe(409);
-        expect(corrected).toMatchObject({ status: "fulfilled", value: { changed: true } });
+        expect(corrected).toMatchObject({ status: "fulfilled", value: { ok: true } });
         expect(detail).toMatchObject({
           phase: "upcoming", canReview: true, miles: 1200, reviewStatus: "PENDING", reviewRevision: 1,
         });
@@ -1088,16 +1000,7 @@ describe.skipIf(!url)(
         validated(),
         new Date(),
       );
-      expect(
-        (
-          await asUser(other, () =>
-            records(
-              request({ vin: "", vehicleRecords: [] }),
-              context(listing.id),
-            ),
-          )
-        ).status,
-      ).toBe(403);
+      expect((await correct(other, listing.id, 0)).status).toBe(403);
       const galleryRequest = () =>
         new Request(
           `http://localhost/api/cloudinary-images?folder=listing-${listing.id}`,
@@ -1114,40 +1017,18 @@ describe.skipIf(!url)(
       );
     });
 
-    it("keeps the twenty-photo limit and revision guard when gallery additions compete", async () => {
-      const images = Array.from({ length: 19 }, (_, index) =>
-        image.replace("car.jpg", `photo-${index}.jpg`),
-      );
+    it("saves one of two Corrections that compete for the same revision", async () => {
       const listing = await repositories.listingAuthoring.create(
         seller.id,
-        { ...validated(), images },
+        validated(),
         new Date(),
       );
-      const urls = [
-        image.replace("car.jpg", "new-a.jpg"),
-        image.replace("car.jpg", "new-b.jpg"),
-      ];
-      for (const [index, url] of urls.entries())
-        await repositories.assets.register({
-          id: `fixture:gallery-${index}`,
-          userId: seller.id,
-          listingId: listing.id,
-          kind: "PHOTO",
-          url,
-          bytes: 10,
-          format: "jpg",
-        });
       const responses = await Promise.all(
-        urls.map((imageUrl) =>
-          asUser(seller, () =>
-            photos(request({ imageUrl }), context(listing.id)),
-          ),
-        ),
+        [1100, 1200].map((miles) => correct(seller, listing.id, 0, { miles })),
       );
       expect(responses.map((item) => item.status).sort()).toEqual([200, 409]);
       const record = (await repositories.listingAuthoring.find(listing.id))!;
-      expect(record.images).toHaveLength(20);
-      expect(record.images.slice(0, 19)).toEqual(images);
+      expect([1100, 1200]).toContain(record.miles);
       expect(record.reviewRevision).toBe(1);
     });
 

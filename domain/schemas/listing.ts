@@ -1,6 +1,7 @@
 import { z } from "@/domain/schemas/zod";
 import { vinSchema, vehicleRecordsSchema } from "./vehicle-trust";
 import { MAX_INTEGER, requiredTextSchema } from "./common";
+import { reviewRevisionSchema } from "./listing-review";
 import { MAX_VEHICLE_DISCLOSURE_LENGTH, vehicleDisclosureFields, vehicleSpecificationFields } from "@/domain/listing/vehicle-details";
 
 export const MAX_LISTING_PHOTOS = 20;
@@ -66,3 +67,13 @@ export const listingSchema = z.object({
 }, { error: "Please provide listing details." });
 
 export type ValidatedListing = z.output<typeof listingSchema>;
+
+/**
+ * A seller's Correction request: the full Listing at the revision the seller
+ * loaded. A cover photo outside the corrected gallery falls back to its first photo.
+ */
+export const listingCorrectionSchema = z.object({
+  revision: reviewRevisionSchema,
+  data: listingSchema,
+  coverImage: z.string().optional().catch(undefined),
+});

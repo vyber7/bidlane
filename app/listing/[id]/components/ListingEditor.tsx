@@ -14,6 +14,11 @@ import { getApiErrorMessage } from "@/server/platform/api-error";
 import useUnsavedChangesWarning from "@/app/hooks/useUnsavedChangesWarning";
 import useUndo from "@/app/hooks/useUndo";
 import UndoNotice from "@/app/components/UndoNotice";
+import { reviewLabel } from "@/domain/listing/listing-review-rules";
+import type { ReviewStatus } from "@/domain/listing/listing-codec";
+
+/** The PATCH /api/listing/:id success body. */
+type CorrectionSaved = { saved: true; reviewStatus: ReviewStatus; reviewRevision: number };
 
 const numberFields: ReadonlySet<string> = new Set(["year", "miles", "reservePrice"]);
 const textFields = [
@@ -34,6 +39,8 @@ export default function ListingEditor({ listing }: { listing: SellerListing }) {
   const [records, setRecords] = useState(() => readVehicleRecords(listing.vehicleRecords));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [revision, setRevision] = useState(listing.reviewRevision);
+  const [savedReview, setSavedReview] = useState<ReviewStatus | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [fieldsChanged, setFieldsChanged] = useState(false);
   const [savedMedia, setSavedMedia] = useState({ images, cover, records });
@@ -94,7 +101,7 @@ export default function ListingEditor({ listing }: { listing: SellerListing }) {
       if (busy.current) return;
       const fields = listingFields(event.currentTarget);
       const parsed = listingSchema.safeParse({ ...fields, images, vehicleRecords: records });
-      setError("");
+      setError(""); setSavedReview(null);
       if (!parsed.success) {
         const errors: Record<string, string> = {};
         for (const issue of parsed.error.issues) {
@@ -108,12 +115,14 @@ export default function ListingEditor({ listing }: { listing: SellerListing }) {
       setFieldErrors({});
       busy.current = true; setSaving(true);
       try {
-        await axios.patch(`/api/listing/${listing.id}`, { revision: listing.reviewRevision, data: parsed.data, coverImage: cover });
+        const { data: saved } = await axios.patch<CorrectionSaved>(`/api/listing/${listing.id}`, { revision, data: parsed.data, coverImage: cover });
+        setRevision(saved.reviewRevision);
+        setSavedReview(saved.reviewStatus);
         savedFields.current = JSON.stringify(fields);
         setFieldsChanged(false);
         setSavedMedia({ images, cover, records });
         router.refresh();
-      } catch (error) { setError(getApiErrorMessage(error, "Could not save this listing.")); }
+      } catch (error) { setError(getApiErrorMessage(error, "Could not save this listing. Please try again.")); }
       finally { busy.current = false; setSaving(false); }
     }}>
       <fieldset disabled={saving} className="min-w-0 space-y-5">
@@ -181,6 +190,7 @@ export default function ListingEditor({ listing }: { listing: SellerListing }) {
         </div>
         <button type="submit" className="rounded-lg bg-slate-950 px-5 py-3 text-sm font-bold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 disabled:opacity-50">{saving ? "Saving…" : "Save & Submit for Review"}</button>
       </fieldset>
+      {savedReview && <p role="status" className="mt-4 text-sm font-semibold text-slate-700">Saved. Review status: {reviewLabel({ reviewStatus: savedReview })}. Buyers can&apos;t see this listing until it is approved.</p>}
       {(error || fieldErrors[""]) && <p role="alert" className="mt-4 text-sm text-rose-700">{error || fieldErrors[""]}</p>}
     </form>
   </details>;
