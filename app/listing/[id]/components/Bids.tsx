@@ -1,7 +1,6 @@
 "use client";
 
 import LocalTime from "@/app/components/LocalTime";
-import { useSession } from "next-auth/react";
 import Link from "next/link";
 import { capitalize, formatAmount, formatPrice, formatDisplayName } from "@/domain/utils/format";
 import { useAuctionView } from "@/app/context/AuctionContext";
@@ -16,7 +15,6 @@ const Bids: React.FC<BidsProps> = ({
   sellerName,
   emailVerified = false,
 }) => {
-  const { data: session } = useSession();
   const { listing, bids, viewerId, display } = useAuctionView();
   const { price, result } = display;
   const highestBidderName = formatDisplayName(
@@ -87,10 +85,9 @@ const Bids: React.FC<BidsProps> = ({
       {display.bucket === "live" && (display.action === null || display.timer === "closing") && display.message && (
         <p className="mt-2 text-sm text-slate-500">{display.message}</p>
       )}
-      {session &&
-        listing.userId !== viewerId ? (
+      {viewerId && listing.userId !== viewerId ? (
         <BidForm key={`${listing.id}:${viewerId ?? ""}`} emailVerified={emailVerified} />
-      ) : !session && display.action === "place-bid" ? (
+      ) : !viewerId && display.action === "place-bid" ? (
         <>
           <hr />
           <div className="mt-3 text-center">

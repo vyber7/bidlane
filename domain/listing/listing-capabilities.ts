@@ -1,6 +1,7 @@
 import type { DecodedListing, ReviewStatus } from "./listing-codec";
 import { auctionPhase, type AuctionPhase } from "@/domain/auction/auction-lifecycle";
 import { soldAuction } from "./transaction-completion";
+import { isPublicListing } from "./listing-review-rules";
 
 // Listing capabilities: what a viewer may do with a Listing right now, and
 // which group its Auction belongs in. Commands guard with these answers and
@@ -32,6 +33,8 @@ export interface ListingCapabilities {
   correct: Capability<"not-seller" | "not-upcoming">;
   /** Record a Review decision. */
   review: Capability<"not-admin" | "not-upcoming">;
+  /** See the Listing at all. */
+  view: boolean;
   /** See the Listing's Review state on the listing page. */
   seeReviewStatus: boolean;
   completeTransaction: TransactionAccess | null;
@@ -57,10 +60,20 @@ export function listingCapabilities(listing: CapabilityListing, viewer: Viewer, 
     start: !correct.allowed ? correct : !isApproved(listing) ? refused("not-approved") : allowed,
     correct,
     review: !admin ? refused("not-admin") : !upcoming ? refused("not-upcoming") : allowed,
+    view: canViewListing(listing, viewer),
     seeReviewStatus: upcoming && (seller || admin),
     completeTransaction: transactionAccess(listing, viewer?.id),
     group: auctionGroup(phase),
   };
+}
+
+/**
+ * Who may see a Listing: everyone once it is public, and before that only its
+ * seller and administrators. Needs no clock, so callers holding only the
+ * stored status can use it too.
+ */
+export function canViewListing(listing: Pick<DecodedListing, "userId" | "status" | "reviewStatus">, viewer: Viewer) {
+  return isPublicListing(listing) || Boolean(viewer && (viewer.id === listing.userId || viewer.role === "ADMIN"));
 }
 
 /** Approval: the Review decision that makes an Upcoming Listing public and lets its seller start the Auction. */
