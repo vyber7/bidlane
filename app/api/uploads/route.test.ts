@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ user: vi.fn(), listing: vi.fn(), quota: vi.fn(), save: vi.fn(), logWarn: vi.fn() }));
+const mocks = vi.hoisted(() => ({ user: vi.fn(), listing: vi.fn(), quota: vi.fn(), save: vi.fn(), logError: vi.fn() }));
 vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));
 vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({ listingAuthoring: { find: mocks.listing } }) }));
 vi.mock("@/server/quotas/upload-rate-limit", () => ({ checkUploadLimit: mocks.quota }));
 vi.mock("@/server/uploads/server-upload", () => ({ saveUploadedFile: mocks.save }));
-vi.mock("@/server/platform/logger", () => ({ logger: { warn: mocks.logWarn } }));
+vi.mock("@/server/platform/logger", () => ({ logger: { error: mocks.logError } }));
 import { GET, POST } from "./route";
 import { MAX_UPLOAD_BODY_BYTES, MAX_UPLOAD_BYTES } from "@/domain/uploads/upload-policy";
 const listingId = "abcdef0123456789abcdef01";
@@ -52,8 +52,9 @@ describe("authenticated bounded uploader", () => {
     mocks.quota.mockResolvedValueOnce({ ok: false, reason: "rate-limited", retryAfter: 100 });
     const response = await POST(request()); expect(response.status).toBe(429); expect(response.headers.get("retry-after")).toBe("100");
     await expect(response.json()).resolves.toEqual({ error: "Upload limit reached. Please try again later." });
-    mocks.quota.mockRejectedValueOnce(new Error("DB unavailable"));
-    expect((await POST(request())).status).toBe(500); expect(mocks.logWarn).toHaveBeenCalledExactlyOnceWith("upload.request_failed", { errorType: "Error" }); expect(mocks.save).not.toHaveBeenCalled();
+    const failure = new Error("DB unavailable");
+    mocks.quota.mockRejectedValueOnce(failure);
+    expect((await POST(request())).status).toBe(500); expect(mocks.logError).toHaveBeenCalledExactlyOnceWith("upload.request_failed", failure, undefined); expect(mocks.save).not.toHaveBeenCalled();
   });
   it.each([null, { userId: "other", status: "UPCOMING" }])("rejects unavailable or foreign listing context %j", async (listing) => {
     mocks.listing.mockResolvedValue(listing);

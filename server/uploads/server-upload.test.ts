@@ -45,12 +45,17 @@ describe("trusted server upload", () => {
     mocks.register.mockRejectedValueOnce(new Error("secret database details"));
     await expect(saveUploadedFile(input)).resolves.toEqual({ ok: false, reason: "storage-failed" });
     expect(mocks.destroy).toHaveBeenCalledWith(expect.stringMatching(/^bidlane\/seller\/photo\//), { resource_type: "image", type: "upload", invalidate: true });
-    expect(JSON.stringify(mocks.warn.mock.calls)).not.toContain("secret database");
+    expect(mocks.warn).toHaveBeenCalledExactlyOnceWith("upload.storage_failed", { name: "Error", http_code: undefined });
   });
-  it("cleans up an uncertain provider timeout without leaking private provider errors", async () => {
-    mocks.upload.mockRejectedValueOnce({ http_code: 500, message: "secret provider details" });
+  it.each([
+    [{ http_code: 500, message: "secret provider details" }, { name: undefined, http_code: 500 }],
+    [{ error: { name: "TimeoutError", http_code: 499, message: "secret provider details" } }, { name: "TimeoutError", http_code: 499 }],
+    [null, { name: undefined, http_code: undefined }],
+  ])("cleans up an uncertain provider failure, logging only its name and status: %j", async (failure, logged) => {
+    mocks.upload.mockRejectedValueOnce(failure);
     await expect(saveUploadedFile(input)).resolves.toEqual({ ok: false, reason: "storage-failed" });
     expect(mocks.destroy).toHaveBeenCalled(); expect(mocks.register).not.toHaveBeenCalled();
+    expect(mocks.warn).toHaveBeenCalledExactlyOnceWith("upload.storage_failed", logged);
   });
   it("returns a safe validation error when Cloudinary rejects the decoded format", async () => {
     mocks.upload.mockRejectedValueOnce({ http_code: 400, message: "private" });
