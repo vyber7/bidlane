@@ -47,8 +47,16 @@ describe("Review decisions", () => {
   });
   it.each(["LIVE", "ENDED"])("does not change %s auction outcomes", async (status) => {
     mocks.findUnique.mockResolvedValue({ id, userId: "seller", status, reviewRevision: 3 });
-    expect((await submit()).status).toBe(409);
+    const response = await submit();
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "Only upcoming listings can be reviewed." });
     expect(mocks.create).not.toHaveBeenCalled();
+  });
+  it("answers a missing Listing as not found", async () => {
+    mocks.findUnique.mockResolvedValue(null);
+    const response = await submit();
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: "Listing not found." });
   });
   it("rejects a review of a stale version", async () => {
     expect((await submit({ revision: 2, decision: "APPROVED" })).status).toBe(409);
@@ -56,7 +64,9 @@ describe("Review decisions", () => {
   });
   it("rejects a racing seller edit, admin decision, or auction start without recording a decision", async () => {
     mocks.updateMany.mockResolvedValue({ count: 0 });
-    expect((await submit()).status).toBe(409);
+    const response = await submit();
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "This listing changed. Reload and review the latest version." });
     expect(mocks.create).not.toHaveBeenCalled();
   });
   // Listings stored without a revision read as revision 0 (see the Listing codec).

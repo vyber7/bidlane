@@ -30,18 +30,23 @@ beforeEach(() => {
 
 describe("admin listing review page", () => {
   it.each([["upcoming", "Upcoming"], ["closing", "Closing"], ["unsold", "Unsold"]])("names the %s Auction phase in words", async (phase, label) => {
-    mocks.review.mockResolvedValue(listingReview({ phase }));
+    mocks.review.mockResolvedValue({ ok: true, listing: listingReview({ phase }) });
     const text = renderToStaticMarkup(await ReviewPage({ params: Promise.resolve({ id }) })).replace(/<[^>]+>/g, "");
     expect(text).toContain(`Awaiting review · ${label}`);
   });
 
   it("formats mileage, reserve, and review history times for people", async () => {
-    mocks.review.mockResolvedValue(listingReview());
+    mocks.review.mockResolvedValue({ ok: true, listing: listingReview() });
     const html = renderToStaticMarkup(await ReviewPage({ params: Promise.resolve({ id }) }));
     const text = html.replace(/<[^>]+>/g, "");
     expect(text).toContain("123,456 miles");
     expect(text).toContain("$1,250,000");
     expect(text).toContain("Nov 24, 2026, 11:30 PM UTC · Revision 1");
     expect(text).not.toContain("2026-11-24T23:30:00.000Z");
+  });
+  it.each([["signed-out", "redirect:/signin"], ["not-admin", "not-found"], ["not-found", "not-found"]])("answers a %s refusal with %s", async (reason, outcome) => {
+    mocks.redirect.mockImplementation((path: string) => { throw new Error(`redirect:${path}`); });
+    mocks.review.mockResolvedValue({ ok: false, reason });
+    await expect(ReviewPage({ params: Promise.resolve({ id }) })).rejects.toThrow(outcome);
   });
 });

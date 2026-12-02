@@ -264,8 +264,9 @@ page for regular users. Both paths authorize against the current database role;
 revocation applies on the next server request without signing out (an already
 open overview remains visible until refreshed).
 
-When adding admin tools, call `requireAdmin()` from `server/auth/admin.ts` at each
-server data or mutation entry point, before accessing privileged data. Do not
+When adding admin tools, call `checkAdmin()` from `server/auth/admin.ts` at each
+server data or mutation entry point, and stop on its refusal, before accessing
+privileged data. API routes use the route adapter's `admin` policy. Do not
 rely on navigation visibility, a layout, the proxy, or a role supplied by the
 browser/JWT. `getAdminOverview()` demonstrates the shared page/API pattern.
 

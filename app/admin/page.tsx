@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getAdminOverview } from "@/server/auth/admin";
-import { ApiRequestError } from "@/server/platform/api-request";
 import { formatAmount } from "@/domain/utils/format";
 
 export const dynamic = "force-dynamic";
@@ -10,13 +9,12 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Administration", robots: { index: false, follow: false } };
 
 export default async function AdminPage() {
-  const overview = await getAdminOverview().catch((error: unknown) => {
-    if (error instanceof ApiRequestError) {
-      if (error.status === 401) redirect("/signin?callbackUrl=%2Fadmin");
-      if (error.status === 403) notFound();
-    }
-    throw error;
-  });
+  const result = await getAdminOverview();
+  if (!result.ok) {
+    if (result.reason === "signed-out") redirect("/signin?callbackUrl=%2Fadmin");
+    notFound();
+  }
+  const { overview } = result;
 
   return (
     <div className="mx-auto max-w-6xl px-4 pb-12 pt-24 sm:px-6 lg:px-8">

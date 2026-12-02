@@ -5,7 +5,7 @@ vi.mock("@/server/platform/native-repositories", () => ({
   withNativeTransaction: mocks.transaction,
 }));
 import { TransactionRetryLimitError } from "@/prisma/native/transaction-errors";
-import { createDraft, updateDraft, deleteDraft, submitDraft } from "./listing-submission";
+import { createDraft, updateDraft, deleteDraft, getDraft, submitDraft } from "./listing-submission";
 import { emptyDraftPayload } from "@/domain/schemas/listing-draft";
 const id = "abcdef0123456789abcdef01", key = "78f24991-f096-4e39-9a61-0eb03d28f1b6";
 const payload = { ...emptyDraftPayload, details: { ...emptyDraftPayload.details, make: "Porsche" } };
@@ -22,14 +22,14 @@ describe("Draft saving", () => {
   it("rejects unregistered photos and records in both creates and updates", async () => {
     for (const media of [{ images: complete.images }, { vehicleRecords: [{ label: "Receipt", url: complete.images[0] }] }]) {
       const changed = { ...payload, ...media };
-      await expect(createDraft("seller", { id, saveKey: key, payload: changed })).rejects.toMatchObject({ status: 400 });
-      await expect(updateDraft("seller", id, { revision: 2, saveKey: "new", payload: changed })).rejects.toMatchObject({ status: 400 });
+      await expect(createDraft("seller", { id, saveKey: key, payload: changed })).resolves.toEqual({ ok: false, reason: "file-not-owned" });
+      await expect(updateDraft("seller", id, { revision: 2, saveKey: "new", payload: changed })).resolves.toEqual({ ok: false, reason: "file-not-owned" });
     }
     expect(mocks.create).not.toHaveBeenCalled(); expect(mocks.updateMany).not.toHaveBeenCalled();
   });
   it("accepts registered uploads for a new Draft", async () => {
     mocks.assets.mockResolvedValue([{ url: complete.images[0] }]);
-    expect((await createDraft("seller", { id, saveKey: key, payload: complete })).payload.images).toEqual(complete.images);
+    expect(await createDraft("seller", { id, saveKey: key, payload: complete })).toMatchObject({ ok: true, draft: { payload: { images: complete.images } } });
     expect(mocks.assets.mock.calls[0][0]).toMatchObject({ userId: "seller", kind: "PHOTO", listingId: undefined });
   });
   it("allows edits to legacy Drafts without reuploading exact saved media", async () => {
@@ -41,93 +41,106 @@ describe("Draft saving", () => {
   it("saves unfinished fields in a separate owner-bound collection", async () => {
     const result = await createDraft("seller", { id, saveKey: key, payload });
     expect(mocks.create).toHaveBeenCalledWith({ id, userId: "seller", payload, lastSaveKey: key }, expect.any(Date));
-    expect(result.payload.details.model).toBe(""); expect(result).not.toHaveProperty("userId"); expect(mocks.createListing).not.toHaveBeenCalled();
+    if (!result.ok) throw new Error("expected a saved Draft");
+    expect(result.draft.payload.details.model).toBe(""); expect(result.draft).not.toHaveProperty("userId"); expect(mocks.createListing).not.toHaveBeenCalled();
   });
   it("replays an uncertain create without duplicating the Draft", async () => {
     mocks.findUnique.mockResolvedValue(saved);
-    expect((await createDraft("seller", { id, saveKey: key, payload })).revision).toBe(2); expect(mocks.create).not.toHaveBeenCalled();
+    expect(await createDraft("seller", { id, saveKey: key, payload })).toMatchObject({ ok: true, draft: { revision: 2 } }); expect(mocks.create).not.toHaveBeenCalled();
+  });
+  it("reports transaction contention while creating a Draft as busy", async () => {
+    mocks.transaction.mockRejectedValueOnce(new TransactionRetryLimitError());
+    expect(await createDraft("seller", { id, saveKey: key, payload })).toEqual({ ok: false, reason: "busy" });
+  });
+  it("reads only the owner's Draft", async () => {
+    expect(await getDraft("seller", id)).toMatchObject({ ok: true, draft: { id, revision: 2 } });
+    expect(mocks.findFirst).toHaveBeenCalledWith(id, "seller");
+    mocks.findFirst.mockResolvedValue(null);
+    expect(await getDraft("seller", id)).toEqual({ ok: false, reason: "not-found" });
   });
   it("does not resurrect a deleted Draft after a lost create response", async () => {
     mocks.findUnique.mockResolvedValue({ ...saved, deletedAt: new Date(), payload: emptyDraftPayload });
-    await expect(createDraft("seller", { id, saveKey: key, payload })).rejects.toMatchObject({ status: 409 });
+    expect(await createDraft("seller", { id, saveKey: key, payload })).toEqual({ ok: false, reason: "deleted" });
     expect(mocks.create).not.toHaveBeenCalled();
   });
   it("does not reveal another owner’s Draft", async () => {
     mocks.findUnique.mockResolvedValue({ ...saved, userId: "other" });
-    await expect(createDraft("seller", { id, saveKey: key, payload })).rejects.toMatchObject({ status: 404 });
+    expect(await createDraft("seller", { id, saveKey: key, payload })).toEqual({ ok: false, reason: "not-found" });
     mocks.findFirst.mockResolvedValue(null);
-    await expect(updateDraft("seller", id, { revision: 2, saveKey: key, payload })).rejects.toMatchObject({ status: 404 });
+    expect(await updateDraft("seller", id, { revision: 2, saveKey: key, payload })).toEqual({ ok: false, reason: "not-found" });
   });
   it("guards updates against stale revisions and strips no incomplete input", async () => {
     const changed = { ...payload, details: { ...payload.details, year: "not finished" } };
     await updateDraft("seller", id, { revision: 2, saveKey: "b".repeat(36), payload: changed });
     expect(mocks.updateMany).toHaveBeenCalledWith(id, "seller", 2, { payload: changed, lastSaveKey: "b".repeat(36) }, expect.any(Date));
-    await expect(updateDraft("seller", id, { revision: 1, saveKey: "different", payload })).rejects.toMatchObject({ status: 409 });
+    expect(await updateDraft("seller", id, { revision: 1, saveKey: "different", payload })).toEqual({ ok: false, reason: "stale" });
   });
   it("returns the recorded revision on a save replay and rejects changed data with the same key", async () => {
-    expect((await updateDraft("seller", id, { revision: 1, saveKey: key, payload })).revision).toBe(2);
-    await expect(updateDraft("seller", id, { revision: 2, saveKey: key, payload: emptyDraftPayload })).rejects.toMatchObject({ status: 409 });
+    expect(await updateDraft("seller", id, { revision: 1, saveKey: key, payload })).toMatchObject({ ok: true, draft: { revision: 2 } });
+    expect(await updateDraft("seller", id, { revision: 2, saveKey: key, payload: emptyDraftPayload })).toEqual({ ok: false, reason: "stale" });
     expect(mocks.updateMany).not.toHaveBeenCalled();
   });
   it("recognizes a concurrent identical save after a failed compare-and-swap", async () => {
     mocks.findFirst.mockResolvedValueOnce({ ...saved, revision: 1, lastSaveKey: "old" }).mockResolvedValueOnce(saved);
     mocks.updateMany.mockResolvedValue({ count: 0 });
-    expect((await updateDraft("seller", id, { revision: 1, saveKey: key, payload })).revision).toBe(2);
+    expect(await updateDraft("seller", id, { revision: 1, saveKey: key, payload })).toMatchObject({ ok: true, draft: { revision: 2 } });
   });
   it("does not overwrite another tab’s successful save", async () => {
     mocks.updateMany.mockResolvedValue({ count: 0 });
-    await expect(updateDraft("seller", id, { revision: 2, saveKey: "new", payload })).rejects.toMatchObject({ status: 409 });
+    expect(await updateDraft("seller", id, { revision: 2, saveKey: "new", payload })).toEqual({ ok: false, reason: "stale" });
   });
   it("deletes only an unsubmitted Draft at the displayed revision", async () => {
-    await deleteDraft("seller", id, 2);
+    expect(await deleteDraft("seller", id, 2)).toEqual({ ok: true });
     expect(mocks.updateMany).toHaveBeenCalledWith(id, "seller", 2, emptyDraftPayload, expect.any(Date));
     mocks.updateMany.mockResolvedValue({ count: 0 });
-    await expect(deleteDraft("seller", id, 1)).rejects.toMatchObject({ status: 409 });
+    expect(await deleteDraft("seller", id, 1)).toEqual({ ok: false, reason: "stale" });
+    mocks.findFirst.mockResolvedValue(null);
+    expect(await deleteDraft("seller", id, 1)).toEqual({ ok: false, reason: "not-found" });
   });
 });
 describe("Submission", () => {
   it("requires verified email to submit a new Listing while preserving saved Drafts", async () => {
     mocks.findFirst.mockResolvedValue({ ...saved, payload: complete });
-    await expect(submitDraft({ id: "seller", emailVerified: null }, id, 2)).rejects.toMatchObject({ status: 403 });
+    expect(await submitDraft({ id: "seller", emailVerified: null }, id, 2)).toEqual({ ok: false, reason: "unverified" });
     expect(mocks.createListing).not.toHaveBeenCalled();
     await updateDraft("seller", id, { revision: 2, saveKey: "new-key", payload: complete });
     expect(mocks.updateMany).toHaveBeenCalled();
   });
   it("acknowledges a previously submitted Draft without a new verification requirement", async () => {
     mocks.findFirst.mockResolvedValue({ ...saved, publishedListingId: "listing" });
-    await expect(submitDraft({ id: "seller", emailVerified: null }, id, 2)).resolves.toMatchObject({ id: "listing" });
+    expect(await submitDraft({ id: "seller", emailVerified: null }, id, 2)).toMatchObject({ ok: true, listingId: "listing" });
     expect(mocks.createListing).not.toHaveBeenCalled();
   });
   it("validates saved content and creates the Listing and retry link in one transaction", async () => {
     mocks.findFirst.mockResolvedValue({ ...saved, payload: complete });
-    expect(await submitDraft({ id: "seller", emailVerified: new Date() }, id, 2)).toMatchObject({ id: "listing" });
+    expect(await submitDraft({ id: "seller", emailVerified: new Date() }, id, 2)).toMatchObject({ ok: true, listingId: "listing" });
     expect(mocks.createListing).toHaveBeenCalledWith("seller", expect.objectContaining({ year: 2020, make: "Porsche", miles: 1000, images: complete.images }), expect.any(Date));
     expect(mocks.updateMany).toHaveBeenCalledWith(id, "seller", 2, "listing", expect.any(Date));
     expect(mocks.createListing.mock.calls[0][1]).not.toHaveProperty("photoChecklist");
   });
   it("never submits an incomplete Draft or creates a Listing for a stale revision", async () => {
-    await expect(submitDraft({ id: "seller", emailVerified: new Date() }, id, 2)).rejects.toMatchObject({ status: 400 });
-    await expect(submitDraft({ id: "seller", emailVerified: new Date() }, id, 1)).rejects.toMatchObject({ status: 409 });
+    expect(await submitDraft({ id: "seller", emailVerified: new Date() }, id, 2)).toMatchObject({ ok: false, reason: "incomplete", message: expect.any(String) });
+    expect(await submitDraft({ id: "seller", emailVerified: new Date() }, id, 1)).toEqual({ ok: false, reason: "stale" });
     expect(mocks.createListing).not.toHaveBeenCalled();
   });
   it("replays Submission with the same Listing instead of creating a second one", async () => {
     mocks.findFirst.mockResolvedValue({ ...saved, publishedListingId: "listing" });
-    expect(await submitDraft({ id: "seller", emailVerified: new Date() }, id, 2)).toMatchObject({ id: "listing" }); expect(mocks.createListing).not.toHaveBeenCalled();
-    await expect(updateDraft("seller", id, { revision: 2, saveKey: key, payload })).rejects.toMatchObject({ status: 409 });
+    expect(await submitDraft({ id: "seller", emailVerified: new Date() }, id, 2)).toMatchObject({ ok: true, listingId: "listing" }); expect(mocks.createListing).not.toHaveBeenCalled();
+    expect(await updateDraft("seller", id, { revision: 2, saveKey: key, payload })).toEqual({ ok: false, reason: "submitted" });
   });
   it("rolls back via the transaction if Submission loses the revision guard", async () => {
     mocks.findFirst.mockResolvedValue({ ...saved, payload: complete }); mocks.updateMany.mockResolvedValue({ count: 0 });
-    await expect(submitDraft({ id: "seller", emailVerified: new Date() }, id, 2)).rejects.toMatchObject({ status: 409 });
+    expect(await submitDraft({ id: "seller", emailVerified: new Date() }, id, 2)).toEqual({ ok: false, reason: "stale" });
   });
   it("refuses a deleted Draft or another seller's Draft as not found", async () => {
     // The owner read excludes deleted Drafts and Drafts owned by someone else.
     mocks.findFirst.mockResolvedValue(null);
-    await expect(submitDraft({ id: "seller", emailVerified: new Date() }, id, 2)).rejects.toMatchObject({ status: 404, message: "Draft not found." });
+    expect(await submitDraft({ id: "seller", emailVerified: new Date() }, id, 2)).toEqual({ ok: false, reason: "not-found" });
     expect(mocks.createListing).not.toHaveBeenCalled();
   });
-  it("refuses a stale revision with the reload message", async () => {
+  it("refuses a stale revision", async () => {
     mocks.findFirst.mockResolvedValue({ ...saved, payload: complete });
-    await expect(submitDraft({ id: "seller", emailVerified: new Date() }, id, 1)).rejects.toMatchObject({ status: 409, message: "This draft changed in another tab or device. Reload to see the latest saved version before editing again." });
+    expect(await submitDraft({ id: "seller", emailVerified: new Date() }, id, 1)).toEqual({ ok: false, reason: "stale" });
     expect(mocks.createListing).not.toHaveBeenCalled();
   });
   it("normalizes the saved Draft and keeps photo order", async () => {
@@ -147,7 +160,7 @@ describe("Submission", () => {
     { make: " " }, { year: "" }, { miles: "-1" }, { miles: "1.5" }, { reservePrice: "-5" }, { miles: "2147483648" },
   ])("refuses a Draft with invalid details %j", async (change) => {
     mocks.findFirst.mockResolvedValue({ ...saved, payload: { ...complete, details: { ...complete.details, ...change } } });
-    await expect(submitDraft({ id: "seller", emailVerified: new Date() }, id, 2)).rejects.toMatchObject({ status: 400 });
+    expect(await submitDraft({ id: "seller", emailVerified: new Date() }, id, 2)).toMatchObject({ ok: false, reason: "incomplete" });
     expect(mocks.createListing).not.toHaveBeenCalled();
   });
   it("accepts explicit unknown information", async () => {
@@ -157,11 +170,11 @@ describe("Submission", () => {
   });
   it("asks the seller to retry the same Draft when Submission meets transaction contention", async () => {
     mocks.transaction.mockRejectedValueOnce(new TransactionRetryLimitError());
-    await expect(submitDraft({ id: "seller", emailVerified: new Date() }, id, 2)).rejects.toMatchObject({ status: 503, message: "The listing changed while submitting. Retry with the same draft." });
+    expect(await submitDraft({ id: "seller", emailVerified: new Date() }, id, 2)).toEqual({ ok: false, reason: "busy" });
   });
   it("refuses a Draft without photos", async () => {
     mocks.findFirst.mockResolvedValue({ ...saved, payload: { ...complete, images: [] } });
-    await expect(submitDraft({ id: "seller", emailVerified: new Date() }, id, 2)).rejects.toMatchObject({ status: 400 });
+    expect(await submitDraft({ id: "seller", emailVerified: new Date() }, id, 2)).toMatchObject({ ok: false, reason: "incomplete" });
   });
 });
 

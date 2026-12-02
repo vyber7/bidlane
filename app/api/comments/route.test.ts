@@ -87,6 +87,6 @@ describe("POST /api/comments", () => {
     const response = await POST(request({ listingId, comment: "Hello" }));
     expect(response.status).toBe(500);
     await expect(response.json()).resolves.toEqual({ error: "Internal Server Error" });
-    expect(mocks.error).toHaveBeenCalledWith("comment.create_failed", expect.any(Error));
+    expect(mocks.error).toHaveBeenCalledWith("comment.create_failed", expect.any(Error), undefined);
   });
 });
