@@ -5,7 +5,7 @@ import type { ReviewStatus } from "@/prisma/native/listing-authoring";
 import { authoringTransactionOptions, isTransactionContention } from "@/prisma/native/transaction-errors";
 import type { listingDecisionSchema } from "@/domain/schemas/listing-review";
 import { getNativeRepositories, withNativeTransaction } from "@/server/platform/native-repositories";
-import getCurrentUser from "@/server/queries/getCurrentUser";
+import { checkAdmin } from "@/server/auth/admin";
 import { auctionPhase } from "@/domain/auction/auction-lifecycle";
 import { listingCapabilities } from "@/domain/listing/listing-capabilities";
 
@@ -15,26 +15,18 @@ import { listingCapabilities } from "@/domain/listing/listing-capabilities";
 // server dependencies, so client code can use them too. The same rule as a
 // database filter lives in the data layer (prisma/listing-visibility).
 
-// Deliberately read the user on each request, so revoked access never
-// survives in a session. Pages rely on these reads to authorize themselves.
-async function administrator() {
-  const user = await getCurrentUser();
-  if (!user) return { ok: false, reason: "signed-out" } as const;
-  if (user.role !== "ADMIN") return { ok: false, reason: "not-admin" } as const;
-  return { ok: true, user } as const;
-}
-
 const reviewQueuePageSize = 20;
 
+// Pages rely on these reads to authorize themselves.
 export async function getReviewQueue(page = 1, filter: ReviewStatus = "PENDING") {
-  const access = await administrator();
+  const access = await checkAdmin();
   if (!access.ok) return access;
   const listings = await getNativeRepositories().listingAuthoring.reviewQueue(page, filter);
   return { ok: true, listings: listings.slice(0, reviewQueuePageSize), hasMore: listings.length > reviewQueuePageSize } as const;
 }
 
 export async function getListingReview(id: string) {
-  const access = await administrator();
+  const access = await checkAdmin();
   if (!access.ok) return access;
   const listing = await getNativeRepositories().listingAuthoring.reviewDetail(id);
   if (!listing) return { ok: false, reason: "not-found" } as const;

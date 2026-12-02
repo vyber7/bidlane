@@ -9,9 +9,13 @@ import { saveUploadedFile } from "@/server/uploads/server-upload";
 import { route } from "@/app/api/route-adapter";
 
 // Public, credential-free readiness contract for the coordinated cutover.
-export async function GET() {
-  return Response.json({ policy: "authenticated-4mb-v1", maxBytes: MAX_UPLOAD_BYTES }, { headers: { "Cache-Control": "no-store" } });
-}
+export const GET = route({
+  signIn: "none",
+  run: async () => ({ ok: true as const, policy: "authenticated-4mb-v1", maxBytes: MAX_UPLOAD_BYTES }),
+  refusals: {},
+  respond: ({ policy, maxBytes }) => Response.json({ policy, maxBytes }, { headers: { "Cache-Control": "no-store" } }),
+  failure: { event: "upload.policy_failed", message: "Unable to read the upload policy" },
+});
 
 const tooLarge = { ok: false, reason: "too-large" } as const;
 const invalid = (message: string) => ({ ok: false, reason: "invalid-upload", message }) as const;

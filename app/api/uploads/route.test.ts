@@ -16,7 +16,7 @@ function request(size = 10, fields: Record<string, string | undefined> = { kind:
 beforeEach(() => { vi.clearAllMocks(); mocks.user.mockResolvedValue({ id: "seller" }); mocks.quota.mockResolvedValue({ ok: true }); mocks.save.mockResolvedValue({ ok: true, url: "https://example.test/registered.jpg" }); mocks.listing.mockResolvedValue({ userId: "seller", status: "UPCOMING" }); });
 describe("authenticated bounded uploader", () => {
   it("exposes the credential-free cutover policy", async () => {
-    const response = await GET(); expect(response.headers.get("cache-control")).toBe("no-store");
+    const response = await GET(new Request("http://localhost/api/uploads")); expect(response.headers.get("cache-control")).toBe("no-store");
     await expect(response.json()).resolves.toEqual({ policy: "authenticated-4mb-v1", maxBytes: 4_000_000 });
   });
   it("requires sign-in before parsing or consuming a quota", async () => {

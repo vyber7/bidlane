@@ -1,8 +1,9 @@
 import getCurrentUser from "@/server/queries/getCurrentUser";
-import { apiErrorResponse, errorResponse, MAX_JSON_BODY_BYTES, readJsonObject } from "@/server/platform/api-request";
+import { bodyRefusals, MAX_JSON_BODY_BYTES, readJsonObject } from "@/app/api/request-body";
 import { logger } from "@/server/platform/logger";
 import type { z } from "@/domain/schemas/zod";
 import type { CurrentUser } from "@/domain/types";
+import type { ApiErrorPayload } from "@/domain/types/api";
 
 // The route adapter: every route handler is built with `route(...)`. It owns
 // the sign-in policy, request parsing, mapping a command's typed refusals to
@@ -107,10 +108,9 @@ export interface RouteConfig<
 /** What Next.js passes a route handler; routes without dynamic segments may be called without it. */
 export type RouteContext = { params: Promise<Record<string, string | string[] | undefined>> };
 
-function respondWith([status, message, headers]: RefusalHttp) {
-  const response = errorResponse(message, status);
-  for (const [name, value] of Object.entries(headers ?? {})) response.headers.set(name, value);
-  return response;
+/** Answers with the shared JSON error payload. Only routes that speak another party's protocol call this themselves. */
+export function refusalResponse([status, message, headers]: RefusalHttp): Response {
+  return Response.json({ error: message } satisfies ApiErrorPayload, { status, headers });
 }
 
 class InvalidInput {
@@ -153,11 +153,13 @@ export function route<
     const accepted: Partial<Accepted> = { request };
     try {
       const { user, refused } = await admit(config.signIn, request);
-      if (refused) return respondWith(refused);
+      if (refused) return refusalResponse(refused);
       accepted.user = user as Accepted["user"];
       accepted.params = validate(config.params, await context?.params);
       if (config.body) {
-        const object = await readJsonObject(request, config.body.maxBytes ?? MAX_JSON_BODY_BYTES);
+        const read = await readJsonObject(request, config.body.maxBytes ?? MAX_JSON_BODY_BYTES);
+        if (!read.ok) return refusalResponse(bodyRefusals[read.reason]);
+        const { object } = read;
         accepted.body = (config.body.schema ? validate(config.body.schema, object) : object) as Accepted["body"];
       }
       if (config.query) accepted.query = validate(config.query, Object.fromEntries(new URL(request.url).searchParams));
@@ -166,17 +168,13 @@ export function route<
       const outcome = await config.run(accepted as Accepted);
       if (outcome.ok) return config.respond(outcome as Success<O>, accepted as Accepted);
       const answer = refusals[outcome.reason];
-      return respondWith(typeof answer === "function" ? answer(outcome as Refusal<O>) : answer);
+      return refusalResponse(typeof answer === "function" ? answer(outcome as Refusal<O>) : answer);
     } catch (error) {
-      if (error instanceof InvalidInput) return errorResponse(error.message, 400);
-      // Expand step: request-body limits and modules that still throw
-      // HTTP-coded errors (such as abuse quotas) answer with their own status.
-      const coded = apiErrorResponse(error);
-      if (coded) return coded;
+      if (error instanceof InvalidInput) return refusalResponse([400, error.message]);
       const { event, message, status = 500, private: withoutDetails, context: logContext } = config.failure;
       if (withoutDetails) logger.warn(event, { errorType: error instanceof Error ? error.name : "unknown" });
       else logger.error(event, error, logContext?.(accepted));
-      return errorResponse(message, status);
+      return refusalResponse([status, message]);
     }
   };
 }
