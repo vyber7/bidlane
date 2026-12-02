@@ -4,7 +4,6 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getListingReview } from "@/server/listing/listing-review";
 import { reviewLabel, reviewLabels } from "@/domain/listing/listing-review-rules";
-import { ApiRequestError } from "@/server/platform/api-request";
 import { vehicleSpecificationFields } from "@/domain/listing/vehicle-details";
 import VehicleHistory from "@/app/components/VehicleHistory";
 import VehicleRecords from "@/app/components/VehicleRecords";
@@ -25,13 +24,12 @@ export const metadata: Metadata = { title: "Review Listing", robots: { index: fa
 export default async function ReviewPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^[a-f\d]{24}$/i.test(id)) notFound();
-  const listing = await getListingReview(id).catch((error: unknown) => {
-    if (error instanceof ApiRequestError) {
-      if (error.status === 401) redirect("/signin");
-      if (error.status === 403 || error.status === 404) notFound();
-    }
-    throw error;
-  });
+  const result = await getListingReview(id);
+  if (!result.ok) {
+    if (result.reason === "signed-out") redirect("/signin");
+    notFound();
+  }
+  const { listing } = result;
   const title = `${listing.year} ${listing.make} ${listing.model}`;
   return <div className="mx-auto max-w-6xl space-y-6 px-4 pb-12 pt-24 sm:px-6 lg:px-8">
     <Link href="/admin/listings" className="text-sm font-bold underline hover:text-amber-700"><span aria-hidden="true">←</span> Listing Reviews</Link>

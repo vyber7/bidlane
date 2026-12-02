@@ -1,39 +1,37 @@
-import getCurrentUser from "@/server/queries/getCurrentUser";
-import { apiErrorResponse, errorResponse, parseApiInput, readJsonObject, requireListingId } from "@/server/platform/api-request";
-import { getNativeRepositories } from "@/server/platform/native-repositories";
-import { logger } from "@/server/platform/logger";
-import { completionSteps } from "@/domain/listing/transaction-completion";
 import { z } from "@/domain/schemas/zod";
+import { listingIdSchema } from "@/domain/schemas/common";
+import { completionSteps } from "@/domain/listing/transaction-completion";
+import { confirmCompletion, getCompletion } from "@/server/listing/listing-completion";
+import { route } from "@/app/api/route-adapter";
 
-type Context = { params: Promise<{ id: string }> };
+const params = z.object({ id: listingIdSchema });
 const confirmationSchema = z.object({
   step: z.enum(completionSteps.map(({ id }) => id)),
   completed: z.boolean(),
 }).strict();
+const refusals = { "not-found": [404, "Sold transaction not found"] } as const;
+const headers = { "Cache-Control": "private, no-store" };
+const failure = {
+  event: "transaction.completion_failed",
+  message: "Unable to load or update the checklist. Please try again.",
+  context: ({ params }: { params?: { id: string } }) => ({ listingId: params?.id }),
+};
 
-async function handle(request: Request, context: Context, update: boolean) {
-  let listingId: string | undefined;
-  try {
-    const user = await getCurrentUser();
-    if (!user?.id) return errorResponse("Unauthorized", 401);
-    listingId = requireListingId((await context.params).id);
-    const repository = getNativeRepositories().completion;
-    let result;
-    if (update) {
-      const body = parseApiInput(confirmationSchema, await readJsonObject(request));
-      result = await repository.confirm(listingId, user.id, body.step, body.completed, new Date());
-    } else {
-      result = await repository.find(listingId, user.id);
-    }
-    if (!result) return errorResponse("Sold transaction not found", 404);
-    return Response.json(result, { headers: { "Cache-Control": "private, no-store" } });
-  } catch (error) {
-    const response = apiErrorResponse(error);
-    if (response) return response;
-    logger.error("transaction.completion_failed", error, { listingId });
-    return errorResponse("Unable to load or update the checklist. Please try again.", 500);
-  }
-}
+export const GET = route({
+  signIn: "user",
+  params,
+  run: ({ user, params }) => getCompletion(params.id, user.id),
+  refusals,
+  respond: ({ checklist }) => Response.json(checklist, { headers }),
+  failure,
+});
 
-export const GET = (request: Request, context: Context) => handle(request, context, false);
-export const PATCH = (request: Request, context: Context) => handle(request, context, true);
+export const PATCH = route({
+  signIn: "user",
+  params,
+  body: { schema: confirmationSchema },
+  run: ({ user, params, body }) => confirmCompletion(params.id, user.id, body),
+  refusals,
+  respond: ({ checklist }) => Response.json(checklist, { headers }),
+  failure,
+});

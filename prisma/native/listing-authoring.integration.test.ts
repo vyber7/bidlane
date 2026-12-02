@@ -201,6 +201,16 @@ describe.skipIf(!url)(
       saveKey = randomUUID(),
       owner = seller,
     ) => createOwnedDraft(owner.id, { id, payload, saveKey });
+    const savedDraft = async (payload = complete) => {
+      const result = await createDraft(payload);
+      if (!result.ok) throw new Error(`Draft refused: ${result.reason}`);
+      return result.draft;
+    };
+    const submitted = async (id: string) => {
+      const result = await submitDraft(seller, id, 1);
+      if (!result.ok) throw new Error(`Submission refused: ${result.reason}`);
+      return result.listingId;
+    };
     const decide = (
       id: string,
       revision = 0,
@@ -220,6 +230,16 @@ describe.skipIf(!url)(
           context(id),
         ),
       );
+    const reviewQueue = async (page?: number) => {
+      const result = await asUser(admin, () => getReviewQueue(page));
+      if (!result.ok) throw new Error(`Review queue refused: ${result.reason}`);
+      return result;
+    };
+    const reviewDetail = async (id: string) => {
+      const result = await asUser(admin, () => getListingReview(id));
+      if (!result.ok) throw new Error(`Review detail refused: ${result.reason}`);
+      return result.listing;
+    };
     const openAuction = (id: string) =>
       asUser(seller, () =>
         start(
@@ -252,7 +272,7 @@ describe.skipIf(!url)(
     }
 
     it("persists incomplete drafts with BSON defaults and returns an explicit owner-free DTO", async () => {
-      const draft = await createDraft(emptyDraftPayload);
+      const draft = await savedDraft(emptyDraftPayload);
       expect(draft).toMatchObject({
         revision: 1,
         payload: emptyDraftPayload,
@@ -293,14 +313,14 @@ describe.skipIf(!url)(
       expect(
         await connection.database.collection("ListingDraft").countDocuments({}),
       ).toBe(1);
-      await expect(
-        createDraft(emptyDraftPayload, id, saveKey, other),
-      ).rejects.toMatchObject({ status: 404 });
+      expect(
+        await createDraft(emptyDraftPayload, id, saveKey, other),
+      ).toEqual({ ok: false, reason: "not-found" });
       expect(await repositories.drafts.owned(id, other.id)).toBeNull();
     });
 
     it("replays identical concurrent saves and rejects competing changes without losing a revision", async () => {
-      const draft = await createDraft(emptyDraftPayload);
+      const draft = await savedDraft(emptyDraftPayload);
       const payload = {
         ...emptyDraftPayload,
         details: { ...emptyDraftPayload.details, year: "not finished" },
@@ -310,15 +330,15 @@ describe.skipIf(!url)(
         updateDraft(seller.id, draft.id, save),
         updateDraft(seller.id, draft.id, save),
       ]);
-      expect(results[0].revision).toBe(2);
-      expect(results[1].revision).toBe(2);
-      await expect(
-        updateDraft(seller.id, draft.id, {
+      for (const result of results)
+        expect(result).toMatchObject({ ok: true, draft: { revision: 2 } });
+      expect(
+        await updateDraft(seller.id, draft.id, {
           ...save,
           payload: emptyDraftPayload,
         }),
-      ).rejects.toMatchObject({ status: 409 });
-      const competing = await Promise.allSettled([
+      ).toEqual({ ok: false, reason: "stale" });
+      const competing = await Promise.all([
         updateDraft(seller.id, draft.id, {
           revision: 2,
           saveKey: randomUUID(),
@@ -330,12 +350,11 @@ describe.skipIf(!url)(
           payload: complete,
         }),
       ]);
-      expect(
-        competing.filter((item) => item.status === "fulfilled"),
-      ).toHaveLength(1);
-      expect(
-        competing.find((item) => item.status === "rejected"),
-      ).toMatchObject({ reason: { status: 409 } });
+      expect(competing.filter((item) => item.ok)).toHaveLength(1);
+      expect(competing.find((item) => !item.ok)).toEqual({
+        ok: false,
+        reason: "stale",
+      });
       expect(
         (await repositories.drafts.owned(draft.id, seller.id))?.revision,
       ).toBe(3);
@@ -345,13 +364,15 @@ describe.skipIf(!url)(
       const id = new ObjectId().toHexString(),
         saveKey = randomUUID();
       await createDraft(complete, id, saveKey);
-      await expect(deleteDraft(other.id, id, 1)).rejects.toMatchObject({
-        status: 404,
+      expect(await deleteDraft(other.id, id, 1)).toEqual({
+        ok: false,
+        reason: "not-found",
       });
-      await expect(deleteDraft(seller.id, id, 2)).rejects.toMatchObject({
-        status: 409,
+      expect(await deleteDraft(seller.id, id, 2)).toEqual({
+        ok: false,
+        reason: "stale",
       });
-      await deleteDraft(seller.id, id, 1);
+      expect(await deleteDraft(seller.id, id, 1)).toEqual({ ok: true });
       expect(await repositories.drafts.owned(id, seller.id)).toBeNull();
       const tombstone = (await repositories.drafts.find(id))!;
       expect(tombstone).toMatchObject({
@@ -361,13 +382,14 @@ describe.skipIf(!url)(
       });
       expect(tombstone.deletedAt).toBeInstanceOf(Date);
       expect(() => serializeDraft(tombstone)).toThrow("Draft not found");
-      await expect(createDraft(complete, id, saveKey)).rejects.toMatchObject({
-        status: 409,
+      expect(await createDraft(complete, id, saveKey)).toEqual({
+        ok: false,
+        reason: "deleted",
       });
     });
 
     it("excludes absent draft markers while accepting explicit-null markers", async () => {
-      const draft = await createDraft();
+      const draft = await savedDraft();
       await connection.database
         .collection("ListingDraft")
         .updateOne(
@@ -389,7 +411,7 @@ describe.skipIf(!url)(
     it.each(["missing", "null"])(
       "preserves Prisma's read default for a %s draft revision without weakening write guards",
       async (kind) => {
-        const draft = await createDraft();
+        const draft = await savedDraft();
         await connection.database
           .collection("ListingDraft")
           .updateOne(
@@ -408,20 +430,19 @@ describe.skipIf(!url)(
               .findOne({ _id: new ObjectId(draft.id) }, { promoteLongs: false })
           )?.revision,
         ).toBe(kind === "missing" ? undefined : null);
-        await expect(
-          updateDraft(seller.id, draft.id, {
+        expect(
+          await updateDraft(seller.id, draft.id, {
             revision: 1,
             saveKey: randomUUID(),
             payload: complete,
           }),
-        ).rejects.toMatchObject({ status: 409 });
+        ).toEqual({ ok: false, reason: "stale" });
       },
     );
 
     it("submits a validated Draft with complete BSON defaults and relation keys", async () => {
-      const draft = await createDraft();
-      const listing = await submitDraft(seller, draft.id, 1);
-      expect(listing).toEqual({ id: listing.id });
+      const draft = await savedDraft();
+      const listing = { id: await submitted(draft.id) };
       const raw = await connection.database
         .collection("Listing")
         .findOne({ _id: new ObjectId(listing.id) }, { promoteLongs: false });
@@ -472,10 +493,10 @@ describe.skipIf(!url)(
     });
 
     it("submits concurrent requests once and replays only the ID even after verification is revoked", async () => {
-      const draft = await createDraft();
+      const draft = await savedDraft();
       const results = await Promise.all([
-        submitDraft(seller, draft.id, 1),
-        submitDraft(seller, draft.id, 1),
+        submitted(draft.id),
+        submitted(draft.id),
       ]);
       expect(results[0]).toEqual(results[1]);
       expect(
@@ -490,7 +511,7 @@ describe.skipIf(!url)(
       await connection.database
         .collection("Listing")
         .updateOne(
-          { _id: new ObjectId(results[0].id) },
+          { _id: new ObjectId(results[0]) },
           {
             $set: {
               status: "LIVE",
@@ -510,21 +531,22 @@ describe.skipIf(!url)(
         ),
       );
       expect(response.status).toBe(201);
-      expect(await response.json()).toEqual(results[0]);
-      await expect(
-        submitDraft(seller, draft.id, 2),
-      ).rejects.toMatchObject({ status: 409 });
-      await expect(
-        updateDraft(seller.id, draft.id, {
+      expect(await response.json()).toEqual({ id: results[0] });
+      expect(await submitDraft(seller, draft.id, 2)).toEqual({
+        ok: false,
+        reason: "stale",
+      });
+      expect(
+        await updateDraft(seller.id, draft.id, {
           revision: 1,
           saveKey: randomUUID(),
           payload: complete,
         }),
-      ).rejects.toMatchObject({ status: 409 });
+      ).toEqual({ ok: false, reason: "submitted" });
     });
 
     it("rolls back Listing creation if storing the Submission link fails", async () => {
-      const draft = await createDraft();
+      const draft = await savedDraft();
       await rejectWrites("ListingDraft", async () => {
         await expect(
           submitDraft(seller, draft.id, 1),
@@ -537,26 +559,29 @@ describe.skipIf(!url)(
             ?.publishedListingId,
         ).toBeNull();
       });
-      expect(await submitDraft(seller, draft.id, 1)).toHaveProperty(
-        "id",
-      );
+      expect(await submitDraft(seller, draft.id, 1)).toMatchObject({
+        ok: true,
+      });
     });
 
     it("does not submit stale, incomplete, unverified, or other-owner Drafts", async () => {
-      const draft = await createDraft(emptyDraftPayload);
-      await expect(
-        submitDraft(seller, draft.id, 1),
-      ).rejects.toMatchObject({ status: 400 });
-      await expect(
-        submitDraft(seller, draft.id, 2),
-      ).rejects.toMatchObject({ status: 409 });
-      await expect(
-        submitDraft(other, draft.id, 1),
-      ).rejects.toMatchObject({ status: 404 });
-      const full = await createDraft();
-      await expect(
-        submitDraft({ ...seller, emailVerified: null }, full.id, 1),
-      ).rejects.toMatchObject({ status: 403 });
+      const draft = await savedDraft(emptyDraftPayload);
+      expect(await submitDraft(seller, draft.id, 1)).toMatchObject({
+        ok: false,
+        reason: "incomplete",
+      });
+      expect(await submitDraft(seller, draft.id, 2)).toEqual({
+        ok: false,
+        reason: "stale",
+      });
+      expect(await submitDraft(other, draft.id, 1)).toEqual({
+        ok: false,
+        reason: "not-found",
+      });
+      const full = await savedDraft();
+      expect(
+        await submitDraft({ ...seller, emailVerified: null }, full.id, 1),
+      ).toEqual({ ok: false, reason: "unverified" });
       expect(
         await connection.database.collection("Listing").countDocuments({}),
       ).toBe(0);
@@ -564,7 +589,7 @@ describe.skipIf(!url)(
 
     it("arbitrates Submission against an edit or deletion without orphan Listings", async () => {
       for (const action of ["save", "delete"] as const) {
-        const draft = await createDraft();
+        const draft = await savedDraft();
         const outcomes = await Promise.allSettled([
           submitDraft(seller, draft.id, 1),
           action === "save"
@@ -576,7 +601,9 @@ describe.skipIf(!url)(
             : deleteDraft(seller.id, draft.id, 1),
         ]);
         expect(
-          outcomes.filter((item) => item.status === "fulfilled"),
+          outcomes.filter(
+            (item) => item.status === "fulfilled" && item.value.ok,
+          ),
         ).toHaveLength(1);
         const saved = (await repositories.drafts.find(draft.id))!;
         if (saved.publishedListingId)
@@ -618,7 +645,7 @@ describe.skipIf(!url)(
         serializeDraft((await repositories.drafts.owned(id, seller.id))!)
           .payload,
       ).toEqual(complete);
-      expect(await submitDraft(seller, id, 1)).toHaveProperty("id");
+      expect(await submitDraft(seller, id, 1)).toMatchObject({ ok: true });
     });
 
     it("rejects listing data sent without a Draft and starts a submitted Draft Awaiting review", async () => {
@@ -641,7 +668,7 @@ describe.skipIf(!url)(
         await connection.database.collection("Listing").countDocuments({}),
       ).toBe(0);
 
-      const draft = await createDraft();
+      const draft = await savedDraft();
       const response = await asUser(seller, () =>
         submit(request({ draftId: draft.id, revision: draft.revision })),
       );
@@ -736,9 +763,10 @@ describe.skipIf(!url)(
         .collection("User")
         .updateOne({ _id: new ObjectId(admin.id) }, { $set: { role: "USER" } });
       expect((await decide(listing.id)).status).toBe(403);
-      await expect(asUser(admin, () => getReviewQueue())).rejects.toMatchObject(
-        { status: 403 },
-      );
+      expect(await asUser(admin, () => getReviewQueue())).toEqual({
+        ok: false,
+        reason: "not-admin",
+      });
     });
 
     it("records one decision when administrators compete for the same revision", async () => {
@@ -839,7 +867,7 @@ describe.skipIf(!url)(
           { revision: 0, data: { ...validated(), miles: 1200 } },
         );
         expect(edited).toEqual({ ok: true, reviewStatus: "PENDING", reviewRevision: 1 });
-        expect(await asUser(admin, () => getListingReview(listing.id))).toMatchObject({
+        expect(await reviewDetail(listing.id)).toMatchObject({
           miles: 1200,
           reviewNote: null,
           reviewStatus: "PENDING",
@@ -983,7 +1011,7 @@ describe.skipIf(!url)(
       ]);
       expect(opened.status).toBe("fulfilled");
       if (opened.status === "rejected") throw opened.reason;
-      const detail = await asUser(admin, () => getListingReview(listing.id));
+      const detail = await reviewDetail(listing.id);
       if (opened.value.status === 201) {
         expect(corrected).toMatchObject({ status: "fulfilled", value: { ok: false } });
         expect(detail).toMatchObject({
@@ -1070,14 +1098,12 @@ describe.skipIf(!url)(
         { _id: new ObjectId(live.id) },
         { $set: { status: "LIVE" } },
       );
-      const first = await asUser(admin, () => getReviewQueue());
+      const first = await reviewQueue();
       expect(first.listings.map((item) => item.id)).toEqual(ids.slice(0, 20));
       expect(first.hasMore).toBe(true);
       expect(first.listings[0].user).toEqual({ name: "Seller" });
       expect(
-        (await asUser(admin, () => getReviewQueue(2))).listings.map(
-          (item) => item.id,
-        ),
+        (await reviewQueue(2)).listings.map((item) => item.id),
       ).toEqual(ids.slice(20));
       await connection.database
         .collection("Listing")
@@ -1092,14 +1118,15 @@ describe.skipIf(!url)(
           { id: admin.id, name: admin.name },
           new Date(base + index),
         );
-      const detail = await asUser(admin, () => getListingReview(ids[0]));
+      const detail = await reviewDetail(ids[0]);
       expect(detail.user).toEqual({ name: "Seller", email: seller.email });
       expect(detail).not.toHaveProperty("futureSecret");
       expect(detail.reviews).toHaveLength(50);
       expect(detail.reviews[0].revision).toBe(55);
-      await expect(
-        asUser(other, () => getListingReview(ids[0])),
-      ).rejects.toMatchObject({ status: 403 });
+      expect(await asUser(other, () => getListingReview(ids[0]))).toEqual({
+        ok: false,
+        reason: "not-admin",
+      });
     });
 
     it("accepts a guarded write exactly when the Listing capabilities allow it, for every stored shape", async () => {

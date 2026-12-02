@@ -10,6 +10,12 @@ vi.mock("@/server/auction/auction-finalization", () => ({ finalizeAuction: mocks
 vi.mock("@/server/platform/logger", () => ({ logger: { error: mocks.logError, warn: vi.fn() } }));
 vi.mock("bcrypt", () => ({ default: { hash: mocks.hash } }));
 
+// Comments check the quota first, and it answers its own outages.
+vi.mock("@/server/quotas/abuse-limits", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/quotas/abuse-limits")>();
+  return { ...actual, enforceAbuseLimit: async (...args: Parameters<typeof actual.enforceAbuseLimit>) => args[0] === "comment" ? undefined : actual.enforceAbuseLimit(...args) };
+});
+
 import { installFakeRealtime } from "@/server/realtime/testing";
 import { POST as bid } from "./place-bid/route";
 import { POST as start } from "./auction-start/route";
@@ -17,6 +23,11 @@ import { POST as finalize } from "./auction-finalize/route";
 import { POST as comments } from "./comments/route";
 import { POST as watchlist } from "./update-watchlist/route";
 import { POST as listing } from "./new-listing/route";
+import { POST as createDraft } from "./listing-drafts/route";
+import { PATCH as updateDraft, DELETE as deleteDraft } from "./listing-drafts/[id]/route";
+import { POST as review } from "./admin/listings/[id]/review/route";
+import { PATCH as completion } from "./listing/[id]/completion/route";
+import { emptyDraftPayload } from "@/domain/schemas/listing-draft";
 import { POST as register } from "./register/route";
 import { PATCH as profile } from "./account/profile/route";
 import { POST as views } from "./listing-view/route";
@@ -30,6 +41,8 @@ const correctionDetails = {
 };
 
 const listingId = "abcdef0123456789abcdef01";
+const saveKey = "78f24991-f096-4e39-9a61-0eb03d28f1b6";
+const context = { params: Promise.resolve({ id: listingId }) };
 const json = (body: unknown, headers: Record<string, string> = {}) =>
   new Request("http://localhost/api", { method: "POST", body: JSON.stringify(body), headers });
 
@@ -45,9 +58,14 @@ const endpoints: Endpoint[] = [
   { name: "bidding", handler: bid, authenticated: true, adapted: { valid: () => json({ listingId, bidAmount: 100 }, { "Idempotency-Key": "contract-test-key-0001" }) } },
   { name: "auction start", handler: start, authenticated: true, adapted: { valid: () => json({ listingId, startingBid: 0, bidIncrement: 10, endTime: "2099-01-01T00:00:00.000Z" }) } },
   { name: "auction finalization", handler: finalize },
-  { name: "comments", handler: comments, authenticated: true },
+  { name: "comments", handler: comments, authenticated: true, adapted: { valid: () => json({ listingId, comment: "Great car" }) } },
   { name: "watchlists", handler: watchlist, authenticated: true, adapted: { valid: () => json({ listingId, watching: true }) } },
-  { name: "listing submission", handler: listing, authenticated: true },
+  { name: "listing submission", handler: listing, authenticated: true, adapted: { valid: () => json({ draftId: listingId, revision: 1 }) } },
+  { name: "draft creation", handler: createDraft, authenticated: true, adapted: { valid: () => json({ id: listingId, saveKey, payload: emptyDraftPayload }) } },
+  { name: "draft saving", handler: (request) => updateDraft(request, context), authenticated: true, adapted: { valid: () => json({ revision: 1, saveKey, payload: emptyDraftPayload }) } },
+  { name: "draft deletion", handler: (request) => deleteDraft(request, context), authenticated: true, adapted: { valid: () => json({ revision: 1 }) } },
+  { name: "listing reviews", handler: (request) => review(request, context), authenticated: true, adapted: { valid: () => json({ revision: 1, decision: "APPROVED" }) } },
+  { name: "transaction completion", handler: (request) => completion(request, context), authenticated: true, adapted: { valid: () => json({ step: "payment", completed: true }) } },
   { name: "registration", handler: register },
   { name: "profiles", handler: profile, authenticated: true },
   { name: "listing views", handler: views, adapted: { valid: () => json({ listingId }) } },
@@ -64,7 +82,7 @@ afterEach(() => uninstallRealtime());
 beforeEach(() => {
   uninstallRealtime = installFakeRealtime().uninstall;
   vi.clearAllMocks();
-  mocks.currentUser.mockResolvedValue({ id: "user", email: "user@example.com" });
+  mocks.currentUser.mockResolvedValue({ id: "user", email: "user@example.com", role: "ADMIN" });
 });
 
 describe.each(endpoints)("$name request errors", ({ handler, authenticated, adapted }) => {
