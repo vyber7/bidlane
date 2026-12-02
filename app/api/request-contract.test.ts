@@ -85,7 +85,7 @@ const endpoints: Record<string, Endpoint> = {
   "POST update-watchlist": write("user", { listingId, watching: true }),
   // A static readiness contract.
   "GET uploads": { signIn: "none" },
-  "POST uploads": { ...read("user"), private: true },
+  "POST uploads": read("user"),
   "POST verify-email": { ...write("none", { token }), private: true },
 };
 

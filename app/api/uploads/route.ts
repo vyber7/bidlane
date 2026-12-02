@@ -79,7 +79,5 @@ export const POST = route({
   failure: {
     event: "upload.request_failed",
     message: "Uploads are temporarily unavailable. Please try again later.",
-    // Errors here may carry the user's file or provider credentials.
-    private: true,
   },
 });

@@ -45,10 +45,20 @@ export async function saveUploadedFile(input: { userId: string; kind: UploadKind
     if (typeof error === "object" && error !== null && "http_code" in error && error.http_code === 400) {
       return { ok: false, reason: "unreadable-file", kind: input.kind };
     }
-    // Provider/DB errors can contain file data or credentials. Do not log them.
-    logger.warn("upload.storage_failed");
+    // Provider/DB errors can contain file data or credentials. Log nothing else from them.
+    logger.warn("upload.storage_failed", failureDetails(error));
     return { ok: false, reason: "storage-failed" };
   }
+}
+
+/** The error's name and HTTP status. Cloudinary rejects with plain objects, nesting connection failures under `error`. */
+function failureDetails(thrown: unknown) {
+  const { error = thrown } = Object(thrown);
+  const { name, http_code } = Object(error);
+  return {
+    name: typeof name === "string" ? name : undefined,
+    http_code: typeof http_code === "number" ? http_code : undefined,
+  };
 }
 
 async function cleanUp(publicId: string) {

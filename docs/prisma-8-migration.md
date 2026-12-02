@@ -660,8 +660,8 @@ DDL-heavy `db:rehearse` separately, with its configured single worker, rather
 than enabling both integration URLs in a parallel run. These tests only accept
 one `127.0.0.1` host and a database named `bidlane_test_native_*`. They reset and
 drop that test database. Authentication, auction, authoring, engagement,
-notification, verification, and read suites append `_auth`, `_auctions`,
-`_authoring`, `_engagement`, `_notifications`, `_verification`, and `_reads` to isolate their databases
+notification, verification, read, and listing codec suites append `_auth`, `_auctions`,
+`_authoring`, `_engagement`, `_notifications`, `_verification`, `_reads`, and `_listing_codec` to isolate their databases
 when run in parallel. Rollback tests temporarily reject writes using validators only in
 their disposable local database and restore those validators afterward. Tests never fall back to
 `DATABASE_URL`, send mail, or contact Cloudinary. Without the explicit test URL
