@@ -728,9 +728,9 @@ describe.skipIf(!url)(
         finalizeAuction(listing.id, now),
         finalizeAuction(listing.id, now),
       ]);
-      expect(results.map((item) => item.status).sort()).toEqual([
-        "already_finalized",
-        "finalized",
+      expect(results.map((item) => item.ok && item.endedNow).sort()).toEqual([
+        false,
+        true,
       ]);
       expect(
         await connection.database
@@ -780,7 +780,8 @@ describe.skipIf(!url)(
         expect(state.trigger).not.toHaveBeenCalled();
       });
       expect(await finalizeAuction(listing.id)).toMatchObject({
-        status: "finalized",
+        ok: true,
+        endedNow: true,
         result: "RESERVE_NOT_MET",
       });
     });
@@ -823,7 +824,7 @@ describe.skipIf(!url)(
           listing.id,
           new Date(listing.auctionEndsAt!.getTime() + 1),
         ),
-      ).toMatchObject({ status: "not_due" });
+      ).toMatchObject({ ok: false, reason: "not-due" });
       const current = (await repositories.auctions.find(listing.id))!;
       await connection.database
         .collection("Listing")

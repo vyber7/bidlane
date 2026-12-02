@@ -645,7 +645,7 @@ describe.skipIf(!url)(
     it("keeps admin counts private and observes role revocation on the next request", async () => {
       await listing({ status: "LIVE" });
       await listing({ status: "UPCOMING", reviewStatus: "PENDING" });
-      const response = await asUser(admin, () => overview());
+      const response = await asUser(admin, () => overview(new Request("http://localhost/api/admin/overview")));
       expect(response.status).toBe(200);
       expect(response.headers.get("cache-control")).toBe("private, no-store");
       expect(await response.json()).toMatchObject({
@@ -656,8 +656,8 @@ describe.skipIf(!url)(
       await connection.database
         .collection("User")
         .updateOne({ _id: new ObjectId(admin.id) }, { $set: { role: "USER" } });
-      expect((await asUser(admin, () => overview())).status).toBe(403);
-      expect((await asUser(null, () => overview())).status).toBe(401);
+      expect((await asUser(admin, () => overview(new Request("http://localhost/api/admin/overview")))).status).toBe(403);
+      expect((await asUser(null, () => overview(new Request("http://localhost/api/admin/overview")))).status).toBe(401);
     });
 
     it("enforces upload listing ownership and freezes media once bidding opens", async () => {

@@ -1,5 +1,6 @@
-import { ApiRequestError, isJsonObject, readBoundedBody } from "@/server/platform/api-request";
+import { isJsonObject, readBoundedBody } from "@/server/platform/api-request";
 import { logger } from "@/server/platform/logger";
+import { route } from "@/app/api/route-adapter";
 
 const MAX_REPORT_BYTES = 16 * 1024;
 const MAX_REPORTS_PER_REQUEST = 10;
@@ -53,16 +54,28 @@ function violations(payload: unknown): Record<string, unknown>[] {
   return [];
 }
 
-/** Collects Content Security Policy violations from browsers into the logs. */
-export async function POST(request: Request) {
+type CspReportOutcome = { ok: true } | { ok: false; reason: "invalid" };
+
+async function collectReports(request: Request): Promise<CspReportOutcome> {
+  // Reports can be a batch array, so the adapter's JSON-object body doesn't fit.
+  const body = new TextDecoder().decode(await readBoundedBody(request, MAX_REPORT_BYTES));
   let payload: unknown;
   try {
-    payload = JSON.parse(new TextDecoder().decode(await readBoundedBody(request, MAX_REPORT_BYTES)));
-  } catch (error) {
-    return new Response(null, { status: error instanceof ApiRequestError ? error.status : 400 });
+    payload = JSON.parse(body);
+  } catch {
+    return { ok: false, reason: "invalid" };
   }
   const reports = violations(payload);
-  if (!reports.length) return new Response(null, { status: 400 });
+  if (!reports.length) return { ok: false, reason: "invalid" };
   for (const report of reports.slice(0, MAX_REPORTS_PER_REQUEST)) logger.warn("csp.violation", report);
-  return new Response(null, { status: 204 });
+  return { ok: true };
 }
+
+/** Collects Content Security Policy violations from browsers into the logs. */
+export const POST = route({
+  signIn: "none",
+  run: ({ request }) => collectReports(request),
+  refusals: { invalid: [400, "Invalid CSP report"] },
+  respond: () => new Response(null, { status: 204 }),
+  failure: { event: "csp.report_failed", message: "Unable to record the report" },
+});

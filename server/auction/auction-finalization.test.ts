@@ -51,11 +51,12 @@ describe("finalizeAuction", () => {
     mocks.updateMany.mockResolvedValue({ count: 1 });
   });
 
-  it("returns not_found without trying to update", async () => {
+  it("refuses a missing Listing as not found without trying to update", async () => {
     mocks.findUnique.mockResolvedValue(null);
 
     await expect(finalizeAuction(listingId, now)).resolves.toEqual({
-      status: "not_found",
+      ok: false,
+      reason: "not-found",
     });
     expect(mocks.updateMany).not.toHaveBeenCalled();
   });
@@ -65,7 +66,8 @@ describe("finalizeAuction", () => {
     mocks.findUnique.mockResolvedValue(listing({ auctionEndsAt: futureEnd }));
 
     await expect(finalizeAuction(listingId, now)).resolves.toEqual({
-      status: "not_due",
+      ok: false,
+      reason: "not-due",
       auctionEndsAt: futureEnd,
     });
     expect(mocks.updateMany).not.toHaveBeenCalled();
@@ -77,7 +79,8 @@ describe("finalizeAuction", () => {
     );
 
     await expect(finalizeAuction(listingId, now)).resolves.toEqual({
-      status: "already_finalized",
+      ok: true,
+      endedNow: false,
       result: "SOLD",
     });
     expect(mocks.updateMany).not.toHaveBeenCalled();
@@ -85,7 +88,8 @@ describe("finalizeAuction", () => {
 
   it("atomically finalizes a sold auction without changing its deadline", async () => {
     await expect(finalizeAuction(listingId, now)).resolves.toEqual({
-      status: "finalized",
+      ok: true,
+      endedNow: true,
       result: "SOLD",
       auctionEndsAt: endTime,
     });
@@ -103,7 +107,7 @@ describe("finalizeAuction", () => {
     const result = await finalizeAuction(listingId, now);
 
     expect(result).toMatchObject({
-      status: "finalized",
+      endedNow: true,
       result: "RESERVE_NOT_MET",
     });
     expect(mocks.updateMany).toHaveBeenCalledWith(expect.objectContaining({ currentBid: null }), "RESERVE_NOT_MET", now);
@@ -136,7 +140,8 @@ describe("finalizeAuction", () => {
       });
 
     await expect(finalizeAuction(listingId, now)).resolves.toEqual({
-      status: "not_due",
+      ok: false,
+      reason: "not-due",
       auctionEndsAt: extendedEnd,
     });
     expect(realtime.published).toEqual([]);
@@ -152,7 +157,7 @@ describe("finalizeAuction", () => {
       .mockResolvedValueOnce(listing());
 
     await expect(finalizeAuction(listingId, now)).resolves.toMatchObject({
-      status: "finalized",
+      endedNow: true,
       result: "SOLD",
     });
     expect(mocks.updateMany).toHaveBeenCalledTimes(2);
@@ -163,7 +168,7 @@ describe("finalizeAuction", () => {
     realtime.failSends();
 
     await expect(finalizeAuction(listingId, now)).resolves.toMatchObject({
-      status: "finalized",
+      endedNow: true,
       result: "SOLD",
     });
     expect(mocks.loggerWarn).toHaveBeenCalledExactlyOnceWith(
