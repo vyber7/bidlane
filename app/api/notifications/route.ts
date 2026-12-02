@@ -13,9 +13,10 @@ export const GET = route({
       const unreadCount = await getNativeRepositories().notifications.unreadCount(user.id);
       return { ok: true as const, body: { userId: user.id, unreadCount } satisfies NotificationSummary };
     }
-    return { ok: true as const, body: await getNotificationFeed(user.id, { cursor: query.cursor, unreadOnly: query.view === "unread" }) };
+    const read = await getNotificationFeed(user.id, { cursor: query.cursor, unreadOnly: query.view === "unread" });
+    return read.ok ? { ok: true as const, body: read.feed } : read;
   },
-  refusals: {},
+  refusals: { "invalid-cursor": [400, "Invalid notification cursor"] },
   respond: ({ body }) => Response.json(body, { headers: { "Cache-Control": "private, no-store" } }),
   failure: { event: "notification.load_failed", message: "Unable to load notifications" },
 });

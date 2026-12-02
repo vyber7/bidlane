@@ -62,7 +62,9 @@ describe("notification API", () => {
   it("rejects invalid and other-account cursors", async () => {
     expect((await get("?cursor=bad")).status).toBe(400);
     mocks.findFirst.mockResolvedValue(null);
-    expect((await get(`?cursor=${id}`)).status).toBe(400);
+    const response = await get(`?cursor=${id}`);
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({ error: "Invalid notification cursor" });
     expect(mocks.findMany).not.toHaveBeenCalled();
   });
 

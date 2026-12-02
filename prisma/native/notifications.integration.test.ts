@@ -54,6 +54,12 @@ installServerTransport({
   authorize: () => ({}),
 });
 
+async function loadFeed(...args: Parameters<typeof getNotificationFeed>) {
+  const outcome = await getNotificationFeed(...args);
+  if (!outcome.ok) throw new Error(outcome.reason);
+  return outcome.feed;
+}
+
 const url = process.env.NATIVE_TEST_DATABASE_URL;
 describe.skipIf(!url)(
   "native notification reads and delivery on a local replica set",
@@ -204,7 +210,7 @@ describe.skipIf(!url)(
       const second = await (
         await get(`?view=unread&cursor=${first.nextCursor}`)
       ).json();
-      const third = await getNotificationFeed(buyer.id, {
+      const third = await loadFeed(buyer.id, {
         cursor: second.nextCursor,
         unreadOnly: true,
       });
@@ -286,7 +292,7 @@ describe.skipIf(!url)(
     it("keeps missing readAt outside unread counts and writes, matching Prisma's explicit-null filter", async () => {
       await collection().insertMany([record(1), record(2)]);
       await collection().updateOne({ _id: oid(2) }, { $unset: { readAt: "" } });
-      const feed = await getNotificationFeed(buyer.id);
+      const feed = await loadFeed(buyer.id);
       expect(feed.total).toBe(2);
       expect(feed.unreadCount).toBe(1);
       expect(feed.items.every((item) => item.readAt === null)).toBe(true);

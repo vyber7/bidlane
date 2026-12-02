@@ -6,7 +6,6 @@ vi.mock("@/server/platform/logger", () => ({ logger: { error: mocks.logError, wa
 
 import { route } from "./route-adapter";
 import { z } from "@/domain/schemas/zod";
-import { ApiRequestError } from "@/server/platform/api-request";
 
 const user = { id: "user", email: "user@test.dev", emailVerified: new Date("2026-01-01"), role: "USER" };
 const post = (body?: string, headers: Record<string, string> = {}) =>
@@ -216,11 +215,12 @@ describe("outcomes", () => {
     expect(mocks.logError).not.toHaveBeenCalled();
   });
 
-  it("passes an HTTP-coded error from a module that has not moved to typed refusals", async () => {
-    tried.mockRejectedValue(new ApiRequestError(429, "Slow down", 15));
+  it("treats a thrown error that carries an HTTP status as an unexpected failure", async () => {
+    const error = Object.assign(new Error("Slow down"), { status: 429, retryAfter: 15 });
+    tried.mockRejectedValue(error);
     const response = await handler(post());
-    expect(response.status).toBe(429);
-    expect(response.headers.get("retry-after")).toBe("15");
-    expect(mocks.logError).not.toHaveBeenCalled();
+    expect(response.status).toBe(500);
+    await expect(response.json()).resolves.toEqual({ error: failure.message });
+    expect(mocks.logError).toHaveBeenCalledWith("test.failed", error, { userId: "user" });
   });
 });

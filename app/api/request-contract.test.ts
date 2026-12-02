@@ -1,41 +1,23 @@
+import { globSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ currentUser: vi.fn(), database: vi.fn(), hash: vi.fn(), finalize: vi.fn(), logError: vi.fn() }));
+const mocks = vi.hoisted(() => ({ currentUser: vi.fn(), database: vi.fn(), hash: vi.fn(), logError: vi.fn(), logWarn: vi.fn() }));
 vi.mock("@/server/platform/native-repositories", () => ({
   getNativeRepositories: () => { mocks.database(); throw new Error("Unexpected native database access in this test"); },
   withNativeTransaction: () => { mocks.database(); throw new Error("Unexpected native transaction in this test"); },
 }));
 vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.currentUser }));
-vi.mock("@/server/auction/auction-finalization", () => ({ finalizeAuction: mocks.finalize }));
-vi.mock("@/server/platform/logger", () => ({ logger: { error: mocks.logError, warn: vi.fn() } }));
+vi.mock("@/server/platform/logger", () => ({ logger: { error: mocks.logError, warn: mocks.logWarn } }));
 vi.mock("bcrypt", () => ({ default: { hash: mocks.hash } }));
 
-// Comments check the quota first, and it answers its own outages.
-vi.mock("@/server/quotas/abuse-limits", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/server/quotas/abuse-limits")>();
-  return { ...actual, checkAbuseLimit: async (...args: Parameters<typeof actual.checkAbuseLimit>) => args[0] === "comment" ? { ok: true } : actual.checkAbuseLimit(...args) };
-});
+// Quotas answer their own outages, so they admit every request here.
+vi.mock("@/server/quotas/abuse-limits", () => ({ checkAbuseLimit: async () => ({ ok: true }) }));
 
 import { installFakeRealtime } from "@/server/realtime/testing";
-import { POST as bid } from "./place-bid/route";
-import { POST as start } from "./auction-start/route";
-import { POST as finalize } from "./auction-finalize/route";
-import { POST as comments } from "./comments/route";
-import { POST as watchlist } from "./update-watchlist/route";
-import { POST as listing } from "./new-listing/route";
-import { POST as createDraft } from "./listing-drafts/route";
-import { PATCH as updateDraft, DELETE as deleteDraft } from "./listing-drafts/[id]/route";
-import { POST as review } from "./admin/listings/[id]/review/route";
-import { PATCH as completion } from "./listing/[id]/completion/route";
+import { installFakeEmail } from "@/server/email/testing";
 import { emptyDraftPayload } from "@/domain/schemas/listing-draft";
-import { POST as register } from "./register/route";
-import { POST as forgotPassword } from "./forgot-password/route";
-import { POST as resetPassword } from "./reset-password/route";
-import { POST as verifyEmail } from "./verify-email/route";
-import { PATCH as profile } from "./account/profile/route";
-import { PATCH as preferences } from "./account/notification-preferences/route";
-import { POST as views } from "./listing-view/route";
-import { PATCH as correction } from "./listing/[id]/route";
+import type { RouteContext, SignInPolicy } from "./route-adapter";
 
 const correctionPhoto = "https://res.cloudinary.com/demo/image/upload/listing-abcdef0123456789abcdef01/detail.jpg";
 const correctionDetails = {
@@ -46,93 +28,173 @@ const correctionDetails = {
 
 const listingId = "abcdef0123456789abcdef01";
 const saveKey = "78f24991-f096-4e39-9a61-0eb03d28f1b6";
-const context = { params: Promise.resolve({ id: listingId }) };
+const token = "a".repeat(64);
 const json = (body: unknown, headers: Record<string, string> = {}) =>
   new Request("http://localhost/api", { method: "POST", body: JSON.stringify(body), headers });
+const get = (query = "") => new Request(`http://localhost/api${query}`);
 
 type Endpoint = {
-  name: string;
-  handler: (request: Request) => Promise<Response>;
-  authenticated?: boolean;
-  /** Routes built with the route adapter, and a request their command accepts. */
-  adapted?: { valid: () => Request };
+  signIn: SignInPolicy;
+  /** The route reads its body as a bounded JSON object. */
+  jsonBody?: boolean;
+  /** A request the command accepts, so that the unavailable database fails it. Omitted for routes that do no fallible work. */
+  valid?: () => Request;
+  /** The status of an unexpected failure, when it is not 500. */
+  failureStatus?: number;
+  /** An unexpected failure logs only the error's type. */
+  private?: boolean;
 };
 
-const endpoints: Endpoint[] = [
-  { name: "bidding", handler: bid, authenticated: true, adapted: { valid: () => json({ listingId, bidAmount: 100 }, { "Idempotency-Key": "contract-test-key-0001" }) } },
-  { name: "auction start", handler: start, authenticated: true, adapted: { valid: () => json({ listingId, startingBid: 0, bidIncrement: 10, endTime: "2099-01-01T00:00:00.000Z" }) } },
-  { name: "auction finalization", handler: finalize },
-  { name: "comments", handler: comments, authenticated: true, adapted: { valid: () => json({ listingId, comment: "Great car" }) } },
-  { name: "watchlists", handler: watchlist, authenticated: true, adapted: { valid: () => json({ listingId, watching: true }) } },
-  { name: "listing submission", handler: listing, authenticated: true, adapted: { valid: () => json({ draftId: listingId, revision: 1 }) } },
-  { name: "draft creation", handler: createDraft, authenticated: true, adapted: { valid: () => json({ id: listingId, saveKey, payload: emptyDraftPayload }) } },
-  { name: "draft saving", handler: (request) => updateDraft(request, context), authenticated: true, adapted: { valid: () => json({ revision: 1, saveKey, payload: emptyDraftPayload }) } },
-  { name: "draft deletion", handler: (request) => deleteDraft(request, context), authenticated: true, adapted: { valid: () => json({ revision: 1 }) } },
-  { name: "listing reviews", handler: (request) => review(request, context), authenticated: true, adapted: { valid: () => json({ revision: 1, decision: "APPROVED" }) } },
-  { name: "transaction completion", handler: (request) => completion(request, context), authenticated: true, adapted: { valid: () => json({ step: "payment", completed: true }) } },
-  { name: "registration", handler: register },
-  { name: "forgotten passwords", handler: forgotPassword },
-  { name: "password resets", handler: resetPassword },
-  { name: "email verification", handler: verifyEmail },
-  { name: "notification preferences", handler: preferences, authenticated: true, adapted: { valid: () => json({ outbidEmailsEnabled: true }) } },
-  { name: "profiles", handler: profile, authenticated: true, adapted: { valid: () => json({ name: "Driver", image: "" }) } },
-  { name: "listing views", handler: views, adapted: { valid: () => json({ listingId }) } },
-  {
-    name: "listing corrections",
-    handler: (request) => correction(request, { params: Promise.resolve({ id: listingId }) }),
-    authenticated: true,
-    adapted: { valid: () => json({ revision: 1, data: correctionDetails, coverImage: correctionPhoto }) },
-  },
-];
+const read = (signIn: SignInPolicy, query = ""): Endpoint => ({ signIn, valid: () => get(query) });
+const write = (signIn: SignInPolicy, body: unknown, headers?: Record<string, string>): Endpoint => ({ signIn, jsonBody: true, valid: () => json(body, headers) });
 
-let uninstallRealtime = () => {};
-afterEach(() => uninstallRealtime());
+/** Every API route handler built with the route adapter. A new route must be added here. */
+const endpoints: Record<string, Endpoint> = {
+  "PATCH account/notification-preferences": write("user", { outbidEmailsEnabled: true }),
+  "PATCH account/profile": write("user", { name: "Driver", image: "" }),
+  "POST account/verify-email": { ...read("user"), private: true },
+  "POST admin/listings/[id]/review": write("admin", { revision: 1, decision: "APPROVED" }),
+  "GET admin/overview": read("admin"),
+  "POST auction-finalize": write("none", { listingId }),
+  "POST auction-start": write("user", { listingId, startingBid: 0, bidIncrement: 10, endTime: "2099-01-01T00:00:00.000Z" }),
+  "GET cloudinary-images": read("none", `?folder=listing-${listingId}`),
+  "POST comments": write("user", { listingId, comment: "Great car" }),
+  "POST contact": {
+    ...write("none", { name: "Driver", email: "driver@example.com", topic: "General question", message: "Hello", submissionId: saveKey }),
+    failureStatus: 503,
+    private: true,
+  },
+  "GET cron/ending-soon-reminders": read("scheduled-job"),
+  "GET cron/finalize-auctions": read("scheduled-job"),
+  "GET cron/send-notification-emails": { ...read("scheduled-job"), private: true },
+  "GET cron/send-recovery-emails": { ...read("scheduled-job"), private: true },
+  // Accepts a batch array, and only writes to the log.
+  "POST csp-report": { signIn: "none" },
+  "POST forgot-password": { ...write("none", { email: "driver@example.com" }), private: true },
+  "POST listing-drafts": write("user", { id: listingId, saveKey, payload: emptyDraftPayload }),
+  "GET listing-drafts/[id]": read("user"),
+  "PATCH listing-drafts/[id]": write("user", { revision: 1, saveKey, payload: emptyDraftPayload }),
+  "DELETE listing-drafts/[id]": write("user", { revision: 1 }),
+  "POST listing-view": write("none", { listingId }),
+  "PATCH listing/[id]": write("user", { revision: 1, data: correctionDetails, coverImage: correctionPhoto }),
+  "GET listing/[id]/completion": read("user"),
+  "PATCH listing/[id]/completion": write("user", { step: "payment", completed: true }),
+  "POST new-listing": write("user", { draftId: listingId, revision: 1 }),
+  "GET notifications": read("user"),
+  "PATCH notifications": write("user", { ids: [listingId] }),
+  "POST place-bid": write("user", { listingId, bidAmount: 100 }, { "Idempotency-Key": "contract-test-key-0001" }),
+  "POST register": write("none", { name: "Driver", email: "driver@example.com", password: "a long password" }),
+  "POST reset-password": { ...write("none", { token, password: "a long password", confirmPassword: "a long password" }), private: true },
+  "POST update-watchlist": write("user", { listingId, watching: true }),
+  // A static readiness contract.
+  "GET uploads": { signIn: "none" },
+  "POST uploads": { ...read("user"), private: true },
+  "POST verify-email": { ...write("none", { token }), private: true },
+};
+
+/** Handlers that answer in another party's protocol instead of the adapter's. */
+const ownProtocol = ["GET auth/[...nextauth]", "POST auth/[...nextauth]", "POST pusher/auth"];
+
+type Handler = (request: Request, context: RouteContext) => Promise<Response>;
+const handlers = new Map<string, Handler>();
+for (const file of globSync("**/route.ts", { cwd: import.meta.dirname })) {
+  const path = dirname(file).replaceAll("\\", "/");
+  const routeModule: Record<string, unknown> = await import(/* @vite-ignore */ join(import.meta.dirname, file));
+  for (const method of ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]) {
+    if (method in routeModule) handlers.set(`${method} ${path}`, routeModule[method] as Handler);
+  }
+}
+
+const context = { params: Promise.resolve({ id: listingId }) };
+const cases = Object.entries(endpoints).map(([name, endpoint]) => ({
+  name, ...endpoint, call: (request: Request) => handlers.get(name)!(request, context),
+}));
+const named = (keep: (endpoint: Endpoint) => unknown) => cases.filter(keep);
+
+let cleanups: Array<() => void> = [];
+afterEach(() => {
+  cleanups.forEach((cleanup) => cleanup());
+  vi.unstubAllEnvs();
+});
 beforeEach(() => {
-  uninstallRealtime = installFakeRealtime().uninstall;
+  cleanups = [installFakeRealtime().uninstall, installFakeEmail().uninstall];
   vi.clearAllMocks();
-  mocks.currentUser.mockResolvedValue({ id: "user", email: "user@example.com", role: "ADMIN" });
+  vi.stubEnv("CRON_SECRET", "");
+  vi.stubEnv("NEXTAUTH_SECRET", "auth-test");
+  vi.stubEnv("NEXTAUTH_URL", "https://bidlane.test");
+  mocks.currentUser.mockResolvedValue({ id: "user", email: "user@example.com", emailVerified: null, role: "ADMIN" });
 });
 
-describe.each(endpoints)("$name request errors", ({ handler, authenticated, adapted }) => {
-  it.each(["{", "null", "[]", '"text"'])("rejects body %s with JSON and no database work", async (body) => {
-    const response = await handler(new Request("http://localhost/api", { method: "POST", body }));
-    expect(response.status).toBe(400);
+const expectNoWork = () => {
+  expect(mocks.database).not.toHaveBeenCalled();
+  expect(mocks.hash).not.toHaveBeenCalled();
+};
+async function expectRefusal(response: Response, status: number, error: string) {
+  expect(response.status).toBe(status);
+  expect(response.headers.get("content-type")).toContain("application/json");
+  await expect(response.json()).resolves.toEqual({ error });
+  expectNoWork();
+}
+const verified = { id: "user", email: "user@example.com", emailVerified: new Date("2026-01-01"), role: "ADMIN" };
+
+it("covers every API route handler", () => {
+  expect([...handlers.keys()].sort()).toEqual([...Object.keys(endpoints), ...ownProtocol].sort());
+});
+
+describe("sign-in", () => {
+  it.each(named(({ signIn }) => signIn === "user" || signIn === "admin"))("$name refuses a signed-out request before reading the body", async ({ call, jsonBody }) => {
+    mocks.currentUser.mockResolvedValue(null);
+    await expectRefusal(await call(jsonBody ? json("{") : get()), 401, "Please sign in to continue.");
+  });
+
+  it.each(named(({ signIn }) => signIn === "admin"))("$name refuses a user who is not an administrator", async ({ call, valid }) => {
+    mocks.currentUser.mockResolvedValue({ ...verified, role: "USER" });
+    await expectRefusal(await call(valid!()), 403, "Admin access required.");
+  });
+
+  it.each(named(({ signIn }) => signIn === "scheduled-job"))("$name refuses a request without the scheduled-job secret", async ({ call }) => {
+    await expectRefusal(await call(get()), 401, "Unauthorized");
+  });
+});
+
+describe.each(named(({ jsonBody }) => jsonBody))("$name request bodies", ({ call }) => {
+  beforeEach(() => mocks.currentUser.mockResolvedValue(verified));
+
+  it.each([["{", "Invalid JSON body"], ["null", "Invalid request body"], ["[]", "Invalid request body"], ['"text"', "Invalid request body"]])("refuses %s", async (body, error) => {
+    await expectRefusal(await call(new Request("http://localhost/api", { method: "POST", body })), 400, error);
+  });
+
+  it("refuses an oversized body", async () => {
+    await expectRefusal(await call(json({ padding: "x".repeat(300 * 1024) })), 413, "Request body is too large.");
+  });
+});
+
+it("refuses an oversized CSP report in the same way", async () => {
+  await expectRefusal(await handlers.get("POST csp-report")!(json({ padding: "x".repeat(300 * 1024) }), context), 413, "Request body is too large.");
+});
+
+describe("unexpected failures", () => {
+  it.each(named(({ valid }) => valid))("$name logs the failure and answers with a JSON error", async ({ name, call, valid, signIn, failureStatus = 500, private: withoutDetails }) => {
+    // Every account may act, except that a verified email needs no verification message.
+    if (name !== "POST account/verify-email") mocks.currentUser.mockResolvedValue(verified);
+    const request = valid!();
+    if (signIn === "scheduled-job") {
+      vi.stubEnv("CRON_SECRET", "job-secret");
+      request.headers.set("authorization", "Bearer job-secret");
+    }
+    const response = await call(request);
+    expect(mocks.database).toHaveBeenCalled();
+    expect(response.status).toBe(failureStatus);
     expect(response.headers.get("content-type")).toContain("application/json");
-    await expect(response.json()).resolves.toEqual({ error: body === "{" ? "Invalid JSON body" : "Invalid request body" });
-    expect(mocks.database).not.toHaveBeenCalled();
-    expect(mocks.hash).not.toHaveBeenCalled();
-    expect(mocks.finalize).not.toHaveBeenCalled();
-  });
-
-  it("refuses an oversized body with JSON and no database work", async () => {
-    const response = await handler(new Request("http://localhost/api", { method: "POST", body: JSON.stringify({ padding: "x".repeat(300 * 1024) }) }));
-    expect(response.status).toBe(413);
-    await expect(response.json()).resolves.toEqual({ error: "Request body is too large." });
-    expect(mocks.database).not.toHaveBeenCalled();
-  });
-
-  if (authenticated) {
-    it("checks authentication before parsing a body", async () => {
-      mocks.currentUser.mockResolvedValue(null);
-      const response = await handler(new Request("http://localhost/api", { method: "POST", body: "{" }));
-      expect(response.status).toBe(401);
-      const payload: unknown = await response.json();
-      expect(payload).toEqual(adapted ? { error: "Please sign in to continue." } : { error: expect.any(String) });
-      expect(mocks.database).not.toHaveBeenCalled();
-    });
-  }
-
-  if (adapted) {
-    it("logs an unexpected failure with its error and answers 500 with JSON", async () => {
-      const response = await handler(adapted.valid());
-      expect(mocks.database).toHaveBeenCalled();
-      expect(response.status).toBe(500);
-      expect(response.headers.get("content-type")).toContain("application/json");
-      await expect(response.json()).resolves.toEqual({ error: expect.any(String) });
+    await expect(response.json()).resolves.toEqual({ error: expect.any(String) });
+    if (withoutDetails) {
+      expect(mocks.logError).not.toHaveBeenCalled();
+      expect(mocks.logWarn).toHaveBeenCalledExactlyOnceWith(expect.any(String), { errorType: "Error" });
+    } else {
       expect(mocks.logError).toHaveBeenCalledOnce();
       const [event, error] = mocks.logError.mock.calls[0];
       expect(event).toEqual(expect.any(String));
       expect(error).toEqual(expect.objectContaining({ message: expect.stringContaining("Unexpected native") }));
-    });
-  }
+    }
+  });
 });
