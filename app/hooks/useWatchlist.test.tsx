@@ -171,6 +171,80 @@ describe("one Watchlist per signed-in user", () => {
     expect(watchRequests().at(-1)).toEqual({ listingId: "cayman", watching: false });
   });
 
+  const update = (watching: boolean) => act(() => realtime.deliver("user:buyer", "watching-update", { listing: serializeListing({ ...cayman, isWatching: watching }), watching }));
+  const respond = () => act(async () => { requests.shift()!.resolve(); });
+
+  it("applies another tab's opposite change right after the user's own when the echo came before the response", async () => {
+    renderPage();
+    await click(cardToggle());
+    update(true);
+    expect(cardWatching()).toBe(true);
+    await respond();
+    expect(cardWatching()).toBe(true);
+
+    update(false);
+    expect(cardWatching()).toBe(false);
+    expect(rows()).toEqual(["Row Boxster"]);
+    expect(watchRequests()).toHaveLength(1);
+  });
+
+  it("applies another tab's opposite change right after the user's own when the echo came after the response", async () => {
+    renderPage();
+    await click(cardToggle());
+    await respond();
+    update(true);
+    expect(cardWatching()).toBe(true);
+
+    update(false);
+    expect(cardWatching()).toBe(false);
+    expect(rows()).toEqual(["Row Boxster"]);
+  });
+
+  it("applies another tab's opposite change when the user's own echo never arrives", async () => {
+    renderPage();
+    await click(cardToggle());
+    await respond();
+    update(false);
+    expect(cardWatching()).toBe(false);
+  });
+
+  it("keeps another tab's change that arrives between the user's own echo and response", async () => {
+    renderPage();
+    await click(cardToggle());
+    update(true);
+    update(false);
+    expect(cardWatching()).toBe(false);
+    await respond();
+    expect(cardWatching()).toBe(false);
+    expect(watchRequests()).toHaveLength(1);
+  });
+
+  it("does not flicker when the echoes of rapid changes arrive after their responses", async () => {
+    renderPage();
+    await click(cardToggle());
+    await click(cardToggle());
+    await settleAll();
+    update(true);
+    expect(cardWatching()).toBe(false);
+    update(false);
+    expect(cardWatching()).toBe(false);
+    update(true);
+    expect(cardWatching()).toBe(true);
+  });
+
+  it("reverts a failed change to the last saved one after its late echo", async () => {
+    renderPage({ card: { ...cayman, isWatching: true } });
+    await click(cardToggle());
+    await respond();
+    await click(cardToggle());
+    expect(cardWatching()).toBe(true);
+    // The earlier change's echo, then nothing new: a failure reverts to it.
+    update(false);
+    expect(cardWatching()).toBe(true);
+    await act(async () => { requests.shift()!.reject(new Error("Network unavailable")); });
+    expect(cardWatching()).toBe(false);
+  });
+
   it("asks a signed-out visitor to sign in instead of sending a request", async () => {
     render(<ListingBox listing={cayman} />);
     await click(cardToggle());
