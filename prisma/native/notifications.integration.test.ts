@@ -169,11 +169,11 @@ describe.skipIf(!url)(
       connection.database
         .collection("Listing")
         .updateOne({ _id: new ObjectId(listingId) }, { $set: fields });
-    async function queue(eventKey = "outbid:fixture") {
+    async function queue(eventKey = "outbid:fixture", kind: "bid" | "auction" = "bid") {
       await repositories.notifications.insertOnce({
         userId: buyer.id,
         eventKey,
-        kind: "bid",
+        kind,
         title: "Outbid",
         message: "A new bid",
         href: `/listing/${listingId}`,
@@ -430,7 +430,6 @@ describe.skipIf(!url)(
       email.setSender("changed@example.com");
       vi.stubEnv("NEXTAUTH_URL", "https://changed.example");
       await update(id, { emailNextAttemptAt: new Date(0) });
-      await updateListing({ status: "ENDED" });
       expect(await sendNotificationEmails()).toMatchObject({ sent: 1 });
       expect(email.attempted[1]).toEqual({
         message: frozen.emailPayload,
@@ -499,21 +498,49 @@ describe.skipIf(!url)(
       },
     );
 
-    it("rechecks reminder membership on retry while preserving its frozen content and key", async () => {
-      const id = await queue(`ending-soon:${listingId}`);
-      email.failNext(new EmailProviderError("network_error", true));
-      expect(await sendNotificationEmails()).toMatchObject({ retried: 1 });
-      const frozen = (await raw(id))!;
-      expect(email.attempted[0].idempotencyKey).toBe(`ending-soon/${id}`);
-      await update(id, { emailNextAttemptAt: new Date(0) });
-      await updateListing({ watchersIds: [] });
+    it.each([
+      ["outbid", "bid"],
+      ["ending-soon", "auction"],
+    ] as const)(
+      "skips a %s retry once its Auction has ended, keeping the frozen content",
+      async (namespace, kind) => {
+        const id = await queue(`${namespace}:${listingId}`, kind);
+        email.failNext(new EmailProviderError("network_error", true));
+        expect(await sendNotificationEmails()).toMatchObject({ retried: 1 });
+        const frozen = (await raw(id))!;
+        expect(email.attempted[0].idempotencyKey).toBe(`${namespace}/${id}`);
+        await update(id, { emailNextAttemptAt: new Date(0) });
+        await updateListing({ status: "ENDED", result: "SOLD" });
+        expect(await sendNotificationEmails()).toMatchObject({ skipped: 1 });
+        expect(email.attempted).toHaveLength(1);
+        expect(await raw(id)).toMatchObject({
+          emailStatus: "SKIPPED",
+          emailLastError: "alert_no_longer_relevant",
+          emailPayload: frozen.emailPayload,
+        });
+      },
+    );
+
+    it("skips a first ending-soon delivery once the deadline has passed", async () => {
+      const id = await queue(`ending-soon:${listingId}`, "auction");
+      await updateListing({ auctionEndsAt: new Date(Date.now() - 1000) });
       expect(await sendNotificationEmails()).toMatchObject({ skipped: 1 });
-      expect(email.attempted).toHaveLength(1);
-      expect((await raw(id))?.emailPayload).toEqual(frozen.emailPayload);
+      expect(email.attempted).toHaveLength(0);
+      expect((await raw(id))?.emailStatus).toBe("SKIPPED");
+    });
+
+    it("sends a reminder to the audience its builder chose, choosing the policy by kind rather than event key", async () => {
+      const id = await queue("reminder-fixture", "auction");
+      await updateListing({ watchersIds: [] });
+      expect(await sendNotificationEmails()).toMatchObject({ sent: 1 });
+      expect(email.sent[0]).toMatchObject({
+        idempotencyKey: `ending-soon/${id}`,
+        message: { subject: expect.stringMatching(/^Auction ending soon/) },
+      });
     });
 
     it("honors reminder preferences independently of outbid preferences", async () => {
-      await queue(`ending-soon:${listingId}`);
+      await queue(`ending-soon:${listingId}`, "auction");
       await connection.database
         .collection("User")
         .updateOne(
@@ -523,7 +550,7 @@ describe.skipIf(!url)(
           },
         );
       expect(await sendNotificationEmails()).toMatchObject({ sent: 1 });
-      await queue(`ending-soon:${listingId}:disabled`);
+      await queue(`ending-soon:${listingId}:disabled`, "auction");
       await connection.database
         .collection("User")
         .updateOne(
