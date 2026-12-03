@@ -38,10 +38,6 @@ const listings = [
 
 let uninstallRealtime = () => {};
 beforeEach(() => {
-  // The inventory follows every Listing's Auction view; at the fixtures' time
-  // none is past its deadline, so none asks for Finalization.
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(auctionNow);
   uninstallRealtime = installFakeRealtime().uninstall;
   window.history.replaceState(null, "", "/");
   // Emulate Next.js notifying useSearchParams after native history updates.
@@ -57,7 +53,6 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   uninstallRealtime();
-  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
