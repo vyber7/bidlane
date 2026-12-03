@@ -4,7 +4,8 @@ import { getNativeRepositories } from "@/server/platform/native-repositories";
 import { listingCapabilities } from "@/domain/listing/listing-capabilities";
 import { correctionRefusalMessages } from "@/server/listing/listing-correction";
 import { MAX_UPLOAD_BODY_BYTES, MAX_UPLOAD_BYTES, MAX_UPLOAD_SIZE_LABEL, UPLOAD_KINDS } from "@/domain/uploads/upload-policy";
-import { checkUploadLimit } from "@/server/quotas/upload-rate-limit";
+import { admitQuota } from "@/server/quotas/quota-admission";
+import { uploadQuota } from "@/server/quotas/upload-quota";
 import { saveUploadedFile } from "@/server/uploads/server-upload";
 import { readBoundedBody } from "@/app/api/request-body";
 import { route } from "@/app/api/route-adapter";
@@ -51,8 +52,8 @@ export const POST = route({
   signIn: "user",
   run: async ({ user, request }) => {
     // The quota counts attempts, so it is charged before the body is read.
-    const quota = await checkUploadLimit(user.id);
-    if (!quota.ok) return quota;
+    const admission = await admitQuota(uploadQuota, user.id);
+    if (!admission.admitted) return { ok: false, reason: "rate-limited", retryAfter: admission.retryAfter } as const;
     const upload = await readUpload(request);
     if (!upload.ok) return upload;
     const { kind, file, listingId } = upload;
