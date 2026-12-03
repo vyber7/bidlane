@@ -109,7 +109,7 @@ describe("standing on first render and after Real-time updates", () => {
       auctionStartsAt: new Date(now - 3_600_000), auctionEndsAt: new Date(now + 3_600_000), ...listing,
     }),
   }], "buyer");
-  const shown = (tab: "active" | "wins" | "past") => {
+  const shown = () => {
     const tabs = screen.getAllByRole("tab").map((element) => element.textContent);
     const panel = screen.getByRole("tabpanel").textContent;
     const links = screen.queryAllByRole("link", { name: /Complete Transaction|View Auction/ }).map((link) => link.getAttribute("href"));
@@ -124,12 +124,12 @@ describe("standing on first render and after Real-time updates", () => {
   ] as const)("shows a %s Auction the same whether it loaded that way or got there while open", (_, tab, loaded, result) => {
     window.history.replaceState(null, "", `/account/bids-and-wins?tab=${tab}`);
     const first = render(<BidsAndWinsDashboard bids={summaries(loaded, `loaded-${tab}`)} currentUserId="buyer" />);
-    const expected = shown(tab);
+    const expected = shown();
     first.unmount();
 
     render(<BidsAndWinsDashboard bids={summaries({}, `followed-${tab}`)} currentUserId="buyer" />);
     if (result) act(() => realtime.deliver(`listing:followed-${tab}`, "auction-ended", { auctionEndsAt: new Date(now).toISOString(), result }));
-    const actual = shown(tab);
+    const actual = shown();
     expect({ ...actual, links: actual.links.map((href) => href?.replace("followed", "loaded")) }).toEqual(expected);
   });
 

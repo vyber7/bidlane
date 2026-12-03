@@ -12,7 +12,7 @@ import {
   FiClock,
   FiTrendingUp,
 } from "react-icons/fi";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { AuctionBid, BidStanding } from "@/domain/types/account";
 import { listingTitle, DEFAULT_VEHICLE_IMAGE } from "@/domain/listing/listing-display";
 import { formatAmount, formatPrice, formatCount } from "@/domain/utils/format";
@@ -32,7 +32,9 @@ const BidsAndWinsDashboard = ({ bids: loaded, currentUserId }: { bids: AuctionBi
   // after every update alike.
   const auctions = useMemo(() => loaded.map((bid) => bid.auction), [loaded]);
   const fileAuction = useAuctionViews(auctions);
-  const now = Date.now();
+  // Read once at mount: a row's group does not depend on the clock (an open
+  // and a Closing Auction are both filed under Live), so this need not tick.
+  const [now] = useState(() => Date.now());
   const bids = loaded.map((bid): Row => {
     const { listing } = fileAuction(bid.auction);
     return { ...bid, auction: listing, ...bidStanding(listing, currentUserId, now) };
