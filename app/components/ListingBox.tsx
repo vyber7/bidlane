@@ -1,5 +1,6 @@
 "use client";
 
+import { listingTitle, DEFAULT_VEHICLE_IMAGE } from "@/domain/listing/listing-display";
 import Image from "next/image";
 import Link from "next/link";
 import { GoStar, GoStarFill } from "react-icons/go";
@@ -10,7 +11,7 @@ import { FaRegClock } from "react-icons/fa";
 import { useId } from "react";
 import type { PublicListing } from "@/domain/listing/listing-codec";
 import useAuction from "../hooks/useAuction";
-import { capitalize, formatAmount, formatPrice } from "@/domain/utils/format";
+import { formatAmount, formatPrice } from "@/domain/utils/format";
 import { clsx } from "clsx";
 import { CldImage } from "next-cloudinary";
 import useWatchlist from "../hooks/useWatchlist";
@@ -24,7 +25,7 @@ interface ListingBoxProps {
 const ListingBox: React.FC<ListingBoxProps> = ({ listing: initialListing, currentUserId }) => {
   const { listing, display, remainingMs, timeLeft } = useAuction(initialListing, { viewerId: currentUserId });
   const titleId = useId();
-  const title = `${listing.year} ${capitalize(listing.make)} ${capitalize(listing.model)}`;
+  const title = listingTitle(listing, { capitalized: true });
   const href = `/listing/${listing.id}`;
   const isOwner = listing.userId === currentUserId;
   const { price } = display;
@@ -80,7 +81,7 @@ const ListingBox: React.FC<ListingBoxProps> = ({ listing: initialListing, curren
               />
             ) : (
               <Image
-                src="/images/default-vehicle-image.png"
+                src={DEFAULT_VEHICLE_IMAGE}
                 alt=""
                 width={400}
                 height={250}
