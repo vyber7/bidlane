@@ -1,6 +1,5 @@
-import { getNativeRepositories, withNativeTransaction } from "@/server/platform/native-repositories";
-import { isTransactionContention } from "@/prisma/native/transaction-errors";
-import { commandTransactionLimits } from "@/server/platform/command-transaction";
+import { getNativeRepositories } from "@/server/platform/native-repositories";
+import { runCommandTransaction } from "@/server/platform/command-transaction";
 import { type AbuseLimitRejection, checkAbuseLimit } from "@/server/quotas/abuse-limits";
 import { type AssetRejection, checkOwnedAssets } from "@/server/uploads/uploaded-assets";
 import { canViewListing } from "@/domain/listing/listing-capabilities";
@@ -49,39 +48,34 @@ export async function postComment(request: CommentRequest, now: () => Date = () 
   const quota = await checkAbuseLimit("comment", author.id);
   if (!quota.ok) return quota;
 
-  let outcome;
-  try {
-    outcome = await withNativeTransaction(async (tx) => {
-      const listing = await tx.engagement.find(listingId);
-      if (!listing) return { ok: false, reason: "not-found" } as const;
-      if (!isPublicListing(listing)) return { ok: false, reason: "not-public" } as const;
-      if (image) {
-        const assets = await checkOwnedAssets({ userId: author.id, kind: "PHOTO", urls: [image], listingId });
-        if (!assets.ok) return assets;
-      }
+  const outcome = await runCommandTransaction(async (tx) => {
+    const listing = await tx.engagement.find(listingId);
+    if (!listing) return { ok: false, reason: "not-found" } as const;
+    if (!isPublicListing(listing)) return { ok: false, reason: "not-public" } as const;
+    if (image) {
+      const assets = await checkOwnedAssets({ userId: author.id, kind: "PHOTO", urls: [image], listingId });
+      if (!assets.ok) return assets;
+    }
 
-      const createdAt = now();
-      // Touch first: it only matches a public Listing, so approval changing
-      // while this transaction runs rejects the comment before it is written.
-      const touched = await tx.engagement.touchComment(listingId, createdAt);
-      if (touched.count !== 1) return { ok: false, reason: "not-public" } as const;
-      const comment = await tx.comments.create({ listingId, userId: author.id, body, image }, createdAt);
-      const notificationUsers = await saveNotifications(tx, commentNotifications(listing, comment, author.id));
-      return { ok: true, comment, notificationUsers } as const;
-    }, commandTransactionLimits);
-  } catch (error) {
-    if (isTransactionContention(error)) return { ok: false, reason: "busy" };
-    throw error;
-  }
+    const createdAt = now();
+    // Touch first: it only matches a public Listing, so approval changing
+    // while this transaction runs rejects the comment before it is written.
+    const touched = await tx.engagement.touchComment(listingId, createdAt);
+    if (touched.count !== 1) return { ok: false, reason: "not-public" } as const;
+    const comment = await tx.comments.create({ listingId, userId: author.id, body, image }, createdAt);
+    const notificationUsers = await saveNotifications(tx, commentNotifications(listing, comment, author.id));
+    return { ok: true, comment, notificationUsers } as const;
+  }, {
+    afterCommit: ({ comment, notificationUsers }) => publish("comment.realtime_update_failed", [
+      { channel: listingChannel(listingId), event: "new-comment", payload: serializeComment(comment) },
+      ...notificationsChanged(notificationUsers),
+    ], { listingId }),
+  });
   if (!outcome.ok) return outcome;
-
-  const comment = { ...outcome.comment, createdAt: outcome.comment.createdAt.toISOString() } satisfies CommentEvent;
-  await publish("comment.realtime_update_failed", [
-    { channel: listingChannel(listingId), event: "new-comment", payload: comment },
-    ...notificationsChanged(outcome.notificationUsers),
-  ], { listingId });
-  return { ok: true, comment };
+  return { ok: true, comment: serializeComment(outcome.comment) };
 }
+
+const serializeComment = (comment: { createdAt: Date } & Omit<CommentEvent, "createdAt">): CommentEvent => ({ ...comment, createdAt: comment.createdAt.toISOString() });
 
 // ---------------------------------------------------------------------------
 // Watch or unwatch a Listing
@@ -101,22 +95,13 @@ export type WatchOutcome =
 
 export async function setWatch(request: WatchRequest): Promise<WatchOutcome> {
   const { watcher, listingId, watching } = request;
-  let recorded: boolean;
-  try {
-    recorded = await withNativeTransaction(async (tx) => {
-      const listing = await tx.engagement.find(listingId);
-      if (!listing || !isPublicListing(listing)) return false;
-      const updated = await tx.engagement.setWatch(listingId, watcher.id, watching);
-      return updated.count === 1;
-    }, commandTransactionLimits);
-  } catch (error) {
-    if (isTransactionContention(error)) return { ok: false, reason: "busy" };
-    throw error;
-  }
-  if (!recorded) return { ok: false, reason: "not-found" };
-
-  await publishWatch(request);
-  return { ok: true, watching };
+  return runCommandTransaction(async (tx) => {
+    const listing = await tx.engagement.find(listingId);
+    if (!listing || !isPublicListing(listing)) return { ok: false, reason: "not-found" } as const;
+    const updated = await tx.engagement.setWatch(listingId, watcher.id, watching);
+    if (updated.count !== 1) return { ok: false, reason: "not-found" } as const;
+    return { ok: true, watching } as const;
+  }, { afterCommit: () => publishWatch(request) });
 }
 
 async function publishWatch({ watcher, listingId, watching }: WatchRequest) {
@@ -161,20 +146,15 @@ export async function recordView(request: ViewRequest, now: () => Date = () => n
     return { ok: true, views: listing.views };
   }
 
-  try {
-    return await withNativeTransaction(async (tx) => {
-      const listing = await tx.engagement.find(listingId);
-      if (!listing || !canViewListing(listing, viewer)) return { ok: false, reason: "not-found" } as const;
+  return runCommandTransaction(async (tx) => {
+    const listing = await tx.engagement.find(listingId);
+    if (!listing || !canViewListing(listing, viewer)) return { ok: false, reason: "not-found" } as const;
 
-      // Each viewer counts once; a repeated visit returns the current count.
-      const seenAt = now();
-      const counted = await tx.engagement.claimView(listingId, viewer.id, seenAt);
-      if (counted === null) return { ok: true, views: listing.views } as const;
-      await tx.engagement.recordSeen(viewer.id, listingId, seenAt);
-      return { ok: true, views: counted } as const;
-    }, commandTransactionLimits);
-  } catch (error) {
-    if (isTransactionContention(error)) return { ok: false, reason: "busy" };
-    throw error;
-  }
+    // Each viewer counts once; a repeated visit returns the current count.
+    const seenAt = now();
+    const counted = await tx.engagement.claimView(listingId, viewer.id, seenAt);
+    if (counted === null) return { ok: true, views: listing.views } as const;
+    await tx.engagement.recordSeen(viewer.id, listingId, seenAt);
+    return { ok: true, views: counted } as const;
+  });
 }

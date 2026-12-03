@@ -1,11 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { auctionNow, makeListing } from "@/app/test/auction-fixtures";
 
-const mocks = vi.hoisted(() => ({ findMany: vi.fn(), claim: vi.fn(), upsert: vi.fn() }));
+const mocks = vi.hoisted(() => ({ findMany: vi.fn(), claim: vi.fn(), upsert: vi.fn(), contended: new Set<string>() }));
 vi.mock("@/server/platform/native-repositories", () => ({
   getNativeRepositories: () => ({ auctions: { reminderCandidates: mocks.findMany } }),
-  withNativeTransaction: async (fn: (tx: unknown) => unknown) => fn({ auctions: { claimReminder: mocks.claim }, notifications: { insertOnce: mocks.upsert } }),
+  withNativeTransaction: async (fn: (tx: unknown) => unknown) => fn({
+    auctions: {
+      claimReminder: async (id: string, ...rest: unknown[]) => {
+        if (mocks.contended.delete(id)) throw new TransactionRetryLimitError();
+        return mocks.claim(id, ...rest);
+      },
+    },
+    notifications: { insertOnce: mocks.upsert },
+  }),
 }));
+import { TransactionRetryLimitError } from "@/prisma/native/transaction-errors";
 vi.mock("@/server/platform/logger", () => ({ logger: { error: vi.fn(), warn: vi.fn() } }));
 import { installFakeRealtime, type FakeRealtime } from "@/server/realtime/testing";
 import { queueEndingSoonReminders } from "./ending-soon-reminders";
@@ -40,5 +49,10 @@ describe("ending-soon reminders", () => {
     mocks.findMany.mockResolvedValue([{ id: "failed" }, { id: "ok" }]);
     mocks.upsert.mockRejectedValueOnce(new Error("database offline"));
     await expect(queueEndingSoonReminders(auctionNow)).resolves.toMatchObject({ checked: 2, queued: 1, failed: 1 });
+  });
+  it("reports a contended reminder as failed, so the next run retries it, without publishing", async () => {
+    mocks.contended.add("auction");
+    await expect(queueEndingSoonReminders(auctionNow)).resolves.toMatchObject({ checked: 1, queued: 0, skipped: 0, failed: 1 });
+    expect(realtime.published).toEqual([]);
   });
 });

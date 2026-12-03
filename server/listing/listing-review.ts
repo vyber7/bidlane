@@ -2,10 +2,9 @@
 
 import type { z } from "@/domain/schemas/zod";
 import type { ReviewStatus } from "@/prisma/native/listing-authoring";
-import { isTransactionContention } from "@/prisma/native/transaction-errors";
-import { commandTransactionLimits } from "@/server/platform/command-transaction";
+import { runCommandTransaction } from "@/server/platform/command-transaction";
 import type { listingDecisionSchema } from "@/domain/schemas/listing-review";
-import { getNativeRepositories, withNativeTransaction } from "@/server/platform/native-repositories";
+import { getNativeRepositories } from "@/server/platform/native-repositories";
 import { checkAdmin } from "@/server/auth/admin";
 import { auctionPhase } from "@/domain/auction/auction-lifecycle";
 import { listingCapabilities } from "@/domain/listing/listing-capabilities";
@@ -43,17 +42,8 @@ const refuse = (reason: ReviewRefusal["reason"]): ReviewRefusal => ({ ok: false,
 
 // Transaction contention means another change reached the Listing first, so
 // the administrator gets the same reload refusal as for a stale revision.
-export async function reviewListing(reviewer: Reviewer, id: string, input: z.output<typeof listingDecisionSchema>): Promise<ReviewOutcome> {
-  try {
-    return await recordDecision(reviewer, id, input);
-  } catch (error) {
-    if (isTransactionContention(error)) return refuse("stale");
-    throw error;
-  }
-}
-
-function recordDecision(reviewer: Reviewer, id: string, input: z.output<typeof listingDecisionSchema>) {
-  return withNativeTransaction(async (tx): Promise<ReviewOutcome> => {
+export function reviewListing(reviewer: Reviewer, id: string, input: z.output<typeof listingDecisionSchema>): Promise<ReviewOutcome> {
+  return runCommandTransaction(async (tx): Promise<ReviewOutcome> => {
     const now = new Date();
     const listing = await tx.listingAuthoring.find(id);
     if (!listing) return refuse("not-found");
@@ -64,5 +54,5 @@ function recordDecision(reviewer: Reviewer, id: string, input: z.output<typeof l
     if (updated.count !== 1) return refuse("stale");
     await tx.listingAuthoring.addReview(id, input, { id: reviewer.id, name: reviewer.name }, now);
     return { ok: true, reviewStatus: input.decision, reviewRevision: input.revision + 1 };
-  }, commandTransactionLimits);
+  }, { onContention: () => refuse("stale") });
 }

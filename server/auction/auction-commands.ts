@@ -1,7 +1,6 @@
-import { withNativeTransaction } from "@/server/platform/native-repositories";
 import type { NativeRepositories } from "@/prisma/native/repositories";
-import { isDuplicateKey, isTransactionContention } from "@/prisma/native/transaction-errors";
-import { commandTransactionLimits } from "@/server/platform/command-transaction";
+import { isDuplicateKey } from "@/prisma/native/transaction-errors";
+import { runCommandTransaction } from "@/server/platform/command-transaction";
 import { listingChannel } from "@/server/realtime/catalog";
 import { notificationsChanged, publish } from "@/server/realtime/server";
 import { checkAbuseLimit, type AbuseLimitRejection } from "@/server/quotas/abuse-limits";
@@ -73,19 +72,19 @@ export async function placeBid(request: BidRequest, now: () => Date = () => new 
   // Duplicate request-key races need a new transaction to read the winner;
   // the unique index remains the final guard. Never retry an unknown commit.
   for (let attempt = 1; ; attempt++) {
-    let outcome: BidAttempt;
+    let outcome: BidAttempt | { ok: false; reason: "busy" };
     try {
-      outcome = await withNativeTransaction((tx) => attemptBid(tx, request, admit, now()), commandTransactionLimits);
+      outcome = await runCommandTransaction((tx) => attemptBid(tx, request, admit, now()), {
+        // Publishing is best effort after commit. Replays never publish again.
+        afterCommit: (accepted) => accepted.replayed ? undefined : publishAcceptedBid(request.listingId, accepted),
+      });
     } catch (error) {
-      if (isTransactionContention(error)) return { ok: false, reason: "busy" };
       if (!isDuplicateKey(error)) throw error;
       if (attempt === MAX_BID_ATTEMPTS) return { ok: false, reason: "busy" };
       continue;
     }
 
     if (!outcome.ok || outcome.replayed) return outcome;
-    // Publishing is best effort after commit. Replays never publish again.
-    await publishAcceptedBid(request.listingId, outcome);
     return { ok: true, replayed: false, response: outcome.response };
   }
 }
@@ -182,33 +181,27 @@ export async function startAuction(request: StartRequest, now = new Date()): Pro
   if (startingBid + bidIncrement > MAX_INTEGER) return { ok: false, reason: "ladder-too-large" };
   if (!(endsAt > now)) return { ok: false, reason: "ends-in-past" };
 
-  let started: { ok: false; reason: StartRejection } | { ok: true; notificationUsers: string[] };
-  try {
-    started = await withNativeTransaction(async (tx) => {
-      const listing = await tx.auctions.find(listingId);
-      if (!listing) return { ok: false, reason: "not-found" } as const;
-      const { start } = listingCapabilities(listing, { id: sellerId }, now.getTime());
-      if (!start.allowed) return { ok: false, reason: start.reason } as const;
+  const started = await runCommandTransaction(async (tx) => {
+    const listing = await tx.auctions.find(listingId);
+    if (!listing) return { ok: false, reason: "not-found" } as const;
+    const { start } = listingCapabilities(listing, { id: sellerId }, now.getTime());
+    if (!start.allowed) return { ok: false, reason: start.reason } as const;
 
-      const updated = await tx.auctions.start(listing, { auctionStartsAt: now, auctionEndsAt: endsAt, startingBid, bidIncrement });
-      if (updated.count !== 1) return { ok: false, reason: "already-started" } as const;
+    const updated = await tx.auctions.start(listing, { auctionStartsAt: now, auctionEndsAt: endsAt, startingBid, bidIncrement });
+    if (updated.count !== 1) return { ok: false, reason: "already-started" } as const;
 
-      return { ok: true, notificationUsers: await saveNotifications(tx, auctionLiveNotifications(listing, now)) } as const;
-    }, commandTransactionLimits);
-  } catch (error) {
-    if (isTransactionContention(error)) return { ok: false, reason: "busy" };
-    throw error;
-  }
+    return { ok: true, notificationUsers: await saveNotifications(tx, auctionLiveNotifications(listing, now)) } as const;
+  }, {
+    afterCommit: ({ notificationUsers }) => publish("auction.start_realtime_update_failed", [
+      {
+        channel: listingChannel(listingId),
+        event: "auction-started",
+        payload: { auctionStartsAt: now.toISOString(), auctionEndsAt: endsAt.toISOString(), startingBid, bidIncrement },
+      },
+      ...notificationsChanged(notificationUsers),
+    ], { listingId }),
+  });
   if (!started.ok) return started;
-
-  await publish("auction.start_realtime_update_failed", [
-    {
-      channel: listingChannel(listingId),
-      event: "auction-started",
-      payload: { auctionStartsAt: now.toISOString(), auctionEndsAt: endsAt.toISOString(), startingBid, bidIncrement },
-    },
-    ...notificationsChanged(started.notificationUsers),
-  ], { listingId });
 
   return { ok: true, auctionStartsAt: now, auctionEndsAt: endsAt };
 }
