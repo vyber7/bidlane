@@ -30,6 +30,14 @@ export type QuotaPolicy = {
 /** Admitted, or refused until at least `retryAfter` (≥ 1) seconds pass. */
 export type QuotaAdmission = { admitted: true } | { admitted: false; retryAfter: number };
 
+/** The outcome a command or route returns when a quota refuses it. */
+export type RateLimited = { ok: false; reason: "rate-limited"; retryAfter: number };
+
+/** A refused admission as the rate-limited outcome, or null when admitted. */
+export function rateLimited(admission: QuotaAdmission): RateLimited | null {
+  return admission.admitted ? null : { ok: false, reason: "rate-limited", retryAfter: admission.retryAfter };
+}
+
 /**
  * Decides whether `subject` may act under `policy` at `now`, charging its
  * budgets when admitted. It purges expired buckets, checks the global budgets

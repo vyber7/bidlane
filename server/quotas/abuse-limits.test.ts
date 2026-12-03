@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ admit: vi.fn() }));
-vi.mock("./quota-admission", () => ({ admitQuota: mocks.admit }));
+vi.mock("./quota-admission", async (importOriginal) => ({ ...await importOriginal<typeof import("./quota-admission")>(), admitQuota: mocks.admit }));
 import { abuseQuotas, checkAbuseLimit } from "./abuse-limits";
 
 const now = Date.UTC(2026, 10, 5);

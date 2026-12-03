@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ user: vi.fn(), listing: vi.fn(), quota: vi.fn(), save: vi.fn(), logError: vi.fn() }));
 vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));
 vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({ listingAuthoring: { find: mocks.listing } }) }));
-vi.mock("@/server/quotas/quota-admission", () => ({ admitQuota: mocks.quota }));
+vi.mock("@/server/quotas/quota-admission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/server/quotas/quota-admission")>(), admitQuota: mocks.quota }));
 vi.mock("@/server/uploads/server-upload", () => ({ saveUploadedFile: mocks.save }));
 vi.mock("@/server/platform/logger", () => ({ logger: { error: mocks.logError } }));
 import { GET, POST } from "./route";
