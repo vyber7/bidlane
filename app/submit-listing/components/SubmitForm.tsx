@@ -16,12 +16,11 @@ import type { ListingDetailsFormValues } from "@/domain/types/forms";
 import { MAX_VEHICLE_DISCLOSURE_LENGTH, vehicleDisclosureFields, vehicleSpecificationFields } from "@/domain/listing/vehicle-details";
 import RecordUploads from "./RecordUploads";
 import VehicleRecords from "@/app/components/VehicleRecords";
-import type { VehicleRecord } from "@/domain/schemas/vehicle-trust";
 import useListingDraft from "./useListingDraft";
 import PhotoChecklist from "./PhotoChecklist";
 import { initialListingDetails, type DraftPayload, type ListingDraftDTO } from "@/domain/schemas/listing-draft";
 import VehicleHistory from "@/app/components/VehicleHistory";
-import useUndo from "@/app/hooks/useUndo";
+import useListingMedia from "@/app/hooks/useListingMedia";
 import UndoNotice from "@/app/components/UndoNotice";
 
 const arrow = (glyph: "←" | "→") => <span aria-hidden="true">{glyph}</span>;
@@ -43,9 +42,9 @@ const primary = `rounded-lg bg-slate-900 px-5 py-3 text-sm font-semibold text-wh
 const secondary = `rounded-lg border border-slate-300 px-4 py-3 text-sm font-semibold hover:bg-slate-50 ${focusRing} disabled:opacity-50`;
 
 export default function SubmitForm({ initialDraft, emailVerified = false }: { initialDraft?: ListingDraftDTO; emailVerified?: boolean }) {
-  const [records, setRecords] = useState<VehicleRecord[]>(initialDraft?.payload.vehicleRecords ?? []);
   const [step, setStep] = useState(initialDraft?.payload.step === 3 && !initialDraft.payload.images.length ? 2 : initialDraft?.payload.step ?? 0);
-  const [images, setImages] = useState<string[]>(initialDraft?.payload.images ?? []);
+  const media = useListingMedia({ photos: initialDraft?.payload.images ?? [], records: initialDraft?.payload.vehicleRecords ?? [], coverMode: "first" });
+  const { photos: images, records } = media;
   const [details, setDetails] = useState<ListingDetailsFormValues>(initialDraft?.payload.details ?? initialListingDetails);
   const [photoChecklist, setPhotoChecklist] = useState<DraftPayload["photoChecklist"]>(initialDraft?.payload.photoChecklist ?? []);
   const [error, setError] = useState("");
@@ -53,7 +52,6 @@ export default function SubmitForm({ initialDraft, emailVerified = false }: { in
   const submitting = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const router = useRouter();
-  const photoUndo = useUndo();
   const { register, getValues, trigger, control, formState: { errors } } = useForm<ListingDetailsFormValues>({
     defaultValues: initialDraft?.payload.details ?? initialListingDetails,
     mode: "onChange",
@@ -197,29 +195,24 @@ export default function SubmitForm({ initialDraft, emailVerified = false }: { in
         <PhotoChecklist checked={photoChecklist} onChange={setPhotoChecklist} />
         <div className="mb-5 rounded-xl border-2 border-dashed border-slate-200 p-6 text-center">
           <p className="mb-3 text-sm text-slate-600">Include exterior, interior, and detail shots.</p>
-          <AuthorizedUploadButton kind="PHOTO" maxFiles={MAX_LISTING_PHOTOS - images.length} className={secondary} onUpload={(url) => {
-            photoUndo.dismiss();
-            setImages((current) => current.includes(url) ? current : [...current, url].slice(0, MAX_LISTING_PHOTOS));
-            setError("");
+          <AuthorizedUploadButton kind="PHOTO" maxFiles={MAX_LISTING_PHOTOS - images.length} className={secondary} onUploadingChange={media.uploadingChanged} onUpload={(url) => {
+            setError(media.addPhoto(url) ?? "");
           }}>{images.length ? "Add More Photos" : "Add Photos"}</AuthorizedUploadButton>
           <p aria-live="polite" className="mt-3 text-xs tabular-nums text-slate-500">{images.length} / {MAX_LISTING_PHOTOS} photos · At least one required · Up to {MAX_UPLOAD_SIZE_LABEL} each</p>
         </div>
-        <UndoNotice notice={photoUndo.notice} onUndo={photoUndo.undo} className="mb-4" />
+        <UndoNotice notice={media.undoNotice?.kind === "photo" ? media.undoNotice : null} onUndo={media.undo} className="mb-4" />
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
           {images.map((url, index) => <div key={url} className="overflow-hidden rounded-xl border border-slate-200">
             <CldImage src={url} width={400} height={280} crop="fill" alt={`Vehicle photo ${index + 1}`} className="aspect-[4/3] w-full object-cover" />
             <div className="flex flex-wrap items-center justify-between gap-2 p-2 text-xs">
-              {index === 0 ? <span className="font-bold text-slate-700">Cover photo</span> : <button type="button" aria-label={`Make Cover: photo ${index + 1}`} onClick={() => { photoUndo.dismiss(); setImages((current) => [url, ...current.filter((image) => image !== url)]); }} className="underline hover:text-slate-950">Make Cover</button>}
-              {index > 0 && <button type="button" aria-label={`Move Earlier: photo ${index + 1}`} onClick={() => { photoUndo.dismiss(); setImages((current) => { const next = [...current]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; return next; }); }} className="p-1 underline hover:text-slate-950">Move Earlier</button>}
-              <button type="button" aria-label={`Remove photo ${index + 1}`} onClick={() => {
-                const previous = images;
-                setImages((current) => current.filter((image) => image !== url));
-                photoUndo.offer(`Photo ${index + 1} removed.`, () => setImages(previous));
-              }} className="p-1 text-red-700 underline hover:text-red-900">Remove</button>
+              {index === 0 ? <span className="font-bold text-slate-700">Cover photo</span> : <button type="button" aria-label={`Make Cover: photo ${index + 1}`} onClick={() => media.makeCover(url)} className="underline hover:text-slate-950">Make Cover</button>}
+              {index > 0 && <button type="button" aria-label={`Move Earlier: photo ${index + 1}`} onClick={() => media.movePhotoEarlier(index)} className="p-1 underline hover:text-slate-950">Move Earlier</button>}
+              <button type="button" aria-label={`Remove photo ${index + 1}`} onClick={() => media.removePhoto(index)} className="p-1 text-red-700 underline hover:text-red-900">Remove</button>
             </div>
           </div>)}
         </div>
-        <RecordUploads records={records} onChange={setRecords} />
+        <RecordUploads records={records} onUpload={media.addRecord} onLabelChange={media.editRecordLabel} onRemove={media.removeRecord} onUploadingChange={media.uploadingChanged}
+          undoNotice={media.undoNotice?.kind === "record" ? media.undoNotice : null} onUndo={media.undo} />
         <div className="mt-6 flex flex-wrap justify-between gap-3"><button type="button" onClick={() => changeStep(1)} className={secondary}>{arrow("←")} Edit Condition</button><button type="button" onClick={() => images.length ? changeStep(3) : setError("Add at least one photo to preview your listing.")} className={primary}>Preview Listing {arrow("→")}</button></div>
       </>}
       {step === 3 && <>

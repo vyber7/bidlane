@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { CldImage } from "next-cloudinary";
 import AuthorizedUploadButton from "@/app/components/AuthorizedUploadButton";
 import { listingSchema, MAX_LISTING_PHOTOS } from "@/domain/schemas/listing";
-import { readVehicleRecords } from "@/domain/schemas/vehicle-trust";
+import { MAX_VEHICLE_RECORDS, readVehicleRecords, vehicleRecordSchema } from "@/domain/schemas/vehicle-trust";
 import { vehicleDisclosureFields, vehicleSpecificationFields } from "@/domain/listing/vehicle-details";
 import RecordUploads from "@/app/submit-listing/components/RecordUploads";
 import { getApiErrorMessage } from "@/server/platform/api-error";
@@ -53,6 +53,8 @@ export default function ListingEditor({ listing }: { listing: SellerListing }) {
   const busy = useRef(false);
   const router = useRouter();
   const photoUndo = useUndo();
+  // TODO(#111): render the Listing media module in "chosen" cover mode instead of these handlers.
+  const recordUndo = useUndo();
   const dirty = fieldsChanged || cover !== savedMedia.cover ||
     JSON.stringify(images) !== JSON.stringify(savedMedia.images) ||
     JSON.stringify(records) !== JSON.stringify(savedMedia.records);
@@ -171,10 +173,27 @@ export default function ListingEditor({ listing }: { listing: SellerListing }) {
           <textarea {...fieldProps(name)} aria-describedby={fieldErrors[name] ? `${id}-${name}-hint ${errorId(name)}` : `${id}-${name}-hint`} autoComplete="off" maxLength={4000} defaultValue={base[name] || ""} rows={3} className={inputClass} />
           {fieldError(name)}
         </div>)}
-        <RecordUploads records={records} onChange={(next) => {
-          setRecords(next);
-          clearFieldErrors("vehicleRecords");
-        }} listingId={listing.id} validationErrors={fieldErrors} />
+        <RecordUploads records={records} listingId={listing.id} validationErrors={fieldErrors}
+          undoNotice={recordUndo.notice} onUndo={recordUndo.undo}
+          onUpload={(url) => {
+            recordUndo.dismiss();
+            const record = { label: `Vehicle record ${records.length + 1}`, url };
+            if (!vehicleRecordSchema.safeParse(record).success) return "Upload a PDF, JPG, PNG, or WebP record.";
+            setRecords((current) => [...current, record].slice(0, MAX_VEHICLE_RECORDS));
+            clearFieldErrors("vehicleRecords");
+            return null;
+          }}
+          onLabelChange={(index, label) => {
+            setRecords((current) => current.map((item, i) => i === index ? { ...item, label } : item));
+            clearFieldErrors("vehicleRecords");
+          }}
+          onRemove={(index) => {
+            const previous = records;
+            const record = records[index];
+            setRecords(records.filter((_, i) => i !== index));
+            clearFieldErrors("vehicleRecords");
+            recordUndo.offer(`${record.label || `Record ${index + 1}`} removed.`, () => setRecords(previous));
+          }} />
         <div
           data-listing-error={fieldErrors.images ? "" : undefined}
           tabIndex={fieldErrors.images ? -1 : undefined}
