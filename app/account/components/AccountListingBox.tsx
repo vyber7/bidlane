@@ -74,7 +74,7 @@ const AccountListingBox: React.FC<AccountListingBoxProps> = ({
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="mb-1 flex flex-wrap items-center gap-2">
-                {uploaded && display.bucket === "upcoming" && listing.reviewLabel && <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">{listing.reviewLabel}</span>}
+                {uploaded && display.group === "upcoming" && listing.reviewLabel && <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">{listing.reviewLabel}</span>}
                 <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ring-1 ring-inset ${chipClasses[display.tone]}`}>
                   {display.headline}
                 </span>
@@ -123,7 +123,7 @@ const AccountListingBox: React.FC<AccountListingBoxProps> = ({
                   {formatAmount(listing.miles)} mi
                 </p>
               </div>
-              {display.bucket === "live" && (
+              {display.group === "live" && (
                 <div className="hidden sm:block">
                   <p className="text-xs text-gray-500">Time left</p>
                   <p

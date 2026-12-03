@@ -4,9 +4,10 @@ import { useSearchParams } from "next/navigation";
 import { startTransition, useMemo, useOptimistic } from "react";
 import {
   countInventoryTabs,
-  filterAndSortAuctions,
+  filterAuctions,
   inventoryPage,
   readAuctionInventory,
+  sortAuctions,
   updateInventoryParams,
   type AuctionSort,
   type InventoryTab,
@@ -30,9 +31,9 @@ export default function useAuctionInventory(listings: PublicListing[], now: numb
   const { status, sort, page, q } = useMemo(() => readAuctionInventory(searchParams), [searchParams]);
   const [query, setOptimisticQuery] = useOptimistic(q);
 
-  const counts = useMemo(() => countInventoryTabs(listings, now), [listings, now]);
+  const counts = useMemo(() => countInventoryTabs(listings), [listings]);
   const results = useMemo(
-    () => filterAndSortAuctions(listings, { status, sort, q: query }, now),
+    () => sortAuctions(filterAuctions(listings, { status, q: query }), sort, now),
     [listings, status, sort, query, now],
   );
 

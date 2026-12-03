@@ -1,6 +1,5 @@
-import { auctionPrice, type AuctionPhase, type BiddingBlock } from "./auction-lifecycle";
+import { auctionGroup, auctionPrice, type AuctionGroup, type AuctionPhase, type BiddingBlock } from "./auction-lifecycle";
 import type { PublicListing } from "@/domain/listing/listing-codec";
-import { auctionGroup, type AuctionGroup } from "@/domain/listing/listing-capabilities";
 
 // The auction display: what any view shows for an Auction, given its phase and
 // who is looking. Views render this description instead of re-deriving it
@@ -11,8 +10,8 @@ export interface AuctionDisplay {
   headline: "Coming soon" | "Live auction" | "Closing" | "Sold" | "Ended";
   /** How a view may colour the headline. */
   tone: "upcoming" | "live" | "sold" | "neutral";
-  /** Where the homepage inventory files the Auction: Live is Open and Closing. */
-  bucket: AuctionGroup;
+  /** The Auction group, from the stored Auction alone: Live is Open and Closing. */
+  group: AuctionGroup;
   price: { label: string; amount: number | null };
   /** Countdown while bids may arrive; closing once the deadline has passed and the Result is pending. */
   timer: "countdown" | "closing" | "none";
@@ -39,13 +38,13 @@ export function describeAuction(
   viewerId: string | null | undefined,
 ): AuctionDisplay {
   const display = describePhase(phase, viewerId === listing.userId);
-  const bucket = auctionGroup(phase);
+  const group = auctionGroup(listing);
   return {
     ...display,
-    bucket,
+    group,
     price: auctionPrice(listing),
     noReserveNote: !listing.isNoReserve ? null
-      : bucket === "results" ? "This auction had no reserve."
+      : group === "results" ? "This auction had no reserve."
       : "No minimum sale price. The highest accepted bid wins.",
     minimumBid: phase?.phase === "open" && phase.bidding.accepting ? phase.bidding.minimumBid : null,
   };
@@ -54,7 +53,7 @@ export function describeAuction(
 function describePhase(
   phase: AuctionPhase | null,
   owner: boolean,
-): Omit<AuctionDisplay, "bucket" | "price" | "noReserveNote" | "minimumBid"> {
+): Omit<AuctionDisplay, "group" | "price" | "noReserveNote" | "minimumBid"> {
   const ended = { timer: "none", action: null, message: null } as const;
 
   switch (phase?.phase) {

@@ -1,6 +1,6 @@
 import type { AuctionBid, BidStanding, BidWithListing } from "@/domain/types/account";
 import { transactionHref } from "@/domain/listing/transaction-completion";
-import { listingGroup, transactionAccess } from "@/domain/listing/listing-capabilities";
+import { transactionAccess } from "@/domain/listing/listing-capabilities";
 import { toPublicListing, type PublicListing } from "@/domain/listing/listing-codec";
 
 /**
@@ -30,14 +30,14 @@ export function buildBidSummaries(bids: readonly BidWithListing[], userId: strin
 }
 
 /**
- * Where a bidder stands in an Auction at a moment. The single source of a Bids
- * & Wins row's standing, used on first render and after every Real-time update.
+ * Where a bidder stands in an Auction. The single source of a Bids & Wins
+ * row's standing, used on first render and after every Real-time update. The
+ * row's Auction group comes from the shared Auction view, not from here.
  */
-export function bidStanding(auction: PublicListing, userId: string, now: number): BidStanding {
+export function bidStanding(auction: PublicListing, userId: string): BidStanding {
   return {
     status: auction.status,
     result: auction.result,
-    group: listingGroup(auction, now),
     currentBid: auction.currentBid,
     auctionEndsAt: auction.auctionEndsAt?.toISOString() ?? null,
     isHighestBidder: auction.highestBidderId === userId,

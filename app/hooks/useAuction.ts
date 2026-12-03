@@ -1,8 +1,7 @@
 "use client";
 
 import type { PublicListing } from "@/domain/listing/listing-codec";
-import { auctionPhase, type AuctionPhase } from "@/domain/auction/auction-lifecycle";
-import { auctionGroup, type AuctionGroup } from "@/domain/listing/listing-capabilities";
+import { auctionGroup, auctionPhase, type AuctionGroup, type AuctionPhase } from "@/domain/auction/auction-lifecycle";
 import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import type { BidWithAuthor, CommentWithAuthor } from "@/domain/types";
@@ -119,7 +118,6 @@ export function useAuctionViews<T extends PublicListing>(listings: readonly T[])
   return (listing: T): FiledAuction<T> => {
     const auction = byId.get(listing.id);
     const current = auction ? { ...listing, ...auction } : listing;
-    // Auction groups do not depend on the clock: a Closing Auction is filed under Live.
-    return { listing: current, group: auctionGroup(auctionPhase(current, Date.now())) };
+    return { listing: current, group: auctionGroup(current) };
   };
 }

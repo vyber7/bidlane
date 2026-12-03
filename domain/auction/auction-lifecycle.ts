@@ -26,6 +26,24 @@ export type AuctionPhase =
   | { phase: "sold"; price: number | null; buyerId: string | null }
   | { phase: "unsold"; reason: "no-bids" | "reserve-not-met"; highestBid: number | null };
 
+/**
+ * The Auction group: where a list files an Auction. Live is Open and Closing,
+ * Results is Sold and Unsold. See GLOSSARY.md.
+ */
+export type AuctionGroup = "upcoming" | "live" | "results";
+
+/**
+ * The Auction group of a stored Auction. It reads the stored status alone and
+ * never the clock: a Live Auction past its deadline is Closing, still Live.
+ */
+export function auctionGroup(auction: Pick<Listing, "status">): AuctionGroup {
+  switch (auction.status) {
+    case "LIVE": return "live";
+    case "ENDED": return "results";
+    default: return "upcoming";
+  }
+}
+
 /** Stored statuses in lifecycle order. Live updates never move backwards. */
 export const auctionStatusOrder = ["UPCOMING", "LIVE", "ENDED"] as const;
 

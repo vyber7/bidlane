@@ -18,8 +18,8 @@ export default function FeaturedAuction({ listing: initialListing, currentUserId
   const title = listingTitle(listing);
   const href = `/listing/${listing.id}`;
   const image = listing.coverImage || listing.images[0];
-  const upcoming = display.bucket === "upcoming";
-  const ended = display.bucket === "results";
+  const upcoming = display.group === "upcoming";
+  const ended = display.group === "results";
   const { label: bidLabel, amount } = display.price;
   const showWatchButton = display.action === "watch";
   const statusLine = display.timer === "closing" ? display.message

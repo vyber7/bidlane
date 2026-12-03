@@ -36,27 +36,18 @@ describe("bid standing", () => {
 
   it("derives where the bidder stands in a live Auction", () => {
     const live = auction({ highestBidderId: "buyer", currentBid: 15000 });
-    expect(bidStanding(live, "buyer", auctionNow.getTime())).toEqual({
-      status: "LIVE", result: null, group: "live", currentBid: 15000,
+    expect(bidStanding(live, "buyer")).toEqual({
+      status: "LIVE", result: null, currentBid: 15000,
       auctionEndsAt: live.auctionEndsAt!.toISOString(), isHighestBidder: true, completionHref: null,
     });
-    expect(bidStanding(live, "rival", auctionNow.getTime()).isHighestBidder).toBe(false);
-  });
-
-  it.each([
-    [{ status: "UPCOMING" }, "upcoming"],
-    [{ auctionEndsAt: auctionNow }, "live"],
-    [{ status: "ENDED", result: "RESERVE_NOT_MET", currentBid: 9000 }, "results"],
-  ] as const)("files an Auction with %j under %s, keeping a Closing Auction with Active Bids", (overrides, group) => {
-    expect(bidStanding(auction(overrides), "buyer", auctionNow.getTime()).group).toBe(group);
+    expect(bidStanding(live, "rival").isHighestBidder).toBe(false);
   });
 
   it("links only a distinct winning buyer to the transaction handoff", () => {
     const won = { status: "ENDED", result: "SOLD", highestBidderId: "buyer" } as const;
-    const now = auctionNow.getTime();
-    expect(bidStanding(auction(won), "buyer", now).completionHref).toBe(`/account/shipments#transaction-${makeListing().id}`);
-    expect(bidStanding(auction(won), "seller", now).completionHref).toBeNull();
-    expect(bidStanding(auction({ ...won, userId: "buyer" }), "buyer", now).completionHref).toBeNull();
+    expect(bidStanding(auction(won), "buyer").completionHref).toBe(`/account/shipments#transaction-${makeListing().id}`);
+    expect(bidStanding(auction(won), "seller").completionHref).toBeNull();
+    expect(bidStanding(auction({ ...won, userId: "buyer" }), "buyer").completionHref).toBeNull();
   });
 });
 

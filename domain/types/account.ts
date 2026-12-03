@@ -1,5 +1,4 @@
 import type { CompletionFields, TransactionCompletion } from "@/domain/listing/transaction-completion";
-import type { AuctionGroup } from "@/domain/listing/listing-capabilities";
 import type { PublicListing } from "@/domain/listing/listing-codec";
 import type { Bid, Listing } from "@/domain/types/database";
 
@@ -28,8 +27,6 @@ export type AuctionBid = {
 export type BidStanding = {
   status: string;
   result: string | null;
-  /** Where the Auction is filed, by Auction phase. */
-  group: AuctionGroup;
   currentBid: number | null;
   auctionEndsAt: string | null;
   isHighestBidder: boolean;

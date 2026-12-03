@@ -1,10 +1,10 @@
 import type { DecodedListing } from "./listing-codec";
-import { auctionPhase, type AuctionPhase } from "@/domain/auction/auction-lifecycle";
+import { auctionGroup, auctionPhase, type AuctionGroup } from "@/domain/auction/auction-lifecycle";
 import { soldAuction } from "./transaction-completion";
 import { isApproved, isPublicListing } from "./listing-review-rules";
 
 // Listing capabilities: what a viewer may do with a Listing right now, and
-// which group its Auction belongs in. Commands guard with these answers and
+// its Auction group. Commands guard with these answers and
 // pages render from them, so no caller re-derives a rule from the stored
 // status. Free of server, database and React dependencies so every layer can
 // use it. See GLOSSARY.md for the phase and Review terms.
@@ -22,9 +22,6 @@ export type Capability<Reason extends CapabilityRefusal = CapabilityRefusal> =
 export type TransactionAccess =
   | { role: "buyer"; canComplete: true }
   | { role: "seller"; canComplete: boolean };
-
-/** Where pages file an Auction: Live is Open and Closing, Results is Sold and Unsold. */
-export type AuctionGroup = "upcoming" | "live" | "results";
 
 export interface ListingCapabilities {
   /** Start the Auction. */
@@ -63,7 +60,7 @@ export function listingCapabilities(listing: CapabilityListing, viewer: Viewer, 
     view: canViewListing(listing, viewer),
     seeReviewStatus: upcoming && (seller || admin),
     completeTransaction: transactionAccess(listing, viewer?.id),
-    group: auctionGroup(phase),
+    group: auctionGroup(listing),
   };
 }
 
@@ -74,22 +71,6 @@ export function listingCapabilities(listing: CapabilityListing, viewer: Viewer, 
  */
 export function canViewListing(listing: Pick<DecodedListing, "userId" | "status" | "reviewStatus">, viewer: Viewer) {
   return isPublicListing(listing) || Boolean(viewer && (viewer.id === listing.userId || viewer.role === "ADMIN"));
-}
-
-/** The group a stored Auction is filed under at `now`. */
-export function listingGroup(listing: Parameters<typeof auctionPhase>[0], now: number) {
-  return auctionGroup(auctionPhase(listing, now));
-}
-
-/** The group an Auction in this phase is filed under. */
-export function auctionGroup(phase: AuctionPhase | null): AuctionGroup {
-  switch (phase?.phase) {
-    case "upcoming": return "upcoming";
-    case "sold":
-    case "unsold": return "results";
-    // A null phase is a live Auction whose client clock has not synced yet.
-    default: return "live";
-  }
 }
 
 type TransactionListing = Pick<DecodedListing, "userId" | "status" | "result" | "highestBidderId">;
