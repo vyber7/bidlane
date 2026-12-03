@@ -1,5 +1,6 @@
 "use client";
 
+import { listingTitle } from "@/domain/listing/listing-display";
 import axios from "axios";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -7,7 +8,7 @@ import { useForm } from "react-hook-form";
 import { toast } from "react-hot-toast";
 import { useAuctionView } from "@/app/context/AuctionContext";
 import { getApiErrorMessage } from "@/server/platform/api-error";
-import { capitalize, formatPrice } from "@/domain/utils/format";
+import { formatPrice } from "@/domain/utils/format";
 import type { AcceptedBidResponse } from "@/domain/types/auction-events";
 import type { BidFormValues } from "@/domain/types/forms";
 import { bidRequestSchema, classifyFailedBidRequest } from "@/domain/schemas/auction";
@@ -139,7 +140,7 @@ export default function BidForm({ emailVerified = false }: { emailVerified?: boo
       {review && (
         <section aria-labelledby="bid-review-title" aria-busy={isLoading} className="space-y-4 rounded-xl border border-amber-200 bg-amber-50 p-4 sm:p-5">
           <h3 id="bid-review-title" ref={reviewHeading} tabIndex={-1} className="text-lg font-bold text-slate-950 focus:outline-none">Review Your Bid</h3>
-          <p className="font-semibold text-slate-950">{listing.year} {capitalize(listing.make)} {capitalize(listing.model)}</p>
+          <p className="font-semibold text-slate-950">{listingTitle(listing, { capitalized: true })}</p>
           <div><p className="text-sm text-slate-600">Your bid</p><p className="text-3xl font-black tracking-tight tabular-nums text-slate-950">{formatPrice(review.amount)}</p></div>
           <p className="text-sm leading-6 text-slate-700">By confirming, you commit to purchasing this vehicle for your bid amount if you win and the reserve is met. Review the listing and arrange any inspection before bidding.</p>
           {pendingKey ? null : !canBid ? (

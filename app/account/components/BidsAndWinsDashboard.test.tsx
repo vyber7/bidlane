@@ -58,7 +58,7 @@ describe("following Real-time updates", () => {
       id: "active", model: "Cayman", currentBid: 12000, highestBidderId: "buyer",
       auctionStartsAt: new Date(now - 3_600_000), auctionEndsAt: new Date(now + 3_600_000),
     }),
-  }], "buyer", now);
+  }], "buyer");
   const tab = (name: RegExp) => screen.getByRole("tab", { name });
   const stat = (label: string) => screen.getByText(label, { selector: "div" }).parentElement!.textContent;
   const end = (result: "SOLD" | "RESERVE_NOT_MET") => act(() =>
@@ -99,6 +99,48 @@ describe("following Real-time updates", () => {
   });
 });
 
+describe("standing on first render and after Real-time updates", () => {
+  const now = Date.now();
+  // Each render uses its own Listing id, so the two never share an Auction view.
+  const summaries = (listing: Partial<ReturnType<typeof makeListing>>, id = "car") => buildBidSummaries([{
+    id: "bid", listingId: id, userId: "buyer", amount: 12000, createdAt: new Date("2026-10-14T00:10:00Z"),
+    listing: makeListing({
+      id, model: "Cayman", currentBid: 12000, highestBidderId: "buyer",
+      auctionStartsAt: new Date(now - 3_600_000), auctionEndsAt: new Date(now + 3_600_000), ...listing,
+    }),
+  }], "buyer");
+  const shown = () => {
+    const tabs = screen.getAllByRole("tab").map((element) => element.textContent);
+    const panel = screen.getByRole("tabpanel").textContent;
+    const links = screen.queryAllByRole("link", { name: /Complete Transaction|View Auction/ }).map((link) => link.getAttribute("href"));
+    return { tabs, panel, links };
+  };
+  const ended = (result: "SOLD" | "RESERVE_NOT_MET") => ({ status: "ENDED", result, auctionEndsAt: new Date(now) }) as const;
+
+  it.each([
+    ["live", "active", {}, null],
+    ["won", "wins", ended("SOLD"), "SOLD"],
+    ["past", "past", ended("RESERVE_NOT_MET"), "RESERVE_NOT_MET"],
+  ] as const)("shows a %s Auction the same whether it loaded that way or got there while open", (_, tab, loaded, result) => {
+    window.history.replaceState(null, "", `/account/bids-and-wins?tab=${tab}`);
+    const first = render(<BidsAndWinsDashboard bids={summaries(loaded, `loaded-${tab}`)} currentUserId="buyer" />);
+    const expected = shown();
+    first.unmount();
+
+    render(<BidsAndWinsDashboard bids={summaries({}, `followed-${tab}`)} currentUserId="buyer" />);
+    if (result) act(() => realtime.deliver(`listing:followed-${tab}`, "auction-ended", { auctionEndsAt: new Date(now).toISOString(), result }));
+    const actual = shown();
+    expect({ ...actual, links: actual.links.map((href) => href?.replace("followed", "loaded")) }).toEqual(expected);
+  });
+
+  it("links a won Auction to its transaction handoff", () => {
+    window.history.replaceState(null, "", "/account/bids-and-wins?tab=wins");
+    render(<BidsAndWinsDashboard bids={summaries(ended("SOLD"))} currentUserId="buyer" />);
+    expect(screen.getByRole("heading", { name: "2020 Porsche Cayman" })).toBeDefined();
+    expect(screen.getByRole("link", { name: "Complete Transaction" }).getAttribute("href")).toBe("/account/shipments#transaction-car");
+  });
+});
+
 describe("one Auction view per Listing", () => {
   const now = Date.now();
   const summaries = (listing: Partial<ReturnType<typeof makeListing>>) => buildBidSummaries([{
@@ -107,7 +149,7 @@ describe("one Auction view per Listing", () => {
       id: "active", model: "Cayman", currentBid: 12000, highestBidderId: "buyer",
       auctionStartsAt: new Date(now - 3_600_000), auctionEndsAt: new Date(now + 3_600_000), ...listing,
     }),
-  }], "buyer", now);
+  }], "buyer");
   const tab = (name: RegExp) => screen.getByRole("tab", { name });
 
   it("requests Finalization once for a Closing Auction", () => {

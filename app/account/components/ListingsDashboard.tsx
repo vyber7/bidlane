@@ -1,5 +1,6 @@
 "use client";
 
+import { listingTitle } from "@/domain/listing/listing-display";
 import type { PublicListing } from "@/domain/listing/listing-codec";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -62,7 +63,7 @@ const ListingsDashboard: React.FC<ListingsDashboardProps> = ({
 
   function removeFromWatchlist(listing: PublicListing) {
     if (!watchlistStore) return;
-    const title = `${listing.year} ${listing.make} ${listing.model}`;
+    const title = listingTitle(listing);
     watchUndo.offer(`${title} removed from your Watchlist.`, () => void watchlistStore.set(listing, true));
     // A failed removal reverts in every view, so there is nothing left to undo.
     void watchlistStore.set(listing, false).then((saved) => { if (!saved) watchUndo.dismiss(); });
@@ -76,7 +77,7 @@ const ListingsDashboard: React.FC<ListingsDashboardProps> = ({
   const normalizedQuery = query.trim().toLowerCase();
   const visibleListings = source.filter(({ listing, group }) => {
     const matchesStatus = !statusFilter.group || group === statusFilter.group;
-    const searchable = `${listing.year} ${listing.make} ${listing.model} ${listing.location}`.toLowerCase();
+    const searchable = `${listingTitle(listing)} ${listing.location}`.toLowerCase();
     return matchesStatus && (!normalizedQuery || searchable.includes(normalizedQuery));
   }).map(({ listing }) => listing);
 

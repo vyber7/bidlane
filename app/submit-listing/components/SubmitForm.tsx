@@ -18,6 +18,7 @@ import RecordUploads from "./RecordUploads";
 import VehicleRecords from "@/app/components/VehicleRecords";
 import type { VehicleRecord } from "@/domain/schemas/vehicle-trust";
 import useListingDraft from "./useListingDraft";
+import { listingTitle } from "@/domain/listing/listing-display";
 import PhotoChecklist from "./PhotoChecklist";
 import { initialListingDetails, type DraftPayload, type ListingDraftDTO } from "@/domain/schemas/listing-draft";
 import VehicleHistory from "@/app/components/VehicleHistory";
@@ -105,7 +106,7 @@ export default function SubmitForm({ initialDraft, emailVerified = false }: { in
     { id: "location", label: "Location", placeholder: "City, State…" },
   ];
 
-  const title = `${details.year || ""} ${details.make || ""} ${details.model || ""}`.trim();
+  const title = listingTitle(details);
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-8">
       <div className="mb-6 rounded-xl border border-slate-200 bg-stone-50 p-4">
