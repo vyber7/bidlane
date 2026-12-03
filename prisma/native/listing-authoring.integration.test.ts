@@ -115,9 +115,10 @@ const correct = (
   revision: number,
   data: Partial<ReturnType<typeof validated>> = {},
   coverImage?: string,
+  correctionKey: string = crypto.randomUUID(),
 ) =>
   asUser(user, () =>
-    correction(request({ revision, data: { ...validated(), ...data }, coverImage }), context(id)),
+    correction(request({ revision, correctionKey, data: { ...validated(), ...data }, coverImage }), context(id)),
   );
 const asUser = <T>(user: AuthUser | null, operation: () => T): T =>
   sessions.run(user ? { user: { email: user.email! } } : null, operation);
@@ -906,7 +907,7 @@ describe.skipIf(!url)(
 
         const edited = await correctListing(
           { listingId: listing.id, sellerId: seller.id },
-          { revision: 0, data: { ...validated(), miles: 1200 } },
+          { revision: 0, correctionKey: crypto.randomUUID(), data: { ...validated(), miles: 1200 } },
         );
         expect(edited).toEqual({ ok: true, reviewStatus: "PENDING", reviewRevision: 1 });
         expect(await reviewDetail(listing.id)).toMatchObject({
@@ -943,6 +944,7 @@ describe.skipIf(!url)(
       expect(
         await correctListing(target, {
           revision: 1,
+          correctionKey: crypto.randomUUID(),
           data: { ...validated(), miles: 1200, reservePrice: 50000, vin: "BCNR33-012345", images: [image, detail] },
           coverImage: detail,
         }),
@@ -969,7 +971,7 @@ describe.skipIf(!url)(
         );
       expect((await asUser(null, () => gallery(galleryRequest()))).status).toBe(200);
       expect(
-        await correctListing(target, { revision: 3, data: validated() }),
+        await correctListing(target, { revision: 3, correctionKey: crypto.randomUUID(), data: validated() }),
       ).toEqual({ ok: true, reviewStatus: "PENDING", reviewRevision: 4 });
       expect((await asUser(null, () => gallery(galleryRequest()))).status).toBe(404);
     });
@@ -1048,7 +1050,7 @@ describe.skipIf(!url)(
         openAuction(listing.id),
         correctListing(
           { listingId: listing.id, sellerId: seller.id },
-          { revision: 0, data: { ...validated(), miles: 1200 } },
+          { revision: 0, correctionKey: crypto.randomUUID(), data: { ...validated(), miles: 1200 } },
         ),
       ]);
       expect(opened.status).toBe("fulfilled");
@@ -1104,6 +1106,28 @@ describe.skipIf(!url)(
       const record = (await repositories.listingAuthoring.find(listing.id))!;
       expect([1100, 1200]).toContain(record.miles);
       expect(record.reviewRevision).toBe(1);
+    });
+
+    it("applies a Correction retried concurrently with one key once, and answers every retry with its result", async () => {
+      const listing = await repositories.listingAuthoring.create(seller.id, validated(), new Date());
+      const key = crypto.randomUUID();
+      const responses = await Promise.all([0, 1].map(() => correct(seller, listing.id, 0, { miles: 1200 }, undefined, key)));
+      expect(responses.map((item) => item.status)).toEqual([200, 200]);
+      for (const response of responses)
+        await expect(response.json()).resolves.toEqual({ saved: true, reviewStatus: "PENDING", reviewRevision: 1 });
+      expect(
+        await connection.database.collection("Listing").findOne({ _id: new ObjectId(listing.id) }, { promoteLongs: false }),
+      ).toMatchObject({ miles: Long.fromNumber(1200), reviewRevision: Long.fromNumber(1), lastCorrectionKey: key, lastCorrectionRevision: Long.fromNumber(1) });
+
+      // Once Review moves on, the retry still settles; other content under the key, or a new key, does not apply.
+      expect((await decide(listing.id, 1)).status).toBe(200);
+      const replay = await correct(seller, listing.id, 0, { miles: 1200 }, undefined, key);
+      await expect(replay.json()).resolves.toEqual({ saved: true, reviewStatus: "PENDING", reviewRevision: 1 });
+      const reused = await correct(seller, listing.id, 0, { miles: 1300 }, undefined, key);
+      expect(reused.status).toBe(409);
+      await expect(reused.json()).resolves.toEqual({ error: "This correction key was already used for different changes." });
+      expect((await correct(seller, listing.id, 0, { miles: 1300 })).status).toBe(409);
+      expect(await repositories.listingAuthoring.find(listing.id)).toMatchObject({ miles: 1200, reviewStatus: "APPROVED", reviewRevision: 2 });
     });
 
     it("bounds and filters the review queue, limits history, and projects seller contact safely", async () => {

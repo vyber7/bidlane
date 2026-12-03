@@ -62,6 +62,9 @@ describe("the Listing codec", () => {
       reviewStatus: null,
       reviewRevision: 0,
       reviewNote: null,
+      lastCorrectionKey: null,
+      lastCorrectionDigest: null,
+      lastCorrectionRevision: null,
       isFeatured: false,
       startingBid: null,
       currentBid: null,
@@ -83,6 +86,9 @@ describe("the Listing codec", () => {
       miles: Long.fromNumber(120000),
       views: Long.fromNumber(42),
       reviewRevision: Long.fromNumber(3),
+      lastCorrectionKey: "correction-key-0001",
+      lastCorrectionDigest: "digest",
+      lastCorrectionRevision: Long.fromNumber(3),
       currentBid: Long.fromNumber(15000),
       highestBidderId: bidderId,
       biddersIds: [bidderId],
@@ -97,6 +103,7 @@ describe("the Listing codec", () => {
       miles: 120000,
       views: 42,
       reviewRevision: 3,
+      lastCorrectionRevision: 3,
       currentBid: 15000,
       highestBidderId: bidderId.toHexString(),
       biddersIds: [bidderId.toHexString()],
@@ -107,6 +114,8 @@ describe("the Listing codec", () => {
       year: 1999,
       views: 42,
       reviewRevision: 3,
+      lastCorrectionKey: "correction-key-0001",
+      lastCorrectionRevision: 3,
       currentBid: 15000,
       highestBidderId: bidderId.toHexString(),
       biddersIds: [bidderId.toHexString()],
@@ -125,6 +134,8 @@ describe("the Listing codec", () => {
     ["watchersIds", "not-a-list"],
     ["highestBidderId", ""],
     ["miles", undefined],
+    ["lastCorrectionKey", 7],
+    ["lastCorrectionRevision", 1.5],
   ] as const)("refuses a stored %s of %o, naming the field", (field, value) => {
     expect(() => decodeListing({ ...historical(), [field]: value })).toThrow(
       `Stored Listing has an invalid ${field}`,
@@ -142,7 +153,7 @@ describe("the Listing codec", () => {
   });
 });
 
-const privateFields = ["reservePrice", "watchersIds", "seenIds", "biddersIds", "commenterIds", "commentsIds", "reviewNote", "reviewRevision", "reviewStatus", "endingSoonReminderAt", "futureSecret", ...Object.values(completionFields).flatMap(Object.values)];
+const privateFields = ["reservePrice", "watchersIds", "seenIds", "biddersIds", "commenterIds", "commentsIds", "reviewNote", "reviewRevision", "reviewStatus", "lastCorrectionKey", "lastCorrectionDigest", "lastCorrectionRevision", "endingSoonReminderAt", "futureSecret", ...Object.values(completionFields).flatMap(Object.values)];
 const privateListing = () => ({ ...makeListing({
   reservePrice: 98765, watchersIds: ["watcher-a", "watcher-b"], seenIds: ["private-viewer"],
   biddersIds: ["private-bidder"], commenterIds: ["private-commenter"], commentsIds: ["private-comment"],

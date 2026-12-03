@@ -1,7 +1,6 @@
 "use client";
 
 import type { SellerListing } from "@/domain/listing/listing-codec";
-import axios from "axios";
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CldImage } from "next-cloudinary";
@@ -10,7 +9,7 @@ import { listingSchema, MAX_LISTING_PHOTOS } from "@/domain/schemas/listing";
 import { readVehicleRecords } from "@/domain/schemas/vehicle-trust";
 import { vehicleDisclosureFields, vehicleField, vehicleFields, vehicleSpecificationFields } from "@/domain/listing/vehicle-details";
 import RecordUploads from "@/app/submit-listing/components/RecordUploads";
-import { getApiErrorMessage } from "@/server/platform/api-error";
+import { useClientWrite, type WriteState } from "@/app/hooks/client-write";
 import useUnsavedChangesWarning from "@/app/hooks/useUnsavedChangesWarning";
 import useListingMedia from "@/app/hooks/useListingMedia";
 import UndoNotice from "@/app/components/UndoNotice";
@@ -19,6 +18,11 @@ import type { ReviewStatus } from "@/domain/listing/listing-codec";
 
 /** The PATCH /api/listing/:id success body. */
 type CorrectionSaved = { saved: true; reviewStatus: ReviewStatus; reviewRevision: number };
+
+/** What a Correction sent: the form and media it saves, to mark saved once the write settles. */
+type SentCorrection = { fields: ReturnType<typeof listingFields>; images: string[]; cover: string | undefined; records: ReturnType<typeof readVehicleRecords> };
+
+const uncertainMessage = "We couldn’t confirm whether your changes were saved. Retry the same save to check its result.";
 
 /** The single-line vehicle fields. */
 const inputFields = vehicleFields.filter((field) => field.input === "text" || field.input === "number");
@@ -41,7 +45,12 @@ export default function ListingEditor({ listing }: { listing: SellerListing }) {
   const [base, setBase] = useState(listing);
   const media = useListingMedia({ ...loadedMedia(listing), coverMode: "chosen" });
   const { photos: images, cover, records } = media;
-  const [saving, setSaving] = useState(false);
+  const [correction, write] = useClientWrite<CorrectionSaved>({ failureMessage: "Could not save this listing. Please try again." });
+  const saving = correction.status === "sending";
+  // An uncertain Correction might have committed. Until a retry settles it, the
+  // retry resends exactly what was sent, and no newer Correction is sent.
+  const uncertain = correction.status === "uncertain" || (correction.status === "sending" && correction.replaying);
+  const sent = useRef<SentCorrection | null>(null);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(listing.reviewRevision);
   const [savedReview, setSavedReview] = useState<ReviewStatus | null>(null);
@@ -52,7 +61,6 @@ export default function ListingEditor({ listing }: { listing: SellerListing }) {
   const formRef = useRef<HTMLFormElement>(null);
   const focusInvalidField = useRef(false);
   const id = useId();
-  const busy = useRef(false);
   const router = useRouter();
   const dirty = fieldsChanged || cover !== savedMedia.cover ||
     JSON.stringify(images) !== JSON.stringify(savedMedia.images) ||
@@ -60,7 +68,7 @@ export default function ListingEditor({ listing }: { listing: SellerListing }) {
 
   const outdated = listing.reviewRevision > revision;
   // An upload in progress is a change not yet in the media, so a newer version waits for it too.
-  if (outdated && !dirty && !saving && !media.uploading) {
+  if (outdated && !dirty && !saving && !uncertain && !media.uploading) {
     const loaded = loadedMedia(listing);
     setBase(listing);
     setRevision(listing.reviewRevision);
@@ -98,6 +106,19 @@ export default function ListingEditor({ listing }: { listing: SellerListing }) {
     <span id={errorId(name)} role="alert" className="mt-1 block text-sm font-normal text-rose-700">{fieldErrors[name]}</span>
   );
 
+  function settle(outcome: WriteState<CorrectionSaved>) {
+    if (outcome.status === "rejected") setError(outcome.message);
+    if (outcome.status !== "settled" || !sent.current) return;
+    const { fields, images: savedImages, cover: savedCover, records: savedRecords } = sent.current;
+    setRevision(outcome.result.reviewRevision);
+    setSavedReview(outcome.result.reviewStatus);
+    // The form may have changed since this Correction was sent; those edits stay unsaved.
+    savedFields.current = JSON.stringify(fields);
+    setFieldsChanged(!!formRef.current && JSON.stringify(listingFields(formRef.current)) !== savedFields.current);
+    setSavedMedia({ images: savedImages, cover: savedCover, records: savedRecords });
+    router.refresh();
+  }
+
   function clearFieldErrors(name: string) {
     setFieldErrors((current) => {
       const errors = Object.entries(current);
@@ -117,7 +138,7 @@ export default function ListingEditor({ listing }: { listing: SellerListing }) {
       }
     }} onSubmit={async (event) => {
       event.preventDefault();
-      if (busy.current || media.uploading) return;
+      if (write.state.status === "sending" || uncertain || media.uploading) return;
       const fields = listingFields(event.currentTarget);
       const parsed = listingSchema.safeParse({ ...fields, images, vehicleRecords: records });
       setError(""); setSavedReview(null);
@@ -132,17 +153,11 @@ export default function ListingEditor({ listing }: { listing: SellerListing }) {
         return;
       }
       setFieldErrors({});
-      busy.current = true; setSaving(true);
-      try {
-        const { data: saved } = await axios.patch<CorrectionSaved>(`/api/listing/${listing.id}`, { revision, data: parsed.data, coverImage: cover });
-        setRevision(saved.reviewRevision);
-        setSavedReview(saved.reviewStatus);
-        savedFields.current = JSON.stringify(fields);
-        setFieldsChanged(false);
-        setSavedMedia({ images, cover, records });
-        router.refresh();
-      } catch (error) { setError(getApiErrorMessage(error, "Could not save this listing. Please try again.")); }
-      finally { busy.current = false; setSaving(false); }
+      sent.current = { fields, images, cover, records };
+      settle(await write.send({
+        method: "patch", url: `/api/listing/${listing.id}`, key: { field: "correctionKey" },
+        body: { revision, data: parsed.data, coverImage: cover },
+      }));
     }}>
       <fieldset disabled={saving} className="min-w-0 space-y-5">
         <legend className="sr-only">Listing corrections</legend>
@@ -212,12 +227,13 @@ export default function ListingEditor({ listing }: { listing: SellerListing }) {
             else clearFieldErrors("images");
           }}>Add Photos</AuthorizedUploadButton>
         </div>
-        <button type="submit" disabled={media.uploading} aria-describedby={media.uploading ? `${id}-upload-wait` : undefined} className="rounded-lg bg-slate-950 px-5 py-3 text-sm font-bold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 disabled:opacity-50">{saving ? "Saving…" : "Save & Submit for Review"}</button>
+        {uncertain ? <button type="button" disabled={saving} onClick={async () => settle(await write.retry())} className="rounded-lg bg-slate-950 px-5 py-3 text-sm font-bold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 disabled:opacity-50">{saving ? "Saving…" : "Retry Same Save"}</button>
+        : <button type="submit" disabled={media.uploading} aria-describedby={media.uploading ? `${id}-upload-wait` : undefined} className="rounded-lg bg-slate-950 px-5 py-3 text-sm font-bold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 disabled:opacity-50">{saving ? "Saving…" : "Save & Submit for Review"}</button>}
       </fieldset>
       <p id={`${id}-upload-wait`} role="status" className="mt-4 text-sm font-semibold text-slate-700 empty:mt-0">{media.uploading ? "Uploading… Wait for your uploads to finish before saving." : ""}</p>
       {savedReview && savedIsCurrent && <p role="status" className="mt-4 text-sm font-semibold text-slate-700">Saved. Review status: {reviewLabel({ reviewStatus: savedReview })}. Buyers can&apos;t see this listing until it is approved.</p>}
       {outdated && dirty && <p role="status" className="mt-4 text-sm font-semibold text-slate-700">This listing changed since you started editing. Your unsaved changes are still here but can&apos;t be saved. Copy what you need, then reload the page.</p>}
-      {(error || fieldErrors[""]) && <p role="alert" className="mt-4 text-sm text-rose-700">{error || fieldErrors[""]}</p>}
+      {(error || uncertain || fieldErrors[""]) && <p role="alert" className="mt-4 text-sm text-rose-700">{uncertain ? uncertainMessage : error || fieldErrors[""]}</p>}
     </form>
   </details>;
 }

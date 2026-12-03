@@ -790,6 +790,27 @@
                   "kind": "scalar"
                 }
               },
+              "lastCorrectionDigest": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/string@1",
+                  "kind": "scalar"
+                }
+              },
+              "lastCorrectionKey": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/string@1",
+                  "kind": "scalar"
+                }
+              },
+              "lastCorrectionRevision": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/int64Number@1",
+                  "kind": "scalar"
+                }
+              },
               "location": {
                 "nullable": false,
                 "type": {
@@ -1141,6 +1162,15 @@
                 },
                 "lastCommentAt": {
                   "field": "lastCommentAt"
+                },
+                "lastCorrectionDigest": {
+                  "field": "lastCorrectionDigest"
+                },
+                "lastCorrectionKey": {
+                  "field": "lastCorrectionKey"
+                },
+                "lastCorrectionRevision": {
+                  "field": "lastCorrectionRevision"
                 },
                 "location": {
                   "field": "location"
@@ -2503,6 +2533,24 @@
                         "date"
                       ]
                     },
+                    "lastCorrectionDigest": {
+                      "bsonType": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "lastCorrectionKey": {
+                      "bsonType": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "lastCorrectionRevision": {
+                      "bsonType": [
+                        "null",
+                        "long"
+                      ]
+                    },
                     "location": {
                       "bsonType": "string"
                     },
@@ -3263,7 +3311,7 @@
         "kind": "mongo-database"
       }
     },
-    "storageHash": "55a32b7b0129bbcdf3a0ebe1d3b85b43bae542bc335e3ef18519e054369ea109"
+    "storageHash": "f03bafe49b223932a205abd2ad22799f60e28b379c9c855b86c7476bf1fea781"
   },
   "execution": {
     "executionHash": "cae9bf47fa46800937a10e07ab2b7ad0c63254bebba7fc85b4557c02a75d1df4",

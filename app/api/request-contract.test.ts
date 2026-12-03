@@ -73,7 +73,7 @@ const endpoints: Record<string, Endpoint> = {
   "PATCH listing-drafts/[id]": write("user", { revision: 1, saveKey, payload: emptyDraftPayload }),
   "DELETE listing-drafts/[id]": write("user", { revision: 1 }),
   "POST listing-view": write("none", { listingId }),
-  "PATCH listing/[id]": write("user", { revision: 1, data: correctionDetails, coverImage: correctionPhoto }),
+  "PATCH listing/[id]": write("user", { revision: 1, correctionKey: "correction-key-0001", data: correctionDetails, coverImage: correctionPhoto }),
   "GET listing/[id]/completion": read("user"),
   "PATCH listing/[id]/completion": write("user", { step: "payment", completed: true }),
   "POST new-listing": write("user", { draftId: listingId, revision: 1 }),

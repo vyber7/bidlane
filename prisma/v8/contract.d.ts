@@ -17,7 +17,7 @@ import type {
 } from '@prisma/orm-mongo/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'55a32b7b0129bbcdf3a0ebe1d3b85b43bae542bc335e3ef18519e054369ea109'>;
+  StorageHashBase<'f03bafe49b223932a205abd2ad22799f60e28b379c9c855b86c7476bf1fea781'>;
 export type ExecutionHash =
   ExecutionHashBase<'cae9bf47fa46800937a10e07ab2b7ad0c63254bebba7fc85b4557c02a75d1df4'>;
 export type ProfileHash =
@@ -156,6 +156,9 @@ export namespace Models {
     isFeatured: FieldOutputTypes['__unbound__']['Listing']['isFeatured'];
     knownFlaws: FieldOutputTypes['__unbound__']['Listing']['knownFlaws'];
     lastCommentAt: FieldOutputTypes['__unbound__']['Listing']['lastCommentAt'];
+    lastCorrectionDigest: FieldOutputTypes['__unbound__']['Listing']['lastCorrectionDigest'];
+    lastCorrectionKey: FieldOutputTypes['__unbound__']['Listing']['lastCorrectionKey'];
+    lastCorrectionRevision: FieldOutputTypes['__unbound__']['Listing']['lastCorrectionRevision'];
     location: FieldOutputTypes['__unbound__']['Listing']['location'];
     make: FieldOutputTypes['__unbound__']['Listing']['make'];
     miles: FieldOutputTypes['__unbound__']['Listing']['miles'];
@@ -542,6 +545,13 @@ type ContractBase = Omit<
                     readonly isFeatured: { readonly bsonType: 'bool' };
                     readonly knownFlaws: { readonly bsonType: readonly ['null', 'string'] };
                     readonly lastCommentAt: { readonly bsonType: readonly ['null', 'date'] };
+                    readonly lastCorrectionDigest: {
+                      readonly bsonType: readonly ['null', 'string'];
+                    };
+                    readonly lastCorrectionKey: { readonly bsonType: readonly ['null', 'string'] };
+                    readonly lastCorrectionRevision: {
+                      readonly bsonType: readonly ['null', 'long'];
+                    };
                     readonly location: { readonly bsonType: 'string' };
                     readonly make: { readonly bsonType: 'string' };
                     readonly miles: { readonly bsonType: 'long' };
@@ -1358,6 +1368,18 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/date@1' };
               };
+              readonly lastCorrectionDigest: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/string@1' };
+              };
+              readonly lastCorrectionKey: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/string@1' };
+              };
+              readonly lastCorrectionRevision: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/int64Number@1' };
+              };
               readonly location: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/string@1' };
@@ -1557,6 +1579,9 @@ type ContractBase = Omit<
                 readonly isFeatured: { readonly field: 'isFeatured' };
                 readonly knownFlaws: { readonly field: 'knownFlaws' };
                 readonly lastCommentAt: { readonly field: 'lastCommentAt' };
+                readonly lastCorrectionDigest: { readonly field: 'lastCorrectionDigest' };
+                readonly lastCorrectionKey: { readonly field: 'lastCorrectionKey' };
+                readonly lastCorrectionRevision: { readonly field: 'lastCorrectionRevision' };
                 readonly location: { readonly field: 'location' };
                 readonly make: { readonly field: 'make' };
                 readonly miles: { readonly field: 'miles' };
