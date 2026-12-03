@@ -1,6 +1,5 @@
 import type { PublicListing } from "@/domain/listing/listing-codec";
 import { auctionGroup, auctionPhase, auctionPrice, type AuctionGroup } from "./auction-lifecycle";
-import { describeAuction } from "./auction-display";
 
 export const inventoryTabs = ["LIVE", "NO_RESERVE", "UPCOMING", "ENDED"] as const;
 export type InventoryTab = (typeof inventoryTabs)[number];
@@ -79,11 +78,14 @@ export function countInventoryTabs(listings: readonly PublicListing[]) {
   } satisfies Record<InventoryTab, number>;
 }
 
+/** Featured priority after Auctions accepting bids, by Auction group. */
+const featuredGroupRank = { live: 1, upcoming: 2, results: 3 } as const satisfies Record<AuctionGroup, number>;
+
 /** Featured priority: accepting bids, then other Live (Closing or blocked), then Upcoming, then Results. */
 function featuredRank(listing: PublicListing, now: number) {
-  const display = describeAuction(listing, auctionPhase(listing, now), null);
-  if (display.action === "place-bid") return 0;
-  return { live: 1, upcoming: 2, results: 3 }[display.group];
+  const phase = auctionPhase(listing, now);
+  if (phase.phase === "open" && phase.bidding.accepting) return 0;
+  return featuredGroupRank[auctionGroup(listing)];
 }
 
 /**
