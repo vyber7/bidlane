@@ -13,9 +13,12 @@ import {
   emailPolicy,
   endingSoonNotifications,
   outbidNotifications,
+  notificationEmailVerdict,
   policiesByKind,
+  type EmailedListing,
   type NotificationDraft,
 } from "./notifications";
+import type { NotificationEmail } from "./outbid-email";
 
 describe("notification events", () => {
   it("alerts only the displaced bidder, without a self-outbid or first-bid alert", () => {
@@ -186,5 +189,91 @@ describe("notification email policies", () => {
     expect(emailPolicy(endingSoon.kind)!.email(makeListing(), delivery).subject).toBe(
       "Auction ending soon — 2020 Porsche 911",
     );
+  });
+});
+
+describe("whether a Notification email is still worth sending", () => {
+  const delivery = { from: "alerts@example.com", origin: "https://bidlane.example" };
+  const recipient = { email: "buyer@example.com", outbidEmailsEnabled: true, endingSoonEmailsEnabled: true };
+  const notification = (overrides: Partial<Parameters<typeof notificationEmailVerdict>[0]> = {}) => ({
+    userId: "buyer",
+    kind: "bid" as const,
+    read: false,
+    savedEmail: null,
+    recipient,
+    ...overrides,
+  });
+  const listing = makeListing({ highestBidderId: "rival" });
+  const verdict = (overrides: Partial<Parameters<typeof notificationEmailVerdict>[0]> = {}, emailed: EmailedListing | null = listing) =>
+    notificationEmailVerdict(notification(overrides), emailed, delivery, auctionNow);
+
+  it("builds a first outbid email under the outbid namespace", () => {
+    expect(verdict()).toEqual({
+      send: true,
+      namespace: "outbid",
+      email: expect.objectContaining({ to: ["buyer@example.com"], subject: "You’ve been outbid — 2020 Porsche 911" }),
+    });
+  });
+
+  it("skips a Notification whose kind is never emailed", () => {
+    expect(verdict({ kind: "comment" })).toEqual({ send: false, reason: "not_emailable" });
+  });
+
+  it.each([
+    ["the recipient is gone", { recipient: null }],
+    ["the recipient has no address", { recipient: { ...recipient, email: null } }],
+    ["outbid emails are off", { recipient: { ...recipient, outbidEmailsEnabled: false } }],
+  ])("skips an outbid email when %s", (_, overrides) => {
+    expect(verdict(overrides)).toEqual({ send: false, reason: "email_disabled_or_missing" });
+  });
+
+  it("checks each kind's own preference", () => {
+    const outbidOff = { recipient: { ...recipient, outbidEmailsEnabled: false } };
+    expect(verdict({ ...outbidOff, kind: "auction" })).toMatchObject({ send: true, namespace: "ending-soon" });
+    expect(verdict({ kind: "auction", recipient: { ...recipient, endingSoonEmailsEnabled: false } })).toEqual({
+      send: false,
+      reason: "email_disabled_or_missing",
+    });
+  });
+
+  it("checks the preference on a retry too", () => {
+    const savedEmail = verdict().send ? (verdict() as { email: NotificationEmail }).email : null;
+    expect(verdict({ savedEmail, recipient: { ...recipient, outbidEmailsEnabled: false } })).toEqual({
+      send: false,
+      reason: "email_disabled_or_missing",
+    });
+  });
+
+  it("reuses the saved email on a retry, even once the Listing has changed", () => {
+    const savedEmail = { from: "old@example.com", to: ["buyer@example.com"], subject: "Saved", text: "Saved", html: "Saved" };
+    expect(verdict({ savedEmail, read: true }, makeListing({ highestBidderId: "buyer", currentBid: 99_999 }))).toEqual({
+      send: true,
+      namespace: "outbid",
+      email: savedEmail,
+    });
+  });
+
+  it("skips a retry whose recipient changed their address", () => {
+    const savedEmail = { from: "alerts@example.com", to: ["old@example.com"], subject: "Saved", text: "Saved", html: "Saved" };
+    expect(verdict({ savedEmail })).toEqual({ send: false, reason: "recipient_changed" });
+  });
+
+  it.each([
+    ["first attempt", null],
+    ["retry", { from: "alerts@example.com", to: ["buyer@example.com"], subject: "Saved", text: "Saved", html: "Saved" }],
+  ])("skips a %s once the deadline has passed or the Listing is gone", (_, savedEmail) => {
+    for (const kind of ["bid", "auction"] as const) {
+      expect(verdict({ kind, savedEmail }, makeListing({ auctionEndsAt: auctionNow }))).toEqual({
+        send: false,
+        reason: "alert_no_longer_relevant",
+      });
+      expect(verdict({ kind, savedEmail }, null)).toEqual({ send: false, reason: "alert_no_longer_relevant" });
+    }
+  });
+
+  it("skips a read ending-soon reminder, on a retry too", () => {
+    const savedEmail = { from: "alerts@example.com", to: ["buyer@example.com"], subject: "Saved", text: "Saved", html: "Saved" };
+    expect(verdict({ kind: "auction", read: true })).toEqual({ send: false, reason: "alert_no_longer_relevant" });
+    expect(verdict({ kind: "auction", read: true, savedEmail })).toEqual({ send: false, reason: "alert_no_longer_relevant" });
   });
 });

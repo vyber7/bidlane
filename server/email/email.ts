@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { EmailDelivery } from "@/domain/email/email-outbox";
 import type { EmailAdapter, EmailMessage } from "./email-adapter";
 import { resendEmailAdapter } from "./resend-email";
 
@@ -45,7 +46,7 @@ function linkOrigin() {
  * Callers check this before claiming work, so nothing is queued or claimed
  * while email is not configured.
  */
-export function getEmailConfiguration() {
+export function getEmailConfiguration(): EmailDelivery | null {
   const from = emailSender();
   const origin = linkOrigin();
   if (!from || !origin) return null;

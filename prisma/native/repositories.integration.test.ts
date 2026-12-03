@@ -295,7 +295,9 @@ describe.skipIf(!url)(
         usedAt: null,
       });
       expect(jobs).toHaveLength(1);
-      const job = await repositories.recoveryEmails.find(jobs[0].id);
+      const job = await connection.database
+        .collection<{ _id: string }>("RecoveryEmail")
+        .findOne({ _id: jobs[0].id });
       expect(job).toMatchObject({
         status: "PENDING",
         attempts: 0,
@@ -304,7 +306,7 @@ describe.skipIf(!url)(
         resetId: id,
         nonce: record!.nonce,
       });
-      expect(job?.createdAt).toBeInstanceOf(Date);
+      expect((job as { createdAt?: unknown } | null)?.createdAt).toBeInstanceOf(Date);
       expect(
         await connection.database
           .collection<{ _id: string }>("PasswordReset")
@@ -434,42 +436,48 @@ describe.skipIf(!url)(
         nonce: "nonce",
         nextAttemptAt: now,
       });
+      const lease = (at: Date, token: string) => ({
+        now: at,
+        token,
+        lockedUntil: new Date(at.getTime() + 120_000),
+      });
       const claims = await Promise.all(
         Array.from({ length: 20 }, (_, i) =>
-          repositories.recoveryEmails.claim("mail-job", now, `worker-${i}`),
+          repositories.recoveryEmails.claim("mail-job", lease(now, `worker-${i}`)),
         ),
       );
       expect(claims.reduce((sum, result) => sum + result.count, 0)).toBe(1);
-      const first = await repositories.recoveryEmails.find("mail-job");
-      expect(first?.attempts).toBe(1);
+      const first = await connection.database
+        .collection<{ _id: string; lockToken: string }>("RecoveryEmail")
+        .findOne({ _id: "mail-job" });
+      expect(
+        await repositories.recoveryEmails.findLeased("mail-job", first!.lockToken),
+      ).toMatchObject({ attempts: 1, savedEmail: null });
       expect(
         (
           await repositories.recoveryEmails.claim(
             "mail-job",
-            new Date(now.getTime() + 120001),
-            "replacement-worker",
+            lease(new Date(now.getTime() + 120001), "replacement-worker"),
           )
         ).count,
       ).toBe(1);
+      const sent = { status: "SENT" as const, sentAt: now, providerId: "p" };
       expect(
-        (
-          await repositories.recoveryEmails.finish(
-            "mail-job",
-            first!.lockToken!,
-            { status: "SENT" },
-          )
-        ).count,
+        await repositories.recoveryEmails.findLeased("mail-job", first!.lockToken),
+      ).toBeNull();
+      expect(
+        (await repositories.recoveryEmails.finish("mail-job", first!.lockToken, sent))
+          .count,
       ).toBe(0);
       expect(
-        (
-          await repositories.recoveryEmails.finish(
-            "mail-job",
-            "replacement-worker",
-            { status: "SENT" },
-          )
-        ).count,
+        (await repositories.recoveryEmails.finish("mail-job", "replacement-worker", sent))
+          .count,
       ).toBe(1);
-      expect(await repositories.recoveryEmails.find("mail-job")).toMatchObject({
+      expect(
+        await connection.database
+          .collection<{ _id: string }>("RecoveryEmail")
+          .findOne({ _id: "mail-job" }),
+      ).toMatchObject({
         status: "SENT",
         attempts: 2,
         lockedUntil: null,

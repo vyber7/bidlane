@@ -6,6 +6,7 @@ import type { ListingField } from "@/domain/listing/listing-codec";
 import { auctionPhase } from "@/domain/auction/auction-lifecycle";
 import { listingTitle } from "@/domain/listing/listing-display";
 import { buildOutbidEmail, type NotificationEmail } from "@/domain/notifications/outbid-email";
+import type { EmailDelivery } from "@/domain/email/email-outbox";
 
 type Vehicle = Pick<Listing, "id" | "year" | "make" | "model" | "userId">;
 export type NotificationDraft = Omit<
@@ -202,7 +203,7 @@ export interface NotificationEmailPolicy {
   /** The email for this recipient. */
   email(
     listing: EmailedListing,
-    delivery: { from: string; origin: string; to: string },
+    delivery: EmailDelivery & { to: string },
   ): NotificationEmail;
 }
 
@@ -258,4 +259,54 @@ const emailPolicies = policiesByKind(Object.values(emailedNotifications));
 /** The email policy a Notification kind owns, or null when it is never emailed. */
 export function emailPolicy(kind: NotificationKind | null): NotificationEmailPolicy | null {
   return (kind && emailPolicies.get(kind)) ?? null;
+}
+
+/** What the Notification email kind reads about one Notification on each delivery attempt. */
+export interface EmailedNotification {
+  userId: string;
+  kind: NotificationKind | null;
+  /** The recipient has read the Notification. */
+  read: boolean;
+  /** The exact email saved before the first send, or null before then. */
+  savedEmail: NotificationEmail | null;
+  /** The recipient as they are now, or null when their account is gone. */
+  recipient: ({ email: string | null } & Record<EmailPreference, boolean>) | null;
+}
+
+/** Why a Notification email was not sent. */
+export type NotificationSkipReason =
+  | "not_emailable"
+  | "email_disabled_or_missing"
+  | "recipient_changed"
+  | "alert_no_longer_relevant";
+
+export type NotificationEmailVerdict =
+  | { send: false; reason: NotificationSkipReason }
+  | { send: true; namespace: string; email: NotificationEmail };
+
+/**
+ * Whether a Notification email is still worth sending now, and the email to
+ * send. Asked on every attempt. A retry sends the saved email unchanged, since
+ * the provider may already have accepted it, but its preference, recipient and
+ * relevance are still checked.
+ */
+export function notificationEmailVerdict(
+  notification: EmailedNotification,
+  listing: EmailedListing | null,
+  delivery: EmailDelivery,
+  now: Date,
+): NotificationEmailVerdict {
+  const policy = emailPolicy(notification.kind);
+  if (!policy) return { send: false, reason: "not_emailable" };
+  const { recipient, savedEmail } = notification;
+  if (!recipient?.email || recipient[policy.preference] === false)
+    return { send: false, reason: "email_disabled_or_missing" };
+  if (savedEmail && savedEmail.to[0] !== recipient.email) return { send: false, reason: "recipient_changed" };
+  const attempt = { userId: notification.userId, read: notification.read, retry: savedEmail !== null };
+  if (!listing || !policy.isRelevant(listing, attempt, now)) return { send: false, reason: "alert_no_longer_relevant" };
+  return {
+    send: true,
+    namespace: policy.namespace,
+    email: savedEmail ?? policy.email(listing, { ...delivery, to: recipient.email }),
+  };
 }
