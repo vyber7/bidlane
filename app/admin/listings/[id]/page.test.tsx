@@ -9,6 +9,7 @@ vi.mock("@/app/listing/[id]/components/CoverImage", () => ({ default: () => null
 vi.mock("@/app/listing/[id]/components/Gallery", () => ({ default: () => null }));
 vi.mock("./ReviewForm", () => ({ default: () => null }));
 import ReviewPage from "./page";
+import { vehicleFactsIn } from "@/app/test/vehicle-facts";
 
 const id = "abcdef0123456789abcdef01";
 
@@ -44,6 +45,30 @@ describe("admin listing review page", () => {
     expect(text).toContain("Nov 24, 2026, 11:30 PM UTC · Revision 1");
     expect(text).not.toContain("2026-11-24T23:30:00.000Z");
   });
+  it("lists the same vehicle facts as the Listing page, with the Reserve after the VIN", async () => {
+    mocks.review.mockResolvedValue({ ok: true, listing: listingReview({ miles: 42000, vin: "WP0ZZZ99ZTS392124", transmission: "Manual", drivetrain: "Rear-wheel drive", titleStatus: "Clean" }) });
+    expect(vehicleFactsIn(renderToStaticMarkup(await ReviewPage({ params: Promise.resolve({ id }) })))).toEqual([
+      ["Mileage", "42,000 miles"],
+      ["Location", "Austin, TX"],
+      ["VIN / chassis", "WP0ZZZ99ZTS392124"],
+      ["Reserve", "$1,250,000"],
+      ["Transmission", "Manual"],
+      ["Drivetrain", "Rear-wheel drive"],
+      ["Title status", "Clean"],
+    ]);
+  });
+
+  it("reads a missing Reserve as no reserve and other missing optional facts as not provided", async () => {
+    mocks.review.mockResolvedValue({ ok: true, listing: listingReview({ vin: "  ", reservePrice: null }) });
+    expect(vehicleFactsIn(renderToStaticMarkup(await ReviewPage({ params: Promise.resolve({ id }) }))).slice(2)).toEqual([
+      ["VIN / chassis", "Not provided"],
+      ["Reserve", "No reserve"],
+      ["Transmission", "Not provided"],
+      ["Drivetrain", "Not provided"],
+      ["Title status", "Not provided"],
+    ]);
+  });
+
   it.each([["signed-out", "redirect:/signin"], ["not-admin", "not-found"], ["not-found", "not-found"]])("answers a %s refusal with %s", async (reason, outcome) => {
     mocks.redirect.mockImplementation((path: string) => { throw new Error(`redirect:${path}`); });
     mocks.review.mockResolvedValue({ ok: false, reason });
