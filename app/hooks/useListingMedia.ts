@@ -139,7 +139,7 @@ export default function useListingMedia({ photos, cover, records, coverMode }: {
       : { ...now, records: insertAt(now.records, Math.min(index, now.records.length), record) });
   }, [change, offerUndo]);
 
-  /** Replaces the media with a newly loaded version, such as a newer Listing revision, and ends any pending undo. */
+  /** Replaces the media with a newly loaded version, such as the Listing's newer revision version after a save, and ends any pending undo. */
   const reset = useCallback((loaded: { photos: string[]; cover?: string; records: VehicleRecord[] }) => {
     dismiss();
     apply(() => ({ photos: loaded.photos, records: loaded.records, cover: coverFor(coverMode, loaded.photos, loaded.cover) }));
