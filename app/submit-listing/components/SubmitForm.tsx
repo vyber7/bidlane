@@ -3,7 +3,7 @@
 
 import { useForm, useWatch } from "react-hook-form";
 import toast from "react-hot-toast";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { CldImage } from "next-cloudinary";
 import AuthorizedUploadButton from "@/app/components/AuthorizedUploadButton";
 import Link from "next/link";
@@ -59,11 +59,15 @@ export default function SubmitForm({ initialDraft, emailVerified = false }: { in
   });
   const watched = useWatch({ control });
   const payload: DraftPayload = { details: { ...initialListingDetails, ...watched }, images, vehicleRecords: records, photoChecklist, step };
-  const draft = useListingDraft(payload, initialDraft, isLoading);
-  const saveDisabled = isLoading || draft.saving || draft.submissionUncertain || draft.status === "conflict";
+  // Autosave and every save wait until the upload batch has finished, so no uploaded file is left out.
+  const draft = useListingDraft(payload, initialDraft, isLoading || media.uploading);
+  const saveDisabled = isLoading || media.uploading || draft.saving || draft.submissionUncertain || draft.status === "conflict";
+  const uploadReasonId = useId();
+  const waitForUpload = media.uploading ? { "aria-describedby": uploadReasonId } : {};
   const snapshot = (): DraftPayload => ({ ...payload, details: getValues() });
 
   async function saveDraft(exit = false) {
+    if (media.uploading) return;
     if (exit) setIsLoading(true);
     try {
       await draft.save(snapshot());
@@ -74,7 +78,7 @@ export default function SubmitForm({ initialDraft, emailVerified = false }: { in
   const changeStep = (next: number) => { setError(""); setStep(next); };
 
   async function submitListing() {
-    if (submitting.current || !emailVerified) return;
+    if (submitting.current || !emailVerified || media.uploading) return;
     const next = snapshot();
     if (!draft.submissionUncertain) {
       const validationError = validationMessage(listingSchema, { ...next.details, images: next.images, vehicleRecords: next.vehicleRecords });
@@ -111,10 +115,11 @@ export default function SubmitForm({ initialDraft, emailVerified = false }: { in
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p role="status" className="text-sm font-semibold text-slate-700">{draft.saving ? "Saving Draft…" : draft.dirty ? "Unsaved changes" : draft.status === "saved" ? "Draft saved" : "Private listing draft"}</p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={saveDisabled} onClick={() => void saveDraft()} className={secondary}>Save Draft</button>
-            <button type="button" disabled={saveDisabled} onClick={() => void saveDraft(true)} className={secondary}>Save & Exit</button>
+            <button type="button" disabled={saveDisabled} {...waitForUpload} onClick={() => void saveDraft()} className={secondary}>Save Draft</button>
+            <button type="button" disabled={saveDisabled} {...waitForUpload} onClick={() => void saveDraft(true)} className={secondary}>Save & Exit</button>
           </div>
         </div>
+        <p id={uploadReasonId} role="status" className="mt-2 text-sm font-semibold text-amber-900 empty:mt-0">{media.uploading ? "Uploading… Wait for your uploads to finish before saving or submitting." : ""}</p>
         <p className="mt-2 text-xs leading-5 text-slate-500">Changes save automatically. Wait for “Draft saved” before leaving, or use Save & exit. Drafts aren’t listed publicly; find them in Account → Listings.</p>
         {draft.submissionUncertain && (
           <div className="mt-3">
@@ -234,7 +239,7 @@ export default function SubmitForm({ initialDraft, emailVerified = false }: { in
           </div>
         </article>
         {!emailVerified && <p className="mt-5 text-sm text-amber-900">Your draft can be saved now. <Link href="/account/profile" className="font-bold underline">Verify your email</Link> before submitting.</p>}
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-slate-500">Ready? Submit to create your listing.</p><button type="button" disabled={isLoading || !emailVerified || draft.submissionUncertain || draft.status === "conflict"} onClick={submitListing} className={primary}>{isLoading ? "Submitting…" : "Submit Listing"}</button></div>
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-slate-500">Ready? Submit to create your listing.</p><button type="button" disabled={isLoading || media.uploading || !emailVerified || draft.submissionUncertain || draft.status === "conflict"} {...waitForUpload} onClick={submitListing} className={primary}>{isLoading ? "Submitting…" : "Submit Listing"}</button></div>
       </>}
       </fieldset>
     </div>

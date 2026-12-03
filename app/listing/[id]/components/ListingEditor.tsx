@@ -61,7 +61,8 @@ export default function ListingEditor({ listing }: { listing: SellerListing }) {
     JSON.stringify(records) !== JSON.stringify(savedMedia.records);
 
   const outdated = listing.reviewRevision > revision;
-  if (outdated && !dirty && !saving) {
+  // An upload in progress is a change not yet in the media, so a newer version waits for it too.
+  if (outdated && !dirty && !saving && !media.uploading) {
     const loaded = loadedMedia(listing);
     setBase(listing);
     setRevision(listing.reviewRevision);
@@ -118,7 +119,7 @@ export default function ListingEditor({ listing }: { listing: SellerListing }) {
       }
     }} onSubmit={async (event) => {
       event.preventDefault();
-      if (busy.current) return;
+      if (busy.current || media.uploading) return;
       const fields = listingFields(event.currentTarget);
       const parsed = listingSchema.safeParse({ ...fields, images, vehicleRecords: records });
       setError(""); setSavedReview(null);
@@ -211,8 +212,9 @@ export default function ListingEditor({ listing }: { listing: SellerListing }) {
             else clearFieldErrors("images");
           }}>Add Photos</AuthorizedUploadButton>
         </div>
-        <button type="submit" className="rounded-lg bg-slate-950 px-5 py-3 text-sm font-bold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 disabled:opacity-50">{saving ? "Saving…" : "Save & Submit for Review"}</button>
+        <button type="submit" disabled={media.uploading} aria-describedby={media.uploading ? `${id}-upload-wait` : undefined} className="rounded-lg bg-slate-950 px-5 py-3 text-sm font-bold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 disabled:opacity-50">{saving ? "Saving…" : "Save & Submit for Review"}</button>
       </fieldset>
+      <p id={`${id}-upload-wait`} role="status" className="mt-4 text-sm font-semibold text-slate-700 empty:mt-0">{media.uploading ? "Uploading… Wait for your uploads to finish before saving." : ""}</p>
       {savedReview && savedIsCurrent && <p role="status" className="mt-4 text-sm font-semibold text-slate-700">Saved. Review status: {reviewLabel({ reviewStatus: savedReview })}. Buyers can&apos;t see this listing until it is approved.</p>}
       {outdated && dirty && <p role="status" className="mt-4 text-sm font-semibold text-slate-700">This listing changed since you started editing. Your unsaved changes are still here but can&apos;t be saved. Copy what you need, then reload the page.</p>}
       {(error || fieldErrors[""]) && <p role="alert" className="mt-4 text-sm text-rose-700">{error || fieldErrors[""]}</p>}

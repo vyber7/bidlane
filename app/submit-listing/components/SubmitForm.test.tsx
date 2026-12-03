@@ -395,3 +395,93 @@ describe("listing media in the Draft form", () => {
     expect(screen.getByRole("img", { name: /cover photo$/ }).dataset.src).toBe(cloudinary("a.jpg"));
   });
 });
+
+/** Expects the button to be disabled and described by a visible reason inside a live region. */
+function expectWaitingForUpload(name: string) {
+  const button = screen.getByRole("button", { name });
+  expect(button).toHaveProperty("disabled", true);
+  const reason = document.getElementById(button.getAttribute("aria-describedby") ?? "");
+  expect(reason?.textContent).toMatch(/wait.*upload/i);
+  expect(reason?.closest("[role=status], [aria-live]")).not.toBeNull();
+}
+
+describe("saving the Draft while an upload is in progress", () => {
+  const onPhotoStep: ListingDraftDTO = {
+    ...reviewedDraft,
+    payload: { ...reviewedDraft.payload, step: 2, vehicleRecords: [{ label: "Receipt", url: cloudinary("receipt.pdf") }] },
+  };
+
+  it("holds Save Draft and Save & Exit until the upload finishes, then saves the uploaded photo", async () => {
+    render(<SubmitForm emailVerified initialDraft={onPhotoStep} />);
+    holdUploads = true;
+    await upload("Add More Photos", "d.jpg");
+    expectWaitingForUpload("Save Draft");
+    expectWaitingForUpload("Save & Exit");
+    await next("Save Draft");
+    expect(mocks.patch).not.toHaveBeenCalled();
+
+    await finishUpload("d.jpg");
+    expect(screen.getByRole("button", { name: "Save Draft" })).toHaveProperty("disabled", false);
+    expect(screen.getByRole("button", { name: "Save & Exit" })).toHaveProperty("disabled", false);
+    await next("Save Draft");
+    expect(mocks.patch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+      payload: expect.objectContaining({ images: [cloudinary("car.jpg"), cloudinary("d.jpg")] }),
+    }));
+  });
+
+  it("makes saving available again when the upload fails", async () => {
+    render(<SubmitForm emailVerified initialDraft={onPhotoStep} />);
+    holdUploads = true;
+    await upload("Upload Vehicle Record", "inspection.pdf");
+    expectWaitingForUpload("Save Draft");
+    await act(async () => heldUploads.shift()!.reject(new Error("Connection lost")));
+    expect(screen.getByRole("button", { name: "Save Draft" })).toHaveProperty("disabled", false);
+    expect(screen.getByRole("button", { name: "Save Draft" }).getAttribute("aria-describedby")).toBeNull();
+  });
+
+  it("holds Submit Listing until an upload started on the photo step finishes", async () => {
+    render(<SubmitForm emailVerified initialDraft={reviewedDraft} />);
+    await next("Edit Photos");
+    holdUploads = true;
+    await upload("Add More Photos", "d.jpg");
+    await next("Preview Listing");
+    expectWaitingForUpload("Submit Listing");
+    await next("Submit Listing");
+    expect(mocks.post).not.toHaveBeenCalledWith("/api/new-listing", expect.anything());
+
+    await finishUpload("d.jpg");
+    await next("Submit Listing");
+    expect(mocks.post).toHaveBeenCalledWith("/api/new-listing", expect.anything());
+    expect(mocks.patch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+      payload: expect.objectContaining({ images: [cloudinary("car.jpg"), cloudinary("d.jpg")] }),
+    }));
+  });
+
+  it("autosaves only once the upload batch has finished", async () => {
+    vi.useFakeTimers();
+    try {
+      render(<SubmitForm emailVerified initialDraft={onPhotoStep} />);
+      holdUploads = true;
+      await upload("Add More Photos", "d.jpg", "e.jpg");
+      fireEvent.change(screen.getByLabelText("Record 1 name"), { target: { value: "Service receipt" } });
+      await act(async () => { vi.advanceTimersByTime(5000); });
+      expect(mocks.patch).not.toHaveBeenCalled();
+
+      await finishUpload("d.jpg");
+      await act(async () => { vi.advanceTimersByTime(5000); });
+      expect(mocks.patch).not.toHaveBeenCalled();
+
+      await finishUpload("e.jpg");
+      await act(async () => { vi.advanceTimersByTime(1500); });
+      expect(mocks.patch).toHaveBeenCalledOnce();
+      expect(mocks.patch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+        payload: expect.objectContaining({
+          images: [cloudinary("car.jpg"), cloudinary("d.jpg"), cloudinary("e.jpg")],
+          vehicleRecords: [{ label: "Service receipt", url: cloudinary("receipt.pdf") }],
+        }),
+      }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
