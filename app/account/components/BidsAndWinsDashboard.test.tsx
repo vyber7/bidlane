@@ -7,7 +7,7 @@ import { installFakeRealtime, type FakeRealtime } from "@/server/realtime/testin
 import { buildBidSummaries } from "@/domain/account/bid-summaries";
 import BidsAndWinsDashboard from "./BidsAndWinsDashboard";
 
-const router = vi.hoisted(() => ({ refresh: () => {} }));
+const router = vi.hoisted(() => ({ refresh: vi.fn() }));
 const post = vi.hoisted(() => vi.fn());
 vi.mock("axios", async (importOriginal) => {
   const actual = await importOriginal<typeof import("axios")>();
@@ -21,6 +21,7 @@ vi.mock("next/navigation", () => ({
 
 let realtime: FakeRealtime;
 beforeEach(() => {
+  router.refresh.mockReset();
   post.mockReset();
   post.mockResolvedValue({ data: {} });
   realtime = installFakeRealtime();
@@ -169,5 +170,39 @@ describe("one Auction view per Listing", () => {
     rerender(<BidsAndWinsDashboard bids={summaries({})} currentUserId="buyer" />);
     expect(tab(/Active Bids 0/)).toBeDefined();
     expect(tab(/Wins 1/)).toBeDefined();
+  });
+});
+
+describe("an Auction that ends on time with no Real-time update", () => {
+  it.each([
+    ["SOLD", /Wins 1/],
+    ["RESERVE_NOT_MET", /Past Bids 1/],
+  ] as const)("moves from Active Bids once the Finalization refresh shows it %s", async (result, filed) => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.now();
+      const id = `on-time-${result}`;
+      const summaries = (listing: Partial<ReturnType<typeof makeListing>>) => buildBidSummaries([{
+        id: "bid", listingId: id, userId: "buyer", amount: 12000, createdAt: new Date(now - 60_000),
+        listing: makeListing({
+          id, model: "Cayman", currentBid: 12000, highestBidderId: "buyer",
+          auctionStartsAt: new Date(now - 3_600_000), auctionEndsAt: new Date(now + 2_000), ...listing,
+        }),
+      }], "buyer");
+      const { rerender } = render(<BidsAndWinsDashboard bids={summaries({})} currentUserId="buyer" />);
+      expect(screen.getByRole("tab", { name: /Active Bids 1/ })).toBeDefined();
+
+      // The deadline passes: the dashboard asks for Finalization, then refreshes.
+      await act(() => vi.advanceTimersByTimeAsync(3_000));
+      expect(post.mock.calls).toEqual([["/api/auction-finalize", { listingId: id }]]);
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      expect(router.refresh).toHaveBeenCalledTimes(1);
+
+      rerender(<BidsAndWinsDashboard bids={summaries({ status: "ENDED", result })} currentUserId="buyer" />);
+      expect(screen.getByRole("tab", { name: /Active Bids 0/ })).toBeDefined();
+      expect(screen.getByRole("tab", { name: filed })).toBeDefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

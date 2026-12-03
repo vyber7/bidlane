@@ -48,6 +48,9 @@ describe("admin listing review page", () => {
   it("lists the same vehicle facts as the Listing page, with the Reserve after the VIN", async () => {
     mocks.review.mockResolvedValue({ ok: true, listing: listingReview({ miles: 42000, vin: "WP0ZZZ99ZTS392124", transmission: "Manual", drivetrain: "Rear-wheel drive", titleStatus: "Clean" }) });
     expect(vehicleFactsIn(renderToStaticMarkup(await ReviewPage({ params: Promise.resolve({ id }) })))).toEqual([
+      ["Year", "1995"],
+      ["Make", "Porsche"],
+      ["Model", "911"],
       ["Mileage", "42,000 miles"],
       ["Location", "Austin, TX"],
       ["VIN / chassis", "WP0ZZZ99ZTS392124"],
@@ -60,7 +63,7 @@ describe("admin listing review page", () => {
 
   it("reads a missing Reserve as no reserve and other missing optional facts as not provided", async () => {
     mocks.review.mockResolvedValue({ ok: true, listing: listingReview({ vin: "  ", reservePrice: null }) });
-    expect(vehicleFactsIn(renderToStaticMarkup(await ReviewPage({ params: Promise.resolve({ id }) }))).slice(2)).toEqual([
+    expect(vehicleFactsIn(renderToStaticMarkup(await ReviewPage({ params: Promise.resolve({ id }) }))).slice(5)).toEqual([
       ["VIN / chassis", "Not provided"],
       ["Reserve", "No reserve"],
       ["Transmission", "Not provided"],

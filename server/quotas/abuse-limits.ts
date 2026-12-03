@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { admitQuota, type QuotaPolicy } from "./quota-admission";
+import { admitQuota, rateLimited, type QuotaPolicy } from "./quota-admission";
 
 const minute = 60_000, hour = 60 * minute;
 const budgets = {
@@ -18,7 +18,7 @@ function abuseQuota(action: AbuseAction): QuotaPolicy {
     bucketIds: "window-end",
     // Never persist email addresses or trust caller-supplied forwarding
     // headers; global budgets also bound rotating accounts and addresses.
-    hashSubject: (subject) => {
+    subjectIdentity: (subject) => {
       const secret = process.env.NEXTAUTH_SECRET;
       if (!secret) throw new Error("Missing quota key");
       return createHmac("sha256", secret).update(`bidlane:abuse:${action}:${subject.trim().toLowerCase()}`).digest("hex");
@@ -45,8 +45,7 @@ export type AbuseLimitOutcome = { ok: true } | ({ ok: false } & AbuseLimitReject
 
 export async function checkAbuseLimit(action: AbuseAction, subject: string, now = Date.now()): Promise<AbuseLimitOutcome> {
   try {
-    const admission = await admitQuota(abuseQuotas[action], subject, now);
-    return admission.admitted ? { ok: true } : { ok: false, reason: "rate-limited", retryAfter: admission.retryAfter };
+    return rateLimited(await admitQuota(abuseQuotas[action], subject, now)) ?? { ok: true };
   } catch {
     // A quota outage must not expose an unlimited expensive-work path.
     return { ok: false, reason: "unavailable" };

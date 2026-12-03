@@ -354,7 +354,7 @@ app/
 └── test/            # Test fixtures
 domain/
 ├── auction/         # Auction lifecycle, phase, display, guidance and inventory
-├── listing/         # Listing codec, capabilities, Review rules, vehicle details, completion
+├── listing/         # Listing codec, capabilities, Review rules, vehicle details and facts, completion
 ├── notifications/   # Notification shapes and outbid email content
 ├── schemas/         # Validation schemas and the CSP-safe zod entry point
 ├── types/           # Shared domain types and stored row types
@@ -369,7 +369,7 @@ server/
 ├── notifications/   # In-app notifications, notification and recovery email delivery
 ├── platform/        # Database client, repository entry points, logging, API helpers
 ├── queries/         # Page and route reads: auctions, bids, comments, current user, account data
-├── quotas/          # Abuse, contact and upload rate limits
+├── quotas/          # Quota admission; abuse, contact, password reset and upload quotas
 ├── realtime/        # Pusher event catalog and transports
 └── uploads/         # Cloudinary image uploads
 prisma/

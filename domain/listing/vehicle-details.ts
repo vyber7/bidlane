@@ -23,6 +23,10 @@ type TextField<Id extends string, Group extends VehicleFieldGroup> = FieldBase<I
 };
 type NumberField<Id extends string, Group extends VehicleFieldGroup> = FieldBase<Id, Group> & {
   input: "number"; min: number; readonly max: number;
+  /** How the Listing and Review pages show the value: "USD" as a price, any other unit after the grouped number, plain digits when absent. */
+  unit?: string;
+  /** What the Listing and Review pages show when the field is left blank, if not "Not provided". */
+  absentFact?: string;
 };
 type SelectField<Id extends string> = FieldBase<Id, "specification"> & {
   input: "select"; options: readonly string[];
@@ -71,7 +75,7 @@ export const vehicleFields = [
     // Read at use, so long-running processes accept next year's models.
     get max() { return new Date().getFullYear() + 1; },
   },
-  { id: "miles", label: "Mileage", factLabel: "Mileage", group: "fact", input: "number", maxLength: NUMBER_TEXT_LENGTH, min: 0, max: MAX_INTEGER },
+  { id: "miles", label: "Mileage", factLabel: "Mileage", group: "fact", input: "number", maxLength: NUMBER_TEXT_LENGTH, min: 0, max: MAX_INTEGER, unit: "miles" },
   { id: "location", label: "Location", factLabel: "Location", group: "fact", input: "text", maxLength: 200, placeholder: "City, State…" },
   {
     id: "vin", label: "VIN or chassis number (optional)", factLabel: "VIN / chassis", group: "fact", input: "text", maxLength: 30, optional: true,
@@ -79,7 +83,7 @@ export const vehicleFields = [
   },
   {
     id: "reservePrice", label: "Reserve price in USD (optional)", factLabel: "Reserve", group: "reserve", input: "number",
-    maxLength: NUMBER_TEXT_LENGTH, min: 0, max: MAX_INTEGER, optional: true,
+    maxLength: NUMBER_TEXT_LENGTH, min: 0, max: MAX_INTEGER, optional: true, unit: "USD", absentFact: "No reserve",
   },
   ...vehicleSpecificationFields,
   { id: "description", label: "Description", factLabel: "Description", group: "description", input: "textarea", maxLength: 10000 },

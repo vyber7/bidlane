@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ quota: vi.fn(), warn: vi.fn() }));
-vi.mock("@/server/quotas/quota-admission", () => ({ admitQuota: mocks.quota }));
+vi.mock("@/server/quotas/quota-admission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/server/quotas/quota-admission")>(), admitQuota: mocks.quota }));
 vi.mock("@/server/platform/logger", () => ({ logger: { warn: mocks.warn } }));
 import { POST } from "./route";
 import { contactQuota } from "@/server/quotas/contact-quota";

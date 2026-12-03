@@ -6,7 +6,8 @@ vi.mock("@/server/platform/native-repositories", () => ({
 }));
 vi.mock("@/server/quotas/quota-admission", () => ({ admitQuota: mocks.quota }));
 vi.mock("bcrypt", () => ({ default: { hash: mocks.hash } }));
-import { passwordResetQuota, requestPasswordReset, resetPassword, resetHash, resetToken } from "./password-reset";
+import { passwordResetQuota } from "@/server/quotas/password-reset-quota";
+import { requestPasswordReset, resetPassword, resetHash, resetToken } from "./password-reset";
 import { TransactionRetryLimitError } from "@/prisma/native/transaction-errors";
 import { installFakeEmail, type FakeEmail } from "@/server/email/testing";
 let email: FakeEmail;

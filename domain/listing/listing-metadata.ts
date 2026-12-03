@@ -36,8 +36,6 @@ export function openGraphImageUrl(url: string) {
   return url.replace("/image/upload/", `/image/upload/c_fill,g_auto,w_${OG_WIDTH},h_${OG_HEIGHT},f_jpg,q_auto/`);
 }
 
-export { listingTitle };
-
 /** Search and link-preview metadata for one Listing, exposing nothing before it is public. */
 export function listingMetadata(listing: MetadataListing): Metadata {
   if (!isPublicListing(listing)) return hiddenListingMetadata;

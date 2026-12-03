@@ -3,7 +3,8 @@ import bcrypt from "bcrypt";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
 import { runCommandTransaction } from "@/server/platform/command-transaction";
 import { getEmailConfiguration } from "@/server/email/email";
-import { admitQuota, type QuotaPolicy } from "@/server/quotas/quota-admission";
+import { admitQuota } from "@/server/quotas/quota-admission";
+import { passwordResetQuota } from "@/server/quotas/password-reset-quota";
 import { normalizeEmail } from "@/domain/utils/email";
 
 export const RESET_REQUEST_MESSAGE = "If an eligible account exists, you’ll receive a password reset email shortly. If you use Google or GitHub, continue with that sign-in method.";
@@ -15,19 +16,6 @@ export function resetToken(id: string, nonce: string) {
   // a plaintext recovery link. A database-only leak cannot reconstruct it.
   return createHmac("sha256", secret).update(`bidlane:password-reset:${id}:${nonce}`).digest("hex");
 }
-
-/**
- * Password reset requests: 3 per address per 15 minutes, and 30 a minute from
- * everyone, which bounds the recovery email queue. The address is stored only
- * as a hash.
- */
-export const passwordResetQuota: QuotaPolicy = {
-  store: "passwordReset",
-  bucketIds: "window-index",
-  hashSubject: resetHash,
-  global: [{ key: "global", limit: 30, windowMs: 60_000 }],
-  subject: [{ key: (emailHash) => `email:${emailHash}`, limit: 3, windowMs: 15 * 60_000 }],
-};
 
 export type PasswordResetRequestOutcome = { ok: true } | { ok: false; reason: "unavailable" | "busy" };
 
