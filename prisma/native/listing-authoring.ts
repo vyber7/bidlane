@@ -55,6 +55,9 @@ const authoredFields = [
   "reviewStatus",
   "reviewRevision",
   "reviewNote",
+  "lastCorrectionKey",
+  "lastCorrectionDigest",
+  "lastCorrectionRevision",
   // The Auction fields Listing capabilities read the Auction phase from.
   "result",
   "highestBidderId",
@@ -81,6 +84,9 @@ export type CorrectedListing = Partial<
   reviewStatus: "PENDING";
   reviewNote: null;
   reviewRevision: number;
+  /** The Correction's key and content digest, recorded with the revision it produces. */
+  lastCorrectionKey: string;
+  lastCorrectionDigest: string;
 };
 
 export function listingAuthoringRepository(
@@ -294,7 +300,9 @@ export function listingAuthoringRepository(
     },
     /**
      * The one guarded save for a Correction: it writes only when the seller's
-     * Listing is still Upcoming at the revision the Correction was checked against.
+     * Listing is still Upcoming at the revision the Correction was checked
+     * against. The Correction's key is recorded in the same write as the revision
+     * it produces, so of two concurrent retries of one Correction only one applies.
      */
     async saveCorrection(
       id: string,
@@ -332,6 +340,7 @@ export function listingAuthoringRepository(
             }),
             ...(images !== undefined && { images: [...images] }),
             reviewRevision: Long.fromNumber(reviewRevision),
+            lastCorrectionRevision: Long.fromNumber(reviewRevision),
             updatedAt: now,
           },
         },

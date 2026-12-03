@@ -119,6 +119,10 @@ const fields: { [Field in ListingField]: Read<DecodedListing[Field]> } = {
   reviewStatus: nullable(reviewStatus),
   reviewRevision: or(integer, 0),
   reviewNote: nullable(text),
+  // Listings never corrected, or corrected before Corrections carried a key, have none.
+  lastCorrectionKey: nullable(text),
+  lastCorrectionDigest: nullable(text),
+  lastCorrectionRevision: nullable(integer),
   isFeatured: or(boolean, false),
   startingBid: nullable(integer),
   currentBid: nullable(integer),

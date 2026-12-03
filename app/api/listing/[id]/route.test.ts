@@ -11,7 +11,8 @@ import { PATCH } from "./route";
 const listingId = "abcdef0123456789abcdef01";
 const url = `https://res.cloudinary.com/demo/image/upload/listing-${listingId}/detail.jpg`;
 const data = { year: 2020, make: "Porsche", model: "911", miles: 100, location: "New York", description: "Updated description", reservePrice: null, vin: "", vehicleRecords: [], transmission: "Manual", drivetrain: "Rear-wheel drive", titleStatus: "Clean", serviceHistory: "Unknown", modifications: "None known", knownFlaws: "Paint chips", images: [url] };
-const body = { revision: 3, data, coverImage: url };
+const correctionKey = "correction-key-0001";
+const body = { revision: 3, correctionKey, data, coverImage: url };
 const call = (payload: unknown, id = listingId) =>
   PATCH(new Request(`http://localhost/api/listing/${id}`, { method: "PATCH", body: JSON.stringify(payload) }), { params: Promise.resolve({ id }) });
 
@@ -28,7 +29,7 @@ describe("PATCH a Listing (Correction)", () => {
     await expect(response.json()).resolves.toEqual({ saved: true, reviewStatus: "PENDING", reviewRevision: 4 });
     expect(mocks.correct).toHaveBeenCalledWith(
       { listingId, sellerId: "seller" },
-      { revision: 3, data: expect.objectContaining({ make: "Porsche", images: [url] }), coverImage: url },
+      { revision: 3, correctionKey, data: expect.objectContaining({ make: "Porsche", images: [url] }), coverImage: url },
     );
   });
 
@@ -37,6 +38,7 @@ describe("PATCH a Listing (Correction)", () => {
     ["not-seller", 403, "Only the seller can edit this listing."],
     ["not-correctable", 409, "Listings cannot be edited after bidding opens."],
     ["stale", 409, "This listing changed. Reload before editing again."],
+    ["key-reused", 409, "This correction key was already used for different changes."],
     ["file-not-uploaded", 400, "Use files uploaded through your BidLane account."],
     ["file-not-owned", 400, "Use files uploaded through your BidLane account for this purpose."],
     ["uploads-unavailable", 503, "Uploads are temporarily unavailable."],
@@ -49,9 +51,11 @@ describe("PATCH a Listing (Correction)", () => {
 
   it.each([
     ["an invalid Listing id", body, "bad"],
-    ["a missing revision", { data, coverImage: url }, listingId],
-    ["incomplete details", { revision: 3, data: { ...data, knownFlaws: " " } }, listingId],
-    ["no photos", { revision: 3, data: { ...data, images: [] } }, listingId],
+    ["a missing revision", { correctionKey, data, coverImage: url }, listingId],
+    ["a missing correction key", { revision: 3, data, coverImage: url }, listingId],
+    ["a malformed correction key", { ...body, correctionKey: "short" }, listingId],
+    ["incomplete details", { revision: 3, correctionKey, data: { ...data, knownFlaws: " " } }, listingId],
+    ["no photos", { revision: 3, correctionKey, data: { ...data, images: [] } }, listingId],
   ])("rejects %s before correcting", async (_, payload, id) => {
     expect((await call(payload, id)).status).toBe(400);
     expect(mocks.correct).not.toHaveBeenCalled();

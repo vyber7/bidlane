@@ -95,7 +95,7 @@ describe("seller corrections", () => {
     expect(mocks.refresh).toHaveBeenCalledOnce();
   });
   it("keeps unsaved corrections after an API conflict", async () => {
-    mocks.patch.mockRejectedValue({ isAxiosError: true, response: { data: { error: "This listing changed. Reload before editing again." } } });
+    mocks.patch.mockRejectedValue({ isAxiosError: true, response: { status: 409, data: { error: "This listing changed. Reload before editing again." } } });
     const { container } = render(<ListingEditor listing={listing} />);
     fireEvent.change(screen.getByLabelText("Description"), { target: { value: "My correction" } });
     await act(async () => { fireEvent.submit(container.querySelector("form")!); });
@@ -130,11 +130,26 @@ describe("Correction outcomes", () => {
     expect(screen.queryByText(/^Saved\./)).toBeNull();
   });
 
-  it("asks the seller to retry after an unexpected failure", async () => {
-    mocks.patch.mockRejectedValue(new Error("Network Error"));
+  it("replays an uncertain Correction exactly as it was sent, and its retry reports it saved", async () => {
+    mocks.patch.mockRejectedValueOnce(new Error("Network Error"));
     const { container } = render(<ListingEditor listing={listing} />);
+    const description = screen.getByLabelText("Description") as HTMLTextAreaElement;
+    fireEvent.change(description, { target: { value: "Sent before the timeout" } });
     await submit(container);
-    expect(screen.getByRole("alert").textContent).toBe("Could not save this listing. Please try again.");
+    expect(screen.getByRole("alert").textContent).toBe("We couldn’t confirm whether your changes were saved. Retry the same save to check its result.");
+
+    // Edits made since stay in the form, but neither a new save nor the retry sends them.
+    fireEvent.change(description, { target: { value: "Edited afterwards" } });
+    await submit(container);
+    expect(mocks.patch).toHaveBeenCalledOnce();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Retry Same Save" })); });
+    const [first, retry] = mocks.patch.mock.calls;
+    expect(retry).toEqual(first);
+    expect(first[1]).toMatchObject({ revision: 3, correctionKey: expect.stringMatching(/^[a-zA-Z0-9_-]{16,128}$/), data: expect.objectContaining({ description: "Sent before the timeout" }) });
+    expect(screen.getByText(/^Saved\./).textContent).toBe("Saved. Review status: Awaiting review. Buyers can't see this listing until it is approved.");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(description.value).toBe("Edited afterwards");
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
   });
 });
 
@@ -343,6 +358,7 @@ describe("listing media in the Correction editor", () => {
     await submit(container);
     expect(mocks.patch).toHaveBeenCalledWith(`/api/listing/${withMedia.id}`, {
       revision: 3,
+      correctionKey: expect.any(String),
       coverImage: cloudinary("d.jpg"),
       data: expect.objectContaining({
         images: [...photos, cloudinary("d.jpg")],

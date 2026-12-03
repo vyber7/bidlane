@@ -54,10 +54,10 @@ const storedFields = {
     string: "make model location description status",
     "string[]": "images",
     "string?":
-      "transmission drivetrain titleStatus serviceHistory modifications vin knownFlaws coverImage result reviewStatus reviewNote",
+      "transmission drivetrain titleStatus serviceHistory modifications vin knownFlaws coverImage result reviewStatus reviewNote lastCorrectionKey lastCorrectionDigest",
     "json?": "vehicleRecords",
     "int64Number?":
-      "reservePrice reviewRevision startingBid currentBid bidIncrement",
+      "reservePrice reviewRevision startingBid currentBid bidIncrement lastCorrectionRevision",
     date: "createdAt",
     "date?":
       "lastCommentAt updatedAt auctionStartsAt auctionEndsAt endingSoonReminderAt paymentBuyerConfirmedAt paymentSellerConfirmedAt paperworkBuyerConfirmedAt paperworkSellerConfirmedAt pickupBuyerConfirmedAt pickupSellerConfirmedAt",
