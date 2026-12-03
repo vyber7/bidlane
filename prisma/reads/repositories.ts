@@ -8,6 +8,7 @@ import { ObjectId } from "mongodb";
 import type { DatabaseV8 } from "../v8/client";
 import type { Bid, Listing } from "@/domain/types/database";
 import { decodeListing, type ListingField } from "@/domain/listing/listing-codec";
+import { listingTitle } from "@/domain/listing/listing-display";
 import type { BidWithListing, SoldListing } from "@/domain/types/account";
 import type { RecentBid } from "@/domain/types";
 import { completionFields, soldAuction } from "@/domain/listing/transaction-completion";
@@ -72,10 +73,15 @@ export function createReadRepositories({
             .all()
         ).map(listing);
       },
-      async live() {
-        return (await db.orm.Listing.where({ status: "LIVE" }).all()).map(
-          listing,
-        );
+      /** Up to `limit` live Auctions other than `exceptId`, ending soonest first. */
+      async liveExcept(exceptId: string, limit: number) {
+        return (
+          await db.orm.Listing.where({ status: "LIVE" })
+            .where(field.neq("id", exceptId))
+            .orderBy({ auctionEndsAt: 1, id: 1 })
+            .limit(limit)
+            .all()
+        ).map(listing);
       },
       async sold() {
         return (
@@ -112,7 +118,7 @@ export function createReadRepositories({
       ): Promise<RecentBid[]> {
         if (!listings.length) return [];
         const titles = new Map(listings.map((listing) => [
-          listing.id, `${listing.year} ${listing.make} ${listing.model}`,
+          listing.id, listingTitle(listing),
         ]));
         const rows = await db.orm.Bid.where(field.in("listingId", [...titles.keys()]))
           .orderBy({ createdAt: -1, id: -1 })

@@ -1,5 +1,6 @@
 "use client";
 
+import { listingTitle, DEFAULT_VEHICLE_IMAGE } from "@/domain/listing/listing-display";
 import LocalTime from "@/app/components/LocalTime";
 import Image from "next/image";
 import Link from "next/link";
@@ -105,7 +106,7 @@ const Stat = ({ icon, label, value }: { icon: React.ReactNode; label: string; va
 );
 
 const ShipmentRow = ({ shipment }: { shipment: ShipmentTransaction }) => {
-  const vehicle = `${shipment.year} ${shipment.make} ${shipment.model}`;
+  const vehicle = listingTitle(shipment);
   const isBuyer = shipment.role === "buyer";
 
   return (
@@ -126,7 +127,7 @@ const ShipmentRow = ({ shipment }: { shipment: ShipmentTransaction }) => {
             />
           ) : (
             <Image
-              src="/images/default-vehicle-image.png"
+              src={DEFAULT_VEHICLE_IMAGE}
               alt={vehicle}
               fill
               sizes="(min-width: 640px) 192px, calc(100vw - 50px)"

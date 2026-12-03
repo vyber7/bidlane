@@ -1,11 +1,7 @@
-import { getReadRepositories } from "@/server/platform/read-repositories";
 import Description from "./components/Description";
 import Comments from "./components/Comments";
-import getComments from "@/server/queries/getComments";
 import getCurrentUser from "@/server/queries/getCurrentUser";
 import Aside from "@/app/submit-listing/components/Aside";
-import getLiveAuctions from "@/server/queries/getLiveAuctions";
-import getBids from "@/server/queries/getBids";
 import AuctionStatusBar from "./components/AuctionStatusBar";
 import MobileAuctionBar from "./components/MobileAuctionBar";
 import AuctionStartForm from "./components/AuctionStartForm";
@@ -20,9 +16,10 @@ import { FiArrowLeft, FiMapPin } from "react-icons/fi";
 import VehicleRecords from "@/app/components/VehicleRecords";
 import ListingEditor from "./components/ListingEditor";
 import VehicleHistory from "@/app/components/VehicleHistory";
-import { vehicleSpecificationFields } from "@/domain/listing/vehicle-details";
+import { vehicleFacts } from "@/domain/listing/vehicle-facts";
 import { formatAmount } from "@/domain/utils/format";
-import { hiddenListingMetadata, listingMetadata, listingTitle } from "@/domain/listing/listing-metadata";
+import { hiddenListingMetadata, listingMetadata } from "@/domain/listing/listing-metadata";
+import { listingTitle } from "@/domain/listing/listing-display";
 import { findListingSnapshot, getListingPageView } from "@/server/queries/listing-page-view";
 
 export async function generateMetadata(props: Params): Promise<Metadata> {
@@ -39,16 +36,7 @@ const Listing = async (props: Params) => {
   const { id } = await props.params;
   const view = await getListingPageView(id, await getCurrentUser());
   if (!view) notFound();
-  const { listing, auction, viewer, sections, review, transaction } = view;
-
-  const [comments, bids, seller, liveAuctions] = await Promise.all(
-    [
-      getComments(id),
-      getBids(id),
-      getReadRepositories().sellers.identity(listing.userId),
-      getLiveAuctions(),
-    ],
-  );
+  const { listing, auction, viewer, sections, review, transaction, bids, comments, seller, related } = view;
   const title = listingTitle(listing);
 
   return (
@@ -111,23 +99,7 @@ const Listing = async (props: Params) => {
                 Vehicle at a Glance
               </h2>
               <dl className="divide-y divide-slate-100 text-sm">
-                {[
-                  ["Year", listing.year],
-                  ["Make", listing.make],
-                  ["Model", listing.model],
-                  [
-                    "Mileage",
-                    `${formatAmount(listing.miles)} miles`,
-                  ],
-                  ["Location", listing.location],
-                  ["VIN / chassis", listing.vin?.trim() || "Not provided"],
-                  ...vehicleSpecificationFields.map(
-                    ({ id: field, label }) => [
-                      label,
-                      listing[field]?.trim() || "Not provided",
-                    ],
-                  ),
-                ].map(([label, value]) => (
+                {vehicleFacts(listing).map(({ label, value }) => (
                   <div
                     key={label}
                     className="flex justify-between gap-4 py-3"
@@ -165,9 +137,7 @@ const Listing = async (props: Params) => {
         </div>
         <div className="mt-6 space-y-4">
           <Aside
-            auctions={liveAuctions
-              .filter((auction) => auction.id !== id)
-              .slice(0, 4)}
+            auctions={related}
             variant="live"
           />
           <Link

@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import type { z } from "@/domain/schemas/zod";
 import { contactSchema } from "@/domain/schemas/contact";
-import { contactRetryAfter } from "@/server/quotas/contact-rate-limit";
+import { admitQuota, rateLimited, type RateLimited } from "@/server/quotas/quota-admission";
+import { contactQuota } from "@/server/quotas/contact-quota";
 import { logger } from "@/server/platform/logger";
 import { EmailProviderError, emailSender, sendEmail } from "@/server/email/email";
 import { route } from "@/app/api/route-adapter";
@@ -9,7 +10,7 @@ import { route } from "@/app/api/route-adapter";
 type ContactOutcome =
   | { ok: true }
   | { ok: false; reason: "unconfigured" | "rejected" }
-  | { ok: false; reason: "rate-limited"; retryAfter: number };
+  | RateLimited;
 
 async function sendContactMessage(input: z.output<typeof contactSchema>): Promise<ContactOutcome> {
   // Silently accept the spam trap without emailing or consuming quotas.
@@ -18,8 +19,8 @@ async function sendContactMessage(input: z.output<typeof contactSchema>): Promis
   const from = emailSender();
   if (!from) return { ok: false, reason: "unconfigured" };
 
-  const retryAfter = await contactRetryAfter(input.email);
-  if (retryAfter) return { ok: false, reason: "rate-limited", retryAfter };
+  const refused = rateLimited(await admitQuota(contactQuota, input.email));
+  if (refused) return refused;
 
   const payload = {
     from,

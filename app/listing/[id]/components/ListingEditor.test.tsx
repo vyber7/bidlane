@@ -1,21 +1,52 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ patch: vi.fn(), refresh: vi.fn() }));
+const mocks = vi.hoisted(() => ({ patch: vi.fn(), post: vi.fn(), refresh: vi.fn() }));
 vi.mock("axios", async (importOriginal) => {
   const actual = await importOriginal<typeof import("axios")>();
-  return { ...actual, default: { ...actual.default, patch: mocks.patch } };
+  return { ...actual, default: { ...actual.default, patch: mocks.patch, post: mocks.post } };
 });
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
 vi.mock("next-cloudinary", () => ({ CldImage: () => <span>Photo</span> }));
-vi.mock("@/app/submit-listing/components/RecordUploads", () => ({ default: () => <span>Records</span> }));
 import ListingEditor from "./ListingEditor";
 import { makeSellerListing as makeListing } from "@/app/test/auction-fixtures";
+import { expectDescribedVehicleFields } from "@/app/test/vehicle-field-limits";
 const listing = makeListing({ status: "UPCOMING", reviewStatus: "CHANGES_REQUESTED", reviewRevision: 3, images: ["https://res.cloudinary.com/demo/image/upload/car.jpg"], transmission: "Manual", drivetrain: "Rear-wheel drive", titleStatus: "Clean", serviceHistory: "History unknown", modifications: "None known", knownFlaws: "Rust on fenders" });
+const cloudinary = (name: string) => `https://res.cloudinary.com/demo/image/upload/${name}`;
+type Uploaded = { data: { url: string } };
+/** Upload requests the test holds open, in the order they were sent. */
+let heldUploads: PromiseWithResolvers<Uploaded>[] = [];
+let holdUploads = false;
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
-beforeEach(() => { vi.clearAllMocks(); mocks.patch.mockResolvedValue({ data: { saved: true, reviewStatus: "PENDING", reviewRevision: 4 } }); });
+beforeEach(() => {
+  vi.clearAllMocks();
+  heldUploads = []; holdUploads = false;
+  mocks.patch.mockResolvedValue({ data: { saved: true, reviewStatus: "PENDING", reviewRevision: 4 } });
+  mocks.post.mockImplementation(async (url: string, body: FormData) => {
+    if (url !== "/api/uploads") throw new Error(`Unexpected POST ${url}`);
+    if (!holdUploads) return { data: { url: cloudinary((body.get("file") as File).name) } };
+    const held = Promise.withResolvers<Uploaded>();
+    heldUploads.push(held);
+    return held.promise;
+  });
+});
+
+/** Chooses files through the real upload button named `button`. */
+async function upload(button: string, ...names: string[]) {
+  const input = screen.getByRole("button", { name: button }).previousElementSibling as HTMLInputElement;
+  await act(async () => fireEvent.change(input, { target: { files: names.map((name) => new File(["bytes"], name)) } }));
+}
+
+async function finishUpload(name: string) {
+  await act(async () => heldUploads.shift()!.resolve({ data: { url: cloudinary(name) } }));
+}
 
 describe("seller corrections", () => {
+  it("renders every vehicle field with its described label and limits, as the Draft form does", () => {
+    render(<ListingEditor listing={listing} />);
+    expectDescribedVehicleFields();
+  });
+
   it("links inline validation errors and focuses the first invalid control", async () => {
     const { container } = render(<ListingEditor listing={listing} />);
     container.querySelector("details")!.open = true;
@@ -178,7 +209,7 @@ describe("seller photo management", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove Photo 2" }));
 
     expect(screen.getAllByRole("radio")).toHaveLength(2);
-    expect(screen.getByRole("status").textContent).toContain("Photo 2 removed");
+    expect(screen.getByText("Photo 2 removed.")).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
 
     expect(screen.getAllByRole("radio")).toHaveLength(3);
@@ -199,5 +230,179 @@ describe("seller photo management", () => {
     const vin = screen.getByLabelText("VIN or chassis number (optional)");
     expect(vin.getAttribute("spellcheck")).toBe("false");
     expect(vin.getAttribute("autocomplete")).toBe("off");
+  });
+});
+
+describe("listing media in the Correction editor", () => {
+  const photos = [cloudinary("a.jpg"), cloudinary("b.jpg"), cloudinary("c.jpg")];
+  const twoRecords = [{ label: "Receipt", url: cloudinary("receipt.pdf") }, { label: "Title scan", url: cloudinary("title.pdf") }];
+  const withMedia = makeListing({ ...listing, images: photos, coverImage: photos[1], vehicleRecords: twoRecords });
+  const submit = async (container: HTMLElement) => { await act(async () => { fireEvent.submit(container.querySelector("form")!); }); };
+  const coverRadio = (n: number) => screen.getByRole("radio", { name: `Use photo ${n} as cover` }) as HTMLInputElement;
+  const chosenCover = () => screen.getAllByRole("radio").findIndex((radio) => (radio as HTMLInputElement).checked) + 1;
+  const recordLabels = () => screen.queryAllByLabelText(/^Record \d+ name$/).map((input) => (input as HTMLInputElement).value);
+  const undoOffered = () => screen.queryByRole("button", { name: "Undo" }) !== null;
+
+  it("ends the photo-removal undo when the seller then chooses a cover, so undo never reverts that choice", async () => {
+    const { container } = render(<ListingEditor listing={withMedia} />);
+    fireEvent.click(screen.getByRole("button", { name: "Remove Photo 3" }));
+    expect(undoOffered()).toBe(true);
+    fireEvent.click(coverRadio(1));
+    expect(undoOffered()).toBe(false);
+    expect(chosenCover()).toBe(1);
+    await submit(container);
+    expect(mocks.patch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+      coverImage: photos[0], data: expect.objectContaining({ images: [photos[0], photos[1]] }),
+    }));
+  });
+
+  it("keeps the chosen cover and every photo's place when the seller removes another photo", () => {
+    render(<ListingEditor listing={withMedia} />);
+    fireEvent.click(coverRadio(3));
+    fireEvent.click(screen.getByRole("button", { name: "Remove Photo 1" }));
+    expect(screen.getAllByRole("radio")).toHaveLength(2);
+    expect(chosenCover()).toBe(2);
+  });
+
+  it("falls back to the first remaining photo when the cover is removed, and undo restores the photo and its cover role", async () => {
+    const { container } = render(<ListingEditor listing={withMedia} />);
+    fireEvent.click(screen.getByRole("button", { name: "Remove Photo 2" }));
+    expect(chosenCover()).toBe(1);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.getAllByRole("radio")).toHaveLength(3);
+    expect(chosenCover()).toBe(2);
+    await submit(container);
+    expect(mocks.patch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ coverImage: photos[1], data: expect.objectContaining({ images: photos }) }));
+  });
+
+  it("keeps a record label edited while a record upload was in progress", async () => {
+    render(<ListingEditor listing={withMedia} />);
+    holdUploads = true;
+    await upload("Upload Vehicle Record", "inspection.pdf");
+    fireEvent.change(screen.getByLabelText("Record 1 name"), { target: { value: "Service receipt" } });
+    await finishUpload("inspection.pdf");
+    expect(recordLabels()).toEqual(["Service receipt", "Title scan", "Vehicle record 3"]);
+  });
+
+  it("keeps a record removed while a record upload was in progress", async () => {
+    render(<ListingEditor listing={withMedia} />);
+    holdUploads = true;
+    await upload("Upload Vehicle Record", "inspection.pdf");
+    fireEvent.click(screen.getByRole("button", { name: /^Remove\s*record 1$/ }));
+    await finishUpload("inspection.pdf");
+    expect(recordLabels()).toEqual(["Title scan", "Vehicle record 2"]);
+  });
+
+  it("keeps a photo removed while a photo upload was in progress", async () => {
+    const { container } = render(<ListingEditor listing={withMedia} />);
+    holdUploads = true;
+    await upload("Add Photos", "d.jpg");
+    fireEvent.click(screen.getByRole("button", { name: "Remove Photo 1" }));
+    await finishUpload("d.jpg");
+    await submit(container);
+    expect(mocks.patch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ data: expect.objectContaining({ images: [photos[1], photos[2], cloudinary("d.jpg")] }) }));
+  });
+
+  it("ends a record-removal undo when the seller then edits a label, so undo never reverts that edit", () => {
+    render(<ListingEditor listing={withMedia} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Remove\s*record 2$/ }));
+    expect(screen.getByText("Title scan removed.")).toBeDefined();
+    fireEvent.change(screen.getByLabelText("Record 1 name"), { target: { value: "Service receipt" } });
+    expect(undoOffered()).toBe(false);
+    expect(recordLabels()).toEqual(["Service receipt"]);
+  });
+
+  it("restores exactly the removed record at its old position", () => {
+    render(<ListingEditor listing={makeListing({ ...withMedia, vehicleRecords: [...twoRecords, { label: "Inspection", url: cloudinary("inspection.pdf") }] })} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Remove\s*record 2$/ }));
+    fireEvent.change(screen.getByLabelText("Record 1 name"), { target: { value: "Receipt" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Remove\s*record 1$/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(recordLabels()).toEqual(["Receipt", "Inspection"]);
+  });
+
+  it("drops a photo that is already in the gallery and refuses one past the photo limit", async () => {
+    const full = Array.from({ length: 20 }, (_, i) => cloudinary(`${i}.jpg`));
+    const { container } = render(<ListingEditor listing={makeListing({ ...withMedia, images: full, coverImage: full[0] })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Remove Photo 20" }));
+    holdUploads = true;
+    await upload("Add Photos", "extra.jpg");
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await finishUpload("extra.jpg");
+    expect(screen.getAllByRole("radio")).toHaveLength(20);
+    expect(screen.getByRole("alert").textContent).toBe("You can add up to 20 photos.");
+    await submit(container);
+    expect(mocks.patch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ data: expect.objectContaining({ images: full }) }));
+  });
+
+  it("sends the full media and the chosen cover at the loaded revision", async () => {
+    const { container } = render(<ListingEditor listing={withMedia} />);
+    await upload("Add Photos", "d.jpg");
+    await upload("Upload Vehicle Record", "inspection.pdf");
+    fireEvent.click(coverRadio(4));
+    await submit(container);
+    expect(mocks.patch).toHaveBeenCalledWith(`/api/listing/${withMedia.id}`, {
+      revision: 3,
+      coverImage: cloudinary("d.jpg"),
+      data: expect.objectContaining({
+        images: [...photos, cloudinary("d.jpg")],
+        vehicleRecords: [...twoRecords, { label: "Vehicle record 3", url: cloudinary("inspection.pdf") }],
+      }),
+    });
+  });
+
+  it("loads the media of a newer revision when nothing is unsaved", async () => {
+    const { container, rerender } = render(<ListingEditor listing={withMedia} />);
+    rerender(<ListingEditor listing={makeListing({ ...withMedia, reviewRevision: 5, images: [photos[2], photos[0]], coverImage: photos[0], vehicleRecords: [twoRecords[1]] })} />);
+    expect(chosenCover()).toBe(2);
+    expect(recordLabels()).toEqual(["Title scan"]);
+    await submit(container);
+    expect(mocks.patch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ revision: 5, coverImage: photos[0], data: expect.objectContaining({ images: [photos[2], photos[0]] }) }));
+  });
+
+  describe("while an upload is in progress", () => {
+    const saveButton = () => screen.getByRole("button", { name: "Save & Submit for Review" });
+
+    it("holds Save & Submit for Review with a reason until the upload finishes", async () => {
+      const { container } = render(<ListingEditor listing={withMedia} />);
+      holdUploads = true;
+      await upload("Add Photos", "d.jpg");
+      expect(saveButton()).toHaveProperty("disabled", true);
+      const reason = document.getElementById(saveButton().getAttribute("aria-describedby") ?? "");
+      expect(reason?.textContent).toMatch(/wait.*upload/i);
+      expect(reason?.closest("[role=status], [aria-live]")).not.toBeNull();
+      await submit(container);
+      expect(mocks.patch).not.toHaveBeenCalled();
+
+      await finishUpload("d.jpg");
+      expect(saveButton()).toHaveProperty("disabled", false);
+      await submit(container);
+      expect(mocks.patch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ data: expect.objectContaining({ images: [...photos, cloudinary("d.jpg")] }) }));
+    });
+
+    it("makes saving available again when the upload fails", async () => {
+      render(<ListingEditor listing={withMedia} />);
+      holdUploads = true;
+      await upload("Upload Vehicle Record", "inspection.pdf");
+      expect(saveButton()).toHaveProperty("disabled", true);
+      await act(async () => heldUploads.shift()!.reject(new Error("Connection lost")));
+      expect(saveButton()).toHaveProperty("disabled", false);
+      expect(saveButton().getAttribute("aria-describedby")).toBeNull();
+    });
+
+    it("keeps editing the loaded version when a newer revision arrives, so the upload is not lost", async () => {
+      const { container, rerender } = render(<ListingEditor listing={withMedia} />);
+      holdUploads = true;
+      await upload("Add Photos", "d.jpg");
+      rerender(<ListingEditor listing={makeListing({ ...withMedia, reviewRevision: 5, images: [photos[2]], coverImage: photos[2], vehicleRecords: [] })} />);
+      expect(screen.getAllByRole("radio")).toHaveLength(3);
+      expect(recordLabels()).toEqual(["Receipt", "Title scan"]);
+
+      await finishUpload("d.jpg");
+      expect(screen.getAllByRole("radio")).toHaveLength(4);
+      expect(screen.getByText(/^This listing changed since you started editing/)).toBeDefined();
+      await submit(container);
+      expect(mocks.patch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ revision: 3, data: expect.objectContaining({ images: [...photos, cloudinary("d.jpg")] }) }));
+    });
   });
 });

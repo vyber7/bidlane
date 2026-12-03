@@ -1,8 +1,9 @@
 import { type AssetRejection, checkListingAssets } from "@/server/uploads/uploaded-assets";
 import type { DraftRecord } from "@/prisma/native/drafts";
-import { authoringTransactionOptions, isDuplicateKey, isTransactionContention } from "@/prisma/native/transaction-errors";
+import { isDuplicateKey } from "@/prisma/native/transaction-errors";
+import { runCommandTransaction } from "@/server/platform/command-transaction";
 import type { z } from "@/domain/schemas/zod";
-import { getNativeRepositories, withNativeTransaction } from "@/server/platform/native-repositories";
+import { getNativeRepositories } from "@/server/platform/native-repositories";
 import { listingSchema } from "@/domain/schemas/listing";
 import { emptyDraftPayload, draftPayloadSchema, type createDraftSchema, type updateDraftSchema, type ListingDraftDTO } from "@/domain/schemas/listing-draft";
 
@@ -49,7 +50,7 @@ export async function getDraft(userId: string, id: string): Promise<DraftOutcome
 
 /** Saves a new Draft. Replaying the same save returns the saved Draft. */
 export async function createDraft(userId: string, input: z.output<typeof createDraftSchema>): Promise<DraftOutcome<"not-found" | "deleted" | "stale" | "busy"> | { ok: false; reason: AssetRejection }> {
-  const create = () => withNativeTransaction(async (tx) => {
+  const create = () => runCommandTransaction(async (tx) => {
     const existing = await tx.drafts.find(input.id);
     if (existing) {
       if (existing.userId !== userId) return refuse("not-found");
@@ -61,16 +62,11 @@ export async function createDraft(userId: string, input: z.output<typeof createD
     if (!assets.ok) return assets;
     const draft = await tx.drafts.create({ id: input.id, userId, payload: input.payload, lastSaveKey: input.saveKey }, new Date());
     return saved(serializeDraft(draft));
-  }, authoringTransactionOptions);
-  try {
-    try { return await create(); }
-    catch (error) {
-      // A concurrent create can win the _id index before our snapshot sees it.
-      if (isDuplicateKey(error)) return await create();
-      throw error;
-    }
-  } catch (error) {
-    if (isTransactionContention(error)) return refuse("busy");
+  });
+  try { return await create(); }
+  catch (error) {
+    // A concurrent create can win the _id index before our snapshot sees it.
+    if (isDuplicateKey(error)) return await create();
     throw error;
   }
 }
@@ -121,18 +117,9 @@ export type SubmissionOutcome = { ok: true; listingId: string } | SubmissionRefu
 
 // Submission reports transaction contention as a retryable refusal. Retrying
 // with the same Draft is safe because the submitted marker links it to one Listing.
-export async function submitDraft(user: { id: string; emailVerified?: Date | null }, id: string, revision: number): Promise<SubmissionOutcome> {
-  try {
-    return await submitInTransaction(user, id, revision);
-  } catch (error) {
-    if (isTransactionContention(error)) return { ok: false, reason: "busy" };
-    throw error;
-  }
-}
-
-function submitInTransaction(user: { id: string; emailVerified?: Date | null }, id: string, revision: number) {
+export function submitDraft(user: { id: string; emailVerified?: Date | null }, id: string, revision: number): Promise<SubmissionOutcome> {
   const userId = user.id;
-  return withNativeTransaction(async (tx): Promise<SubmissionOutcome> => {
+  return runCommandTransaction(async (tx): Promise<SubmissionOutcome> => {
     const draft = await tx.drafts.owned(id, userId);
     if (!draft) return refuse("not-found");
     if (draft.publishedListingId) {
@@ -149,15 +136,9 @@ function submitInTransaction(user: { id: string; emailVerified?: Date | null }, 
     const now = new Date();
     const listing = await tx.listingAuthoring.create(userId, parsed.data, now);
     const claimed = await tx.drafts.markSubmitted(id, userId, revision, listing.id, now);
-    // A lost revision guard must roll back the Listing, so it throws to abort
-    // the transaction and is reported as a stale Draft below.
-    if (claimed.count !== 1) throw new LostRevisionGuard();
+    // A lost revision guard refuses as stale, which rolls back the Listing.
+    if (claimed.count !== 1) return refuse("stale");
     // The submitted marker links retries to the same Listing without duplicating it.
     return { ok: true, listingId: listing.id };
-  }, authoringTransactionOptions).catch((error: unknown) => {
-    if (error instanceof LostRevisionGuard) return refuse("stale");
-    throw error;
   });
 }
-
-class LostRevisionGuard extends Error {}

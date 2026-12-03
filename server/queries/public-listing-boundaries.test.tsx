@@ -1,14 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { makeListing } from "@/app/test/auction-fixtures";
-import { toPublicListing, type PublicListing, type SellerListing } from "@/domain/listing/listing-codec";
+import { decodeListing, toPublicListing, type PublicListing, type SellerListing } from "@/domain/listing/listing-codec";
 
-const mocks = vi.hoisted(() => ({ find: vi.fn(), latestBids: vi.fn(), watchlist: vi.fn(), user: vi.fn(), drafts: vi.fn(), browser: vi.fn(), featured: vi.fn(), dashboard: vi.fn() }));
+const mocks = vi.hoisted(() => ({ find: vi.fn(), snapshot: vi.fn(), latestBids: vi.fn(), watchlist: vi.fn(), user: vi.fn(), drafts: vi.fn(), browser: vi.fn(), featured: vi.fn(), dashboard: vi.fn() }));
 vi.mock("@/server/platform/native-repositories", () => ({
   getNativeRepositories: () => ({ drafts: { list: mocks.drafts }, engagement: { watchlist: mocks.watchlist } }),
   withNativeTransaction: () => { throw new Error("Unexpected native transaction in this test"); },
 }));
-vi.mock("@/server/platform/read-repositories", () => ({ getReadRepositories: () => ({ listings: { public: mocks.find, live: mocks.find, sold: mocks.find, owned: mocks.find }, bids: { latestForListings: mocks.latestBids } }) }));
+vi.mock("@/server/platform/read-repositories", () => ({ getReadRepositories: () => ({
+  listings: { find: mocks.snapshot, public: mocks.find, liveExcept: mocks.find, sold: mocks.find, owned: mocks.find },
+  bids: { latestForListings: mocks.latestBids }, sellers: { identity: async () => null },
+}) }));
+vi.mock("@/server/queries/getBids", () => ({ default: async () => [] }));
+vi.mock("@/server/queries/getComments", () => ({ default: async () => [] }));
 vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));
 vi.mock("@/server/queries/current-user", () => ({ getAccountUser: mocks.user }));
 vi.mock("@/app/(site)/components/AuctionBrowser", () => ({ default: ({ listings }: { listings: PublicListing[] }) => { mocks.browser(listings); return null; } }));
@@ -17,7 +22,7 @@ vi.mock("@/app/account/components/ListingDrafts", () => ({ default: () => null }
 vi.mock("@/app/account/components/ListingsDashboard", () => ({ default: (props: { uploaded: SellerListing[]; initialWatching: PublicListing[] }) => { mocks.dashboard(props); return null; } }));
 import Home from "@/app/(site)/page";
 import AccountListings from "@/app/account/listings/page";
-import getLiveAuctions from "@/server/queries/getLiveAuctions";
+import { getListingPageView } from "@/server/queries/listing-page-view";
 import getSoldAuctions from "@/server/queries/getSoldAuctions";
 
 const privateKeys = ["reservePrice", "watchersIds", "seenIds", "biddersIds", "commenterIds", "commentsIds", "reviewNote", "reviewStatus", "reviewRevision", "endingSoonReminderAt", "futureSecret"];
@@ -52,7 +57,11 @@ describe("server-to-client listing boundaries", () => {
     expect(browser[0].isWatching).toBe(Boolean(viewer));
   });
 
-  it.each([["live", getLiveAuctions], ["sold", getSoldAuctions]] as const)("projects %s sidebar records", async (_name, getAuctions) => {
+  const relatedAuctions = async () => {
+    mocks.snapshot.mockResolvedValue(decodeListing(makeListing({ id: "abcdef0123456789abcdef02", status: "LIVE", reviewStatus: "APPROVED" })));
+    return (await getListingPageView("abcdef0123456789abcdef02", null))!.related;
+  };
+  it.each([["related live", relatedAuctions], ["sold", getSoldAuctions]] as const)("projects %s sidebar records", async (_name, getAuctions) => {
     const records = await getAuctions();
     expect(records).toHaveLength(1);
     expectPublic(records[0]);

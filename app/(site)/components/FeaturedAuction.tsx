@@ -1,5 +1,6 @@
 "use client";
 
+import { listingTitle } from "@/domain/listing/listing-display";
 import type { PublicListing } from "@/domain/listing/listing-codec";
 import Link from "next/link";
 import { CldImage } from "next-cloudinary";
@@ -14,7 +15,7 @@ export default function FeaturedAuction({ listing: initialListing, currentUserId
   currentUserId?: string | null;
 }) {
   const { listing, display, timeLeft } = useAuction(initialListing, { viewerId: currentUserId });
-  const title = `${listing.year} ${listing.make} ${listing.model}`;
+  const title = listingTitle(listing);
   const href = `/listing/${listing.id}`;
   const image = listing.coverImage || listing.images[0];
   const upcoming = display.bucket === "upcoming";

@@ -1,16 +1,16 @@
+import { listingTitle } from "@/domain/listing/listing-display";
 import type { Metadata } from "next";
 import LocalTime from "@/app/components/LocalTime";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getListingReview } from "@/server/listing/listing-review";
 import { reviewLabel, reviewLabels } from "@/domain/listing/listing-review-rules";
-import { vehicleSpecificationFields } from "@/domain/listing/vehicle-details";
+import { vehicleFacts } from "@/domain/listing/vehicle-facts";
 import VehicleHistory from "@/app/components/VehicleHistory";
 import VehicleRecords from "@/app/components/VehicleRecords";
 import Gallery from "@/app/listing/[id]/components/Gallery";
 import CoverImage from "@/app/listing/[id]/components/CoverImage";
 import ReviewForm from "./ReviewForm";
-import { formatAmount, formatPrice } from "@/domain/utils/format";
 import type { AuctionPhase } from "@/domain/auction/auction-lifecycle";
 
 const phaseLabels: Record<AuctionPhase["phase"], string> = {
@@ -30,17 +30,13 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
     notFound();
   }
   const { listing } = result;
-  const title = `${listing.year} ${listing.make} ${listing.model}`;
+  const title = listingTitle(listing);
   return <div className="mx-auto max-w-6xl space-y-6 px-4 pb-12 pt-24 sm:px-6 lg:px-8">
     <Link href="/admin/listings" className="text-sm font-bold underline hover:text-amber-700"><span aria-hidden="true">←</span> Listing Reviews</Link>
     <header><p className="text-sm font-bold text-amber-800">{reviewLabel(listing)} · {phaseLabels[listing.phase]}</p><h1 className="mt-2 text-balance text-3xl font-black">{title}</h1><p className="mt-3 text-sm text-slate-600">Seller: {listing.user.name || "Seller"} · {listing.user.email || "Email unavailable"}</p><Link href={`/listing/${id}`} className="mt-3 inline-block text-sm font-bold underline hover:text-amber-700">View Listing Page <span aria-hidden="true">→</span></Link></header>
     <section className="rounded-2xl border bg-white p-6">
       <h2 className="text-xl font-bold">Vehicle Details</h2>
-      <dl className="mt-4 grid gap-4 sm:grid-cols-2">{[
-        ["Mileage", `${formatAmount(listing.miles)} miles`], ["Location", listing.location],
-        ["VIN / chassis", listing.vin || "Not provided"], ["Reserve", listing.reservePrice == null ? "No reserve" : formatPrice(listing.reservePrice)],
-        ...vehicleSpecificationFields.map(({ id, label }) => [label, listing[id] || "Not provided"]),
-      ].map(([label, value]) => <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd className="mt-1 font-semibold">{value}</dd></div>)}</dl>
+      <dl className="mt-4 grid gap-4 sm:grid-cols-2">{vehicleFacts(listing, { reserve: true }).map(({ label, value }) => <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd className="mt-1 font-semibold">{value}</dd></div>)}</dl>
       <h3 className="mt-5 font-bold">Description</h3><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6">{listing.description}</p>
     </section>
     <CoverImage key={`cover:${listing.reviewRevision}`} url={listing.coverImage || undefined} alt={`${title} cover photo`} />

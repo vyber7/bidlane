@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ quota: vi.fn(), warn: vi.fn() }));
-vi.mock("@/server/quotas/contact-rate-limit", () => ({ contactRetryAfter: mocks.quota }));
+vi.mock("@/server/quotas/quota-admission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/server/quotas/quota-admission")>(), admitQuota: mocks.quota }));
 vi.mock("@/server/platform/logger", () => ({ logger: { warn: mocks.warn } }));
 import { POST } from "./route";
+import { contactQuota } from "@/server/quotas/contact-quota";
 import { EmailProviderError } from "@/server/email/email";
 import { installFakeEmail, type FakeEmail } from "@/server/email/testing";
 let email: FakeEmail;
@@ -17,7 +18,7 @@ const request = (body: unknown = input) => new Request("http://localhost/api/con
 beforeEach(() => {
   vi.clearAllMocks();
   email = installFakeEmail({ from: "BidLane <alerts@bidlane.net>" });
-  mocks.quota.mockResolvedValue(0);
+  mocks.quota.mockResolvedValue({ admitted: true });
 });
 afterEach(() => email.uninstall());
 
@@ -29,7 +30,7 @@ describe("contact endpoint", () => {
       reply_to: "alex@example.com", subject: "[BidLane support] Buying or bidding — Alex Morgan",
       text: "Name: Alex Morgan\nEmail: alex@example.com\nTopic: Buying or bidding\n\nCan I inspect the car?",
     }]);
-    expect(mocks.quota).toHaveBeenCalledWith("alex@example.com");
+    expect(mocks.quota).toHaveBeenCalledWith(contactQuota, "alex@example.com");
   });
   it("keeps retry keys stable but changes them when the message changes", async () => {
     await POST(request()); await POST(request());
@@ -53,7 +54,7 @@ describe("contact endpoint", () => {
     expect(email.attempted).toHaveLength(0); expect(mocks.quota).not.toHaveBeenCalled();
   });
   it("returns a retry interval when rate limited", async () => {
-    mocks.quota.mockResolvedValue(120);
+    mocks.quota.mockResolvedValue({ admitted: false, retryAfter: 120 });
     const response = await POST(request());
     expect(response.status).toBe(429); expect(response.headers.get("Retry-After")).toBe("120");
     expect(email.attempted).toHaveLength(0);

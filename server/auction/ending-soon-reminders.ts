@@ -1,5 +1,5 @@
-import { getNativeRepositories, withNativeTransaction } from "@/server/platform/native-repositories";
-import { auctionTransactionOptions } from "@/prisma/native/transaction-errors";
+import { getNativeRepositories } from "@/server/platform/native-repositories";
+import { runCommandTransaction } from "@/server/platform/command-transaction";
 import { logger } from "@/server/platform/logger";
 import { endingSoonNotifications } from "@/domain/notifications/notifications";
 import { publishNotificationChanges, saveNotifications } from "@/server/notifications/notifications";
@@ -18,17 +18,18 @@ export async function queueEndingSoonReminders(now = new Date(), batchSize = 100
     }
     summary.checked += 1;
     try {
-      const users = await withNativeTransaction(async (tx) => {
+      const queued = await runCommandTransaction(async (tx) => {
         // Claim and persist together: a crash cannot lose or duplicate reminders.
         const listing = await tx.auctions.claimReminder(id, now, windowEnd);
-        if (!listing) return null;
-        return saveNotifications(tx, endingSoonNotifications(listing, now));
-      }, auctionTransactionOptions);
-      if (users === null) summary.skipped += 1;
-      else {
-        summary.queued += 1;
-        await publishNotificationChanges(users);
-      }
+        if (!listing) return { ok: false, reason: "not-due" } as const;
+        return { ok: true, users: await saveNotifications(tx, endingSoonNotifications(listing, now)) } as const;
+      }, {
+        // A contended reminder is retried by the next run, like any other failure.
+        onContention: () => { throw new Error("Ending-soon reminder met transaction contention"); },
+        afterCommit: ({ users }) => publishNotificationChanges(users),
+      });
+      if (queued.ok) summary.queued += 1;
+      else summary.skipped += 1;
     } catch (error) {
       summary.failed += 1;
       logger.error("auction.reminder_failed", error, { listingId: id });

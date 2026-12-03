@@ -4,6 +4,7 @@ import { auctionPrice } from "@/domain/auction/auction-lifecycle";
 import { isPublicListing } from "./listing-review-rules";
 import { isCloudinaryImageUrl } from "@/domain/schemas/listing";
 import { formatAmount, formatPrice } from "@/domain/utils/format";
+import { listingTitle } from "./listing-display";
 
 type MetadataListing = Pick<Listing,
   "id" | "year" | "make" | "model" | "miles" | "location" | "description" | "coverImage" | "images"
@@ -33,10 +34,6 @@ function truncate(text: string, max: number) {
  */
 export function openGraphImageUrl(url: string) {
   return url.replace("/image/upload/", `/image/upload/c_fill,g_auto,w_${OG_WIDTH},h_${OG_HEIGHT},f_jpg,q_auto/`);
-}
-
-export function listingTitle(listing: Pick<Listing, "year" | "make" | "model">) {
-  return `${listing.year} ${listing.make} ${listing.model}`;
 }
 
 /** Search and link-preview metadata for one Listing, exposing nothing before it is public. */

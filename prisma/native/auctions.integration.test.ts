@@ -17,7 +17,7 @@ import {
 } from "./repositories";
 import { ensureNativeIndexes } from "./indexes.mjs";
 import type { AuthUser } from "./auth";
-import { auctionTransactionOptions } from "./transaction-errors";
+import { commandTransactionLimits } from "@/server/platform/command-transaction";
 import { makeListing } from "@/app/test/auction-fixtures";
 
 const state = vi.hoisted(() => ({
@@ -47,6 +47,7 @@ import {
   finalizeExpiredAuctions,
 } from "@/server/auction/auction-finalization";
 import { queueEndingSoonReminders } from "@/server/auction/ending-soon-reminders";
+import * as provider from "@/server/platform/native-repositories";
 import { withNativeTransaction } from "@/server/platform/native-repositories";
 import { outbidNotifications } from "@/domain/notifications/notifications";
 import { saveNotifications } from "@/server/notifications/notifications";
@@ -472,7 +473,7 @@ describe.skipIf(!url)(
               { amount: 1000, userId: buyer.id, auctionEndsAt: stale.auctionEndsAt! },
               bidTime,
             ),
-          auctionTransactionOptions,
+          commandTransactionLimits,
         ),
       ).toEqual({ count: 0 });
       expect(
@@ -530,6 +531,81 @@ describe.skipIf(!url)(
         expect((await bid(buyer, listing.id)).ok).toBe(true);
       },
     );
+
+    /** Holds a write on the Listing in another open transaction while `run` executes. */
+    async function whileListingLocked<T>(listingId: string, run: () => Promise<T>): Promise<T> {
+      const session = connection.mongoClient.startSession();
+      try {
+        session.startTransaction();
+        await connection.database
+          .collection("Listing")
+          .updateOne({ _id: new ObjectId(listingId) }, { $set: { lockedBy: "competitor" } }, { session });
+        return await run();
+      } finally {
+        await session.abortTransaction().catch(() => {});
+        await session.endSession();
+      }
+    }
+
+    it("answers a contended bid as busy, commits nothing and sends no Real-time update", async () => {
+      const listing = await seed({ currentBid: 900, highestBidderId: other.id });
+      expect(await whileListingLocked(listing.id, () => bid(buyer, listing.id))).toEqual({
+        ok: false,
+        reason: "busy",
+      });
+      for (const name of ["Bid", "BidSubmission", "Notification"])
+        expect(await connection.database.collection(name).countDocuments()).toBe(0);
+      expect(state.trigger).not.toHaveBeenCalled();
+      // The same request key is still free once the competitor is gone.
+      expect((await bid(buyer, listing.id)).ok).toBe(true);
+    });
+
+    it("rolls back a bid refused after claiming the auction and sends no Real-time update", async () => {
+      const listing = await seed({ currentBid: 900, highestBidderId: other.id });
+      const original = provider.withNativeTransaction;
+      // The claim lands, then the command refuses as if another bid had won.
+      const spy = vi.spyOn(provider, "withNativeTransaction").mockImplementation((operation, options) =>
+        original(async (tx) => {
+          const claimBid = tx.auctions.claimBid.bind(tx.auctions);
+          tx.auctions.claimBid = async (...args) => {
+            await claimBid(...args);
+            return { count: 0 };
+          };
+          return operation(tx);
+        }, options),
+      );
+      try {
+        expect(await bid(buyer, listing.id)).toEqual({ ok: false, reason: "outpaced" });
+      } finally {
+        spy.mockRestore();
+      }
+      expect(
+        await connection.database
+          .collection("Listing")
+          .findOne({ _id: new ObjectId(listing.id) }, { promoteLongs: false }),
+      ).toMatchObject({
+        currentBid: Long.fromNumber(900),
+        highestBidderId: new ObjectId(other.id),
+        updatedAt: listing.updatedAt,
+      });
+      for (const name of ["Bid", "BidSubmission", "Notification"])
+        expect(await connection.database.collection(name).countDocuments()).toBe(0);
+      expect(state.trigger).not.toHaveBeenCalled();
+    });
+
+    it("sends a bid's Real-time updates and Notification changes only once the bid is committed", async () => {
+      const listing = await seed({ currentBid: 900, highestBidderId: other.id });
+      const seen: Record<string, number> = {};
+      state.trigger.mockImplementation(async (_channel: string, event: string) => {
+        // Read through a separate connection view: only committed data is visible.
+        seen[event] = await connection.database.collection("Notification").countDocuments();
+        seen[`${event}:bids`] = await connection.database.collection("Bid").countDocuments();
+      });
+      expect((await bid(buyer, listing.id)).ok).toBe(true);
+      expect(seen).toMatchObject({ "new-bid": 1, "new-bid:bids": 1 });
+      expect(Object.keys(seen).some((event) => event.startsWith("notification"))).toBe(true);
+      for (const [event, count] of Object.entries(seen)) expect(count, event).toBe(1);
+    });
 
     it("replays a historical BSON request snapshot without touching a closed auction", async () => {
       const listing = await seed({ status: "ENDED" });
@@ -710,7 +786,7 @@ describe.skipIf(!url)(
               startingBid: 1000,
               bidIncrement: 100,
             }),
-          auctionTransactionOptions,
+          commandTransactionLimits,
         ),
       ).toEqual({ count: 0 });
       expect(state.trigger).not.toHaveBeenCalled();
@@ -816,7 +892,7 @@ describe.skipIf(!url)(
       expect(
         await withNativeTransaction(
           (tx) => tx.auctions.finish(stale, "RESERVE_NOT_MET", new Date()),
-          auctionTransactionOptions,
+          commandTransactionLimits,
         ),
       ).toEqual({ count: 0 });
       expect(
@@ -835,7 +911,7 @@ describe.skipIf(!url)(
       expect(
         await withNativeTransaction(
           (tx) => tx.auctions.finish(current, "SOLD", new Date()),
-          auctionTransactionOptions,
+          commandTransactionLimits,
         ),
       ).toEqual({ count: 0 });
     });
@@ -946,7 +1022,7 @@ describe.skipIf(!url)(
       });
       await withNativeTransaction(
         (tx) => saveNotifications(tx, event),
-        auctionTransactionOptions,
+        commandTransactionLimits,
       );
       const readAt = new Date();
       await connection.database
@@ -964,7 +1040,7 @@ describe.skipIf(!url)(
         );
       await withNativeTransaction(
         (tx) => saveNotifications(tx, event),
-        auctionTransactionOptions,
+        commandTransactionLimits,
       );
       expect(
         await connection.database
