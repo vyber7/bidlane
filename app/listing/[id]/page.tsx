@@ -18,7 +18,8 @@ import ListingEditor from "./components/ListingEditor";
 import VehicleHistory from "@/app/components/VehicleHistory";
 import { vehicleFacts } from "@/domain/listing/vehicle-facts";
 import { formatAmount } from "@/domain/utils/format";
-import { hiddenListingMetadata, listingMetadata, listingTitle } from "@/domain/listing/listing-metadata";
+import { hiddenListingMetadata, listingMetadata } from "@/domain/listing/listing-metadata";
+import { listingTitle } from "@/domain/listing/listing-display";
 import { findListingSnapshot, getListingPageView } from "@/server/queries/listing-page-view";
 
 export async function generateMetadata(props: Params): Promise<Metadata> {
