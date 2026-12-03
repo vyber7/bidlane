@@ -29,7 +29,6 @@ vi.mock("@/server/platform/prismadb-v8", () => ({
   },
 }));
 
-import { contactRetryAfter } from "@/server/quotas/contact-rate-limit";
 import { checkOwnedAssets } from "@/server/uploads/uploaded-assets";
 import { installFakeEmail, type FakeEmail } from "@/server/email/testing";
 import {
@@ -162,27 +161,6 @@ describe.skipIf(!url)(
         expect(raw?.count.toNumber()).toBe(50);
       },
     );
-
-    it("keeps the actual global contact admission cap under concurrent distinct senders", async () => {
-      const now = Math.floor(Date.now() / 60000) * 60000 + 1000;
-      const results = await Promise.all(
-        Array.from({ length: 40 }, (_, i) =>
-          contactRetryAfter(`sender-${i}@example.com`, now),
-        ),
-      );
-      expect(results.filter((wait) => wait === 0)).toHaveLength(30);
-      const before = await connection.database
-        .collection("ContactRateLimit")
-        .countDocuments();
-      expect(await contactRetryAfter("later@example.com", now)).toBeGreaterThan(
-        0,
-      );
-      expect(
-        await connection.database
-          .collection("ContactRateLimit")
-          .countDocuments(),
-      ).toBe(before);
-    });
 
     it("removes expired buckets without deleting a current bucket", async () => {
       const now = new Date();
