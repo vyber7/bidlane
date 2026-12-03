@@ -11,7 +11,7 @@ import { InventoryAnnouncementsProvider } from "@/app/context/InventoryAnnouncem
 
 interface AuctionBrowserProps {
   listings: PublicListing[];
-  /** The moment the page was rendered, so server and browser sort alike. */
+  /** The moment the page was rendered, so server and browser sort "ending soon" alike. Filing never reads it. */
   now: number;
   currentUserId?: string | null;
 }

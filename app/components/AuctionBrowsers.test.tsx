@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { PublicListing } from "@/domain/listing/listing-codec";
 import { auctionNow, makePublicListing as makeListing } from "@/app/test/auction-fixtures";
+import { installFakeRealtime } from "@/server/realtime/testing";
 import AuctionBrowser from "@/app/(site)/components/AuctionBrowser";
 
 vi.mock("next/navigation", async () => {
@@ -21,6 +22,7 @@ vi.mock("next/navigation", async () => {
       }, []);
       return new URLSearchParams(search);
     },
+    useRouter: () => ({ refresh: () => {} }),
   };
 });
 
@@ -34,7 +36,13 @@ const listings = [
   makeListing({ id: "mini", make: "MINI", model: "Cooper", status: "UPCOMING" }),
 ];
 
+let uninstallRealtime = () => {};
 beforeEach(() => {
+  // The inventory follows every Listing's Auction view; at the fixtures' time
+  // none is past its deadline, so none asks for Finalization.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(auctionNow);
+  uninstallRealtime = installFakeRealtime().uninstall;
   window.history.replaceState(null, "", "/");
   // Emulate Next.js notifying useSearchParams after native history updates.
   for (const method of ["pushState", "replaceState"] as const) {
@@ -48,6 +56,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  uninstallRealtime();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
