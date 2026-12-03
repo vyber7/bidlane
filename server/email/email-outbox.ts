@@ -1,5 +1,5 @@
-import { randomUUID } from "node:crypto";
-import type { EmailOutboxStore, LeasedEmail } from "@/domain/email/email-outbox";
+import { createHash, randomUUID } from "node:crypto";
+import type { EmailOutboxStore, LeasedEmail, SavedPayloadEmailStore } from "@/domain/email/email-outbox";
 import { logger } from "@/server/platform/logger";
 import { EmailProviderError, getEmailConfiguration, sendEmail, type EmailMessage } from "./email";
 
@@ -27,10 +27,11 @@ import { EmailProviderError, getEmailConfiguration, sendEmail, type EmailMessage
  *   before the first send, and every retry reuses them with the key
  *   `namespace/id`. Notification emails use this, because the Listing they
  *   describe changes between attempts, so a rebuilt email would differ.
- * - A deterministic rebuild, for kinds whose email must never be stored, such
- *   as one carrying a password reset link: the email is rebuilt from
- *   deterministic inputs each attempt, and the key includes a hash of it, so a
- *   rebuild that changes anything gets a new key instead of a silent duplicate.
+ * - `deterministic-rebuild`: nothing is stored. The email is rebuilt from
+ *   deterministic inputs on each attempt, and the key `namespace/id/sha256`
+ *   includes a hash of it, so a rebuild that changes anything gets a new key
+ *   instead of a silent duplicate. Recovery emails use this, because a reset
+ *   email carries a working password reset link, which must never be stored.
  */
 
 const MAX_BATCH_SIZE = 20;
@@ -44,19 +45,21 @@ export type EmailVerdict<Email> =
   | { send: false; reason: string }
   | { send: true; namespace: string; email: Email };
 
-export interface EmailKind<Row extends LeasedEmail<Email>, Email extends EmailMessage> {
+/** How a kind's emails stay identical across retries. See the module documentation. */
+export type EmailStability<Row extends LeasedEmail<Email>, Email> =
+  | { stability: "saved-payload"; store: SavedPayloadEmailStore<Row, Email> }
+  | { stability: "deterministic-rebuild"; store: EmailOutboxStore<Row, Email> };
+
+export type EmailKind<Row extends LeasedEmail<Email>, Email extends EmailMessage> = EmailStability<Row, Email> & {
   /** Names the kind in logs. */
   name: string;
-  store: EmailOutboxStore<Row, Email>;
-  /** How this kind's emails stay identical across retries. See the module documentation. */
-  stability: "saved-payload";
   /** Attempts allowed, counting the first. */
   maxAttempts: number;
   /** The delay before retrying after `attempt` failed, given the provider's retry-after. */
   backoffMs(attempt: number, retryAfterMs: number): number;
   /** Asked on every attempt, retries included, before anything is sent. */
   verdict(row: Row, context: { now: Date; delivery: { from: string; origin: string } }): Promise<EmailVerdict<Email>>;
-}
+};
 
 export interface EmailBatchSummary {
   checked: number;
@@ -120,12 +123,17 @@ export async function deliverEmails<Row extends LeasedEmail<Email>, Email extend
         summary.skipped += 1;
         continue;
       }
-      if (kind.stability === "saved-payload" && !row.savedEmail) {
-        // Save the exact email before HTTP, so every retry repeats it.
-        const prepared = await store.prepare(id, token, verdict.email, now);
-        if (prepared.count !== 1) continue;
+      let key = `${verdict.namespace}/${id}`;
+      if (kind.stability === "saved-payload") {
+        if (!row.savedEmail) {
+          // Save the exact email before HTTP, so every retry repeats it.
+          const prepared = await kind.store.prepare(id, token, verdict.email, now);
+          if (prepared.count !== 1) continue;
+        }
+      } else {
+        key += `/${createHash("sha256").update(JSON.stringify(verdict.email)).digest("hex")}`;
       }
-      const providerId = await sendEmail(verdict.email, `${verdict.namespace}/${id}`);
+      const providerId = await sendEmail(verdict.email, key);
       const finished = await store.finish(id, token, { status: "SENT", sentAt: new Date(), providerId });
       if (finished.count === 1) summary.sent += 1;
     } catch (error) {

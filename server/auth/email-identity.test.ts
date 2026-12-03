@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({
   users: { byEmail: mocks.unique, byId: mocks.unique, sessionIdentity: mocks.unique, emailMatches: mocks.many, passwordMatches: mocks.many, emailExists: mocks.first, create: mocks.create },
-  recoveryEmails: { candidates: mocks.jobs, find: mocks.job, claim: mocks.claim, finish: mocks.finish, deleteCompletedBefore: vi.fn() },
+  recoveryEmails: { candidates: mocks.jobs, findLeased: mocks.job, claim: mocks.claim, finish: mocks.finish, deleteCompletedBefore: vi.fn() },
   passwordResets: { find: mocks.reset, bind: mocks.bind, deleteBefore: vi.fn() },
 }), withNativeTransaction: vi.fn() }));
 vi.mock("@/server/quotas/abuse-limits", () => ({ checkAbuseLimit: async () => ({ ok: true }) }));
@@ -63,11 +63,12 @@ describe("email identity across real account entry points", () => {
 
     const nonce = "test-nonce", id = "test-reset";
     mocks.reset.mockResolvedValue({ id, email: "owner@example.com", nonce, tokenHash: resetHash(resetToken(id, nonce)), usedAt: null, userId: null, expiresAt: new Date(Date.now() + 1800000) });
-    let job = { id: "job", kind: "RESET", email: "OWNER@EXAMPLE.COM", resetId: id, nonce, attempts: 1, createdAt: new Date(), lockToken: "" };
+    const job = { id: "job", kind: "RESET", email: "OWNER@EXAMPLE.COM", resetId: id, nonce, attempts: 1, firstAttemptAt: new Date(), savedEmail: null };
+    let lockToken = "";
     mocks.jobs.mockResolvedValue([{ id: job.id }]);
-    mocks.job.mockImplementation(async () => job);
-    mocks.claim.mockImplementation(async (_id, _now, lockToken) => { job.lockToken = lockToken; return { count: 1 }; });
-    mocks.finish.mockImplementation(async (_id, _lockToken, data) => { job = { ...job, ...data }; return { count: 1 }; });
+    mocks.job.mockImplementation(async (_id, token) => (token === lockToken ? job : null));
+    mocks.claim.mockImplementation(async (_id, lease) => { lockToken = lease.token; return { count: 1 }; });
+    mocks.finish.mockResolvedValue({ count: 1 });
     mocks.bind.mockResolvedValue({ count: 1 });
     expect(await sendRecoveryEmails()).toMatchObject({ sent: 1, skipped: 0 });
     expect(outbox.messages().map((message) => message.to)).toEqual([[email]]);
