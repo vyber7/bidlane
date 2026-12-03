@@ -3,7 +3,7 @@
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { auctionNow, makePublicListing as makeListing } from "@/app/test/auction-fixtures";
+import { auctionNow, makeBid, makePublicListing as makeListing } from "@/app/test/auction-fixtures";
 import { installFakeRealtime, type FakeRealtime } from "@/server/realtime/testing";
 import AuctionBrowser from "./AuctionBrowser";
 
@@ -22,17 +22,17 @@ vi.mock("next-cloudinary", () => ({
   CldImage: ({ crop, ...props }: ComponentProps<"img"> & { crop?: string }) => <img {...props} alt={props.alt} data-crop={crop} />,
 }));
 
-let uninstallRealtime = () => {};
+let realtime: FakeRealtime;
 beforeEach(() => {
   post.mockClear();
   vi.useFakeTimers();
   vi.setSystemTime(auctionNow);
   window.history.replaceState(null, "", "/");
-  uninstallRealtime = installFakeRealtime().uninstall;
+  realtime = installFakeRealtime();
 });
 afterEach(() => {
   cleanup();
-  uninstallRealtime();
+  realtime.uninstall();
   vi.useRealTimers();
 });
 
@@ -59,19 +59,13 @@ describe("inventory price announcements", () => {
   });
 });
 
-describe("filing Auctions as they start and end", () => {
-  let realtime: FakeRealtime;
-  beforeEach(() => {
-    uninstallRealtime();
-    realtime = installFakeRealtime();
-    uninstallRealtime = realtime.uninstall;
-  });
+/** Each tab's label and count, read from the tab's label and count elements. */
+const tabs = () => Object.fromEntries(screen.getAllByRole("tab").map((tab) => {
+  const [label, count] = tab.children;
+  return [label.textContent, Number(count.textContent)];
+}));
 
-  /** Each tab's label and count, as shown. */
-  const tabs = () => Object.fromEntries(screen.getAllByRole("tab").map((tab) => {
-    const [, label, count] = tab.textContent!.match(/^(.*?)(\d+)$/)!;
-    return [label, Number(count)];
-  }));
+describe("filing Auctions as they start and end", () => {
   const card = (name: string) => screen.queryByRole("heading", { name });
   /** Opens a tab. The mocked search params are read on render, so render again after navigating. */
   const open = (name: RegExp, rerender: () => void) => {
@@ -189,5 +183,19 @@ describe("asking for Finalization", () => {
     act(() => { vi.advanceTimersByTime(5000); });
     expect(post).toHaveBeenCalledTimes(1);
     expect(post).toHaveBeenCalledWith("/api/auction-finalize", { listingId: "closing" });
+  });
+});
+
+describe("sorting by bid as bids arrive", () => {
+  it("reorders the cards when a new bid lifts one past another", () => {
+    const porsche = makeListing({ id: "porsche", make: "Porsche", model: "911", currentBid: 12000 });
+    const bmw = makeListing({ id: "bmw", make: "BMW", model: "M3", currentBid: 20000 });
+    window.history.replaceState(null, "", "/?sort=bid-high");
+    render(<AuctionBrowser listings={[porsche, bmw]} now={+auctionNow} />);
+    const order = () => screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent);
+    expect(order()).toEqual(["2020 BMW M3", "2020 Porsche 911"]);
+
+    act(() => realtime.deliver("listing:porsche", "new-bid", makeBid({ listingId: "porsche", amount: 25000 })));
+    expect(order()).toEqual(["2020 Porsche 911", "2020 BMW M3"]);
   });
 });
