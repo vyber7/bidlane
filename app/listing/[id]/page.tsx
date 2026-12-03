@@ -1,11 +1,7 @@
-import { getReadRepositories } from "@/server/platform/read-repositories";
 import Description from "./components/Description";
 import Comments from "./components/Comments";
-import getComments from "@/server/queries/getComments";
 import getCurrentUser from "@/server/queries/getCurrentUser";
 import Aside from "@/app/submit-listing/components/Aside";
-import getLiveAuctions from "@/server/queries/getLiveAuctions";
-import getBids from "@/server/queries/getBids";
 import AuctionStatusBar from "./components/AuctionStatusBar";
 import MobileAuctionBar from "./components/MobileAuctionBar";
 import AuctionStartForm from "./components/AuctionStartForm";
@@ -39,16 +35,7 @@ const Listing = async (props: Params) => {
   const { id } = await props.params;
   const view = await getListingPageView(id, await getCurrentUser());
   if (!view) notFound();
-  const { listing, auction, viewer, sections, review, transaction } = view;
-
-  const [comments, bids, seller, liveAuctions] = await Promise.all(
-    [
-      getComments(id),
-      getBids(id),
-      getReadRepositories().sellers.identity(listing.userId),
-      getLiveAuctions(),
-    ],
-  );
+  const { listing, auction, viewer, sections, review, transaction, bids, comments, seller, related } = view;
   const title = listingTitle(listing);
 
   return (
@@ -165,9 +152,7 @@ const Listing = async (props: Params) => {
         </div>
         <div className="mt-6 space-y-4">
           <Aside
-            auctions={liveAuctions
-              .filter((auction) => auction.id !== id)
-              .slice(0, 4)}
+            auctions={related}
             variant="live"
           />
           <Link

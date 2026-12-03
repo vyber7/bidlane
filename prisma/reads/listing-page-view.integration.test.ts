@@ -81,8 +81,13 @@ describe.skipIf(!url)("the Listing page view", () => {
   }, 30_000);
 
   beforeEach(async () => {
-    await connection.database.collection("Listing").deleteMany({});
-  });
+    for (const name of ["Listing", "Bid", "Comment", "User"])
+      await connection.database.collection(name).deleteMany({});
+    await connection.database.collection("User").insertMany([
+      { _id: new ObjectId(sellerId), name: "Sam Seller", email: "seller@example.com", emailVerified: new Date(now - hour) },
+      { _id: new ObjectId(buyerId), name: "Bea Buyer", email: "buyer@example.com", emailVerified: null },
+    ]);
+  }, 30_000);
 
   afterAll(async () => {
     if (!connection) return;
@@ -116,6 +121,32 @@ describe.skipIf(!url)("the Listing page view", () => {
 
   async function viewAs(viewer: ViewerName, phase: Phase, reviewStatus: ReviewState, overrides?: Partial<Listing>) {
     return getListingPageView(await store(phase, reviewStatus, overrides), viewers[viewer], now);
+  }
+
+  async function bid(listingId: string, amount: number, createdAt: Date) {
+    await connection.database.collection("Bid").insertOne({
+      _id: new ObjectId(), listingId: new ObjectId(listingId), userId: new ObjectId(buyerId), amount: Long.fromNumber(amount), createdAt,
+    });
+  }
+
+  async function comment(listingId: string, body: string, createdAt: Date) {
+    await connection.database.collection("Comment").insertOne({
+      _id: new ObjectId(), listingId: new ObjectId(listingId), userId: new ObjectId(buyerId), body, image: null, createdAt,
+    });
+  }
+
+  /** The database commands run while `read` runs, from the database profiler. */
+  async function commandsDuring(read: () => Promise<unknown>) {
+    const profile = connection.database.collection("system.profile");
+    await connection.database.command({ profile: 2 });
+    const since = new Date();
+    try {
+      await read();
+    } finally {
+      await connection.database.command({ profile: 0 });
+    }
+    return (await profile.find({ ts: { $gte: since }, op: { $in: ["query", "command"] } }).toArray())
+      .map((entry) => ({ collection: String(entry.ns).split(".").pop(), command: entry.command as Document }));
   }
 
   const panel = (label: ReviewLabel, reviewLink: boolean) => ({ label, reviewLink });
@@ -194,5 +225,70 @@ describe.skipIf(!url)("the Listing page view", () => {
     expect(view?.sections.editor).toMatchObject({ reservePrice: 98765, reviewNote: "Private feedback", reviewRevision: 3 });
     expect(view?.auction).not.toHaveProperty("reservePrice");
     expect(view?.auction).not.toHaveProperty("reviewNote");
+  });
+
+  it("gives the page the Listing's Bids, highest first, and its comments, newest first", async () => {
+    const id = await store("open", "APPROVED");
+    await bid(id, 11000, new Date(now - 30 * 60_000));
+    await bid(id, 12000, new Date(now - 10 * 60_000));
+    await comment(id, "First!", new Date(now - 20 * 60_000));
+    await comment(id, "Any rust?", new Date(now - 5 * 60_000));
+    const other = await store("open", "APPROVED");
+    await bid(other, 50000, new Date(now - 60_000));
+    await comment(other, "Elsewhere", new Date(now - 60_000));
+
+    const view = await getListingPageView(id, viewers.visitor, now);
+    expect(view?.bids.map(({ amount, user }) => ({ amount, bidder: user.name }))).toEqual([
+      { amount: 12000, bidder: "Bea Buyer" },
+      { amount: 11000, bidder: "Bea Buyer" },
+    ]);
+    expect(view?.comments.map(({ body, user }) => ({ body, author: user?.name }))).toEqual([
+      { body: "Any rust?", author: "Bea Buyer" },
+      { body: "First!", author: "Bea Buyer" },
+    ]);
+  });
+
+  it("names the seller and whether their email is verified", async () => {
+    expect((await viewAs("visitor", "open", "APPROVED"))?.seller).toEqual({ name: "Sam Seller", emailVerified: true });
+    await connection.database.collection("User").updateOne({ _id: new ObjectId(sellerId) }, { $set: { emailVerified: null } });
+    expect((await viewAs("visitor", "open", "APPROVED"))?.seller).toEqual({ name: "Sam Seller", emailVerified: false });
+  });
+
+  it("offers up to four other live Auctions, ending soonest first, as public Listings", async () => {
+    const id = await store("open", "APPROVED", { auctionEndsAt: new Date(now + 60_000) });
+    const live = [];
+    for (const minutes of [50, 10, 40, 20, 60, 30])
+      live.push({ minutes, id: await store("open", "APPROVED", { auctionEndsAt: new Date(now + minutes * 60_000), reservePrice: 99999 }) });
+    await store("upcoming", "APPROVED");
+    await store("sold", "APPROVED");
+
+    const view = await getListingPageView(id, viewers.visitor, now);
+    const endingSoonest = [...live].sort((a, b) => a.minutes - b.minutes).slice(0, 4).map((auction) => auction.id);
+    expect(view?.related.map((auction) => auction.id)).toEqual(endingSoonest);
+    for (const auction of view?.related ?? []) expect(auction).not.toHaveProperty("reservePrice");
+  });
+
+  it("reads the related live Auctions with a database limit of four that leaves out this Listing", async () => {
+    const id = await store("open", "APPROVED");
+    for (let i = 0; i < 6; i++) await store("open", "APPROVED");
+    const commands = await commandsDuring(() => getListingPageView(id, viewers.visitor, now));
+    const liveReads = commands
+      .filter(({ collection, command }) => collection === "Listing" && JSON.stringify(command).includes('"LIVE"'))
+      .map(({ command }) => command.pipeline as Document[]);
+    expect(liveReads).toHaveLength(1);
+    const [read] = liveReads;
+    expect(read).toContainEqual({ $limit: 4 });
+    expect(JSON.stringify(read.find((stage) => stage.$match))).toContain(JSON.stringify({ $ne: id }));
+  });
+
+  it("reads nothing beyond the Listing when the viewer may not see it", async () => {
+    const id = await store("upcoming", "PENDING");
+    await bid(id, 11000, new Date(now - 60_000));
+    await comment(id, "Hidden", new Date(now - 60_000));
+    for (let i = 0; i < 2; i++) await store("open", "APPROVED");
+    let view: ListingPageView | null | undefined;
+    const commands = await commandsDuring(async () => { view = await getListingPageView(id, viewers.visitor, now); });
+    expect(view).toBeNull();
+    expect(commands.map(({ collection }) => collection)).toEqual(["Listing"]);
   });
 });

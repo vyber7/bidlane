@@ -78,6 +78,16 @@ export function createReadRepositories({
           listing,
         );
       },
+      /** Up to `limit` live Auctions other than `exceptId`, ending soonest first. */
+      async liveExcept(exceptId: string, limit: number) {
+        return (
+          await db.orm.Listing.where({ status: "LIVE" })
+            .where(field.neq("id", exceptId))
+            .orderBy({ auctionEndsAt: 1, id: 1 })
+            .limit(limit)
+            .all()
+        ).map(listing);
+      },
       async sold() {
         return (
           await db.orm.Listing.where({ status: "ENDED", result: "SOLD" })
