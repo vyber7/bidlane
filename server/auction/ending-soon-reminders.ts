@@ -1,5 +1,5 @@
 import { getNativeRepositories, withNativeTransaction } from "@/server/platform/native-repositories";
-import { auctionTransactionOptions } from "@/prisma/native/transaction-errors";
+import { commandTransactionLimits } from "@/server/platform/command-transaction";
 import { logger } from "@/server/platform/logger";
 import { endingSoonNotifications } from "@/domain/notifications/notifications";
 import { publishNotificationChanges, saveNotifications } from "@/server/notifications/notifications";
@@ -23,7 +23,7 @@ export async function queueEndingSoonReminders(now = new Date(), batchSize = 100
         const listing = await tx.auctions.claimReminder(id, now, windowEnd);
         if (!listing) return null;
         return saveNotifications(tx, endingSoonNotifications(listing, now));
-      }, auctionTransactionOptions);
+      }, commandTransactionLimits);
       if (users === null) summary.skipped += 1;
       else {
         summary.queued += 1;

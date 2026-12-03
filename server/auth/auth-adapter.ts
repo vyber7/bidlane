@@ -1,6 +1,7 @@
 import type { Adapter, AdapterAccount, AdapterUser } from "next-auth/adapters";
 import type { AuthUser } from "@/prisma/native/auth";
-import { getNativeRepositories, withNativeTransaction } from "@/server/platform/native-repositories";
+import { getNativeRepositories } from "@/server/platform/native-repositories";
+import { runCommandTransaction } from "@/server/platform/command-transaction";
 import { checkEmailAvailable, findUsersByEmailIdentity } from "./email-identity";
 import { normalizeEmail } from "@/domain/utils/email";
 
@@ -45,11 +46,15 @@ export function nativeAuthAdapter(): Adapter {
       return adapterUser(await users.updateAuthProfile(id, data));
     },
     async linkAccount(account: AdapterAccount) {
-      await withNativeTransaction(async ({ users, accounts }) => {
+      const linked = await runCommandTransaction(async ({ users, accounts }) => {
         const user = await users.byId(account.userId);
-        if (!user || user.hashedPassword) throw new Error("New OAuth connections to password accounts are not supported.");
+        if (!user || user.hashedPassword) return { ok: false, reason: "password-account" } as const;
         await accounts.link(account);
+        return { ok: true } as const;
       });
+      // NextAuth only understands a thrown error, which it reports as a failed sign-in.
+      if (!linked.ok && linked.reason === "busy") throw new Error("Account linking is busy. Please try again.");
+      if (!linked.ok) throw new Error("New OAuth connections to password accounts are not supported.");
     },
     async unlinkAccount({ provider, providerAccountId }: Pick<AdapterAccount, "provider" | "providerAccountId">) {
       await getNativeRepositories().accounts.unlink(provider, providerAccountId);

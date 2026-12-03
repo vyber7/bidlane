@@ -1,6 +1,7 @@
 import { type AssetRejection, checkListingAssets } from "@/server/uploads/uploaded-assets";
 import type { DraftRecord } from "@/prisma/native/drafts";
-import { authoringTransactionOptions, isDuplicateKey, isTransactionContention } from "@/prisma/native/transaction-errors";
+import { isDuplicateKey, isTransactionContention } from "@/prisma/native/transaction-errors";
+import { commandTransactionLimits } from "@/server/platform/command-transaction";
 import type { z } from "@/domain/schemas/zod";
 import { getNativeRepositories, withNativeTransaction } from "@/server/platform/native-repositories";
 import { listingSchema } from "@/domain/schemas/listing";
@@ -61,7 +62,7 @@ export async function createDraft(userId: string, input: z.output<typeof createD
     if (!assets.ok) return assets;
     const draft = await tx.drafts.create({ id: input.id, userId, payload: input.payload, lastSaveKey: input.saveKey }, new Date());
     return saved(serializeDraft(draft));
-  }, authoringTransactionOptions);
+  }, commandTransactionLimits);
   try {
     try { return await create(); }
     catch (error) {
@@ -154,7 +155,7 @@ function submitInTransaction(user: { id: string; emailVerified?: Date | null }, 
     if (claimed.count !== 1) throw new LostRevisionGuard();
     // The submitted marker links retries to the same Listing without duplicating it.
     return { ok: true, listingId: listing.id };
-  }, authoringTransactionOptions).catch((error: unknown) => {
+  }, commandTransactionLimits).catch((error: unknown) => {
     if (error instanceof LostRevisionGuard) return refuse("stale");
     throw error;
   });

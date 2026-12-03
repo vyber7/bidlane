@@ -1,5 +1,6 @@
 import { getNativeRepositories, withNativeTransaction } from "@/server/platform/native-repositories";
-import { auctionTransactionOptions, isTransactionContention } from "@/prisma/native/transaction-errors";
+import { isTransactionContention } from "@/prisma/native/transaction-errors";
+import { commandTransactionLimits } from "@/server/platform/command-transaction";
 import type { AuctionListing } from "@/prisma/native/auctions";
 import { logger } from "@/server/platform/logger";
 import { listingChannel } from "@/server/realtime/catalog";
@@ -86,7 +87,7 @@ async function finalizeCandidate(
       const claimed = await tx.auctions.finish(listing, result, now);
       if (claimed.count !== 1) return null;
       return saveNotifications(tx, auctionResultNotifications(listing, result, listing.auctionEndsAt));
-    }, auctionTransactionOptions);
+    }, commandTransactionLimits);
   } catch (error) {
     if (isTransactionContention(error)) {
       return resolveCompetingFinalization(listing.id, now, retriesRemaining);

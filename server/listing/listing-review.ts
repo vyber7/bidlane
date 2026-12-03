@@ -2,7 +2,8 @@
 
 import type { z } from "@/domain/schemas/zod";
 import type { ReviewStatus } from "@/prisma/native/listing-authoring";
-import { authoringTransactionOptions, isTransactionContention } from "@/prisma/native/transaction-errors";
+import { isTransactionContention } from "@/prisma/native/transaction-errors";
+import { commandTransactionLimits } from "@/server/platform/command-transaction";
 import type { listingDecisionSchema } from "@/domain/schemas/listing-review";
 import { getNativeRepositories, withNativeTransaction } from "@/server/platform/native-repositories";
 import { checkAdmin } from "@/server/auth/admin";
@@ -63,5 +64,5 @@ function recordDecision(reviewer: Reviewer, id: string, input: z.output<typeof l
     if (updated.count !== 1) return refuse("stale");
     await tx.listingAuthoring.addReview(id, input, { id: reviewer.id, name: reviewer.name }, now);
     return { ok: true, reviewStatus: input.decision, reviewRevision: input.revision + 1 };
-  }, authoringTransactionOptions);
+  }, commandTransactionLimits);
 }

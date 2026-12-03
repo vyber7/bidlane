@@ -1,5 +1,6 @@
 import { getNativeRepositories, withNativeTransaction } from "@/server/platform/native-repositories";
-import { engagementTransactionOptions, isTransactionContention } from "@/prisma/native/transaction-errors";
+import { isTransactionContention } from "@/prisma/native/transaction-errors";
+import { commandTransactionLimits } from "@/server/platform/command-transaction";
 import { type AbuseLimitRejection, checkAbuseLimit } from "@/server/quotas/abuse-limits";
 import { type AssetRejection, checkOwnedAssets } from "@/server/uploads/uploaded-assets";
 import { canViewListing } from "@/domain/listing/listing-capabilities";
@@ -67,7 +68,7 @@ export async function postComment(request: CommentRequest, now: () => Date = () 
       const comment = await tx.comments.create({ listingId, userId: author.id, body, image }, createdAt);
       const notificationUsers = await saveNotifications(tx, commentNotifications(listing, comment, author.id));
       return { ok: true, comment, notificationUsers } as const;
-    }, engagementTransactionOptions);
+    }, commandTransactionLimits);
   } catch (error) {
     if (isTransactionContention(error)) return { ok: false, reason: "busy" };
     throw error;
@@ -107,7 +108,7 @@ export async function setWatch(request: WatchRequest): Promise<WatchOutcome> {
       if (!listing || !isPublicListing(listing)) return false;
       const updated = await tx.engagement.setWatch(listingId, watcher.id, watching);
       return updated.count === 1;
-    }, engagementTransactionOptions);
+    }, commandTransactionLimits);
   } catch (error) {
     if (isTransactionContention(error)) return { ok: false, reason: "busy" };
     throw error;
@@ -171,7 +172,7 @@ export async function recordView(request: ViewRequest, now: () => Date = () => n
       if (counted === null) return { ok: true, views: listing.views } as const;
       await tx.engagement.recordSeen(viewer.id, listingId, seenAt);
       return { ok: true, views: counted } as const;
-    }, engagementTransactionOptions);
+    }, commandTransactionLimits);
   } catch (error) {
     if (isTransactionContention(error)) return { ok: false, reason: "busy" };
     throw error;
