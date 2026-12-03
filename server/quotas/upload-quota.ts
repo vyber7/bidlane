@@ -11,7 +11,7 @@ const hour = 3_600_000, day = 24 * hour;
 export const uploadQuota: QuotaPolicy = {
   store: "upload",
   bucketIds: "window-index",
-  hashSubject: (userId) => userId,
+  subjectIdentity: (userId) => userId,
   global: [
     { key: "global:hour", limit: 100, windowMs: hour },
     { key: "global:day", limit: 500, windowMs: day },

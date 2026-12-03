@@ -6,7 +6,7 @@ export type QuotaBudget = { limit: number; windowMs: number };
 
 /**
  * A named quota. Each budget's `key` names its counter; a subject budget's key
- * is built from the hashed subject, so a raw subject is never stored.
+ * is built from the subject's stored identity (see `subjectIdentity`).
  */
 export type QuotaPolicy = {
   /** The counter collection this quota charges. */
@@ -14,9 +14,12 @@ export type QuotaPolicy = {
   /** Budgets shared by every subject: checked first, charged last. */
   global: readonly (QuotaBudget & { key: string })[];
   /** Budgets for one subject, charged in order. */
-  subject: readonly (QuotaBudget & { key: (subjectHash: string) => string })[];
-  /** Turns the caller's subject into the stored identity. Throwing reports an outage. */
-  hashSubject: (subject: string) => string;
+  subject: readonly (QuotaBudget & { key: (identity: string) => string })[];
+  /**
+   * Turns the caller's subject into the identity stored in bucket ids: a hash
+   * for personal data, or the subject as is when it is not. Throwing reports an outage.
+   */
+  subjectIdentity: (subject: string) => string;
   /**
    * How a bucket id names its window, kept per policy so live windows carry
    * over: `${key}:${window index}` or `${key}:${window end in ms}`.
@@ -38,7 +41,7 @@ export type QuotaAdmission = { admitted: true } | { admitted: false; retryAfter:
  * A store failure rejects; each caller decides what an outage means.
  */
 export async function admitQuota(policy: QuotaPolicy, subject: string, now = Date.now()): Promise<QuotaAdmission> {
-  const subjectHash = policy.hashSubject(subject);
+  const identity = policy.subjectIdentity(subject);
   const store = getNativeRepositories().quotas[policy.store];
   await store.deleteExpired(new Date(now));
 
@@ -52,7 +55,7 @@ export async function admitQuota(policy: QuotaPolicy, subject: string, now = Dat
       retryAfter: Math.max(1, Math.ceil((end - now) / 1000)),
     };
   };
-  const subjectBudgets = policy.subject.map(({ key, ...budget }) => ({ ...budget, key: key(subjectHash) }));
+  const subjectBudgets = policy.subject.map(({ key, ...budget }) => ({ ...budget, key: key(identity) }));
 
   for (const budget of policy.global) {
     const { id, retryAfter } = bucket(budget);

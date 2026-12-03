@@ -27,15 +27,15 @@ describe("abuse limits", () => {
 describe("abuse quota identity", () => {
   it("hashes case and space variants of a subject to one identity without storing it", () => {
     vi.stubEnv("NEXTAUTH_SECRET", "quota-test-secret");
-    const identity = abuseQuotas.login.hashSubject(" Driver@EXAMPLE.com ");
-    expect(identity).toBe(abuseQuotas.login.hashSubject("driver@example.com"));
+    const identity = abuseQuotas.login.subjectIdentity(" Driver@EXAMPLE.com ");
+    expect(identity).toBe(abuseQuotas.login.subjectIdentity("driver@example.com"));
     expect(identity).toMatch(/^[a-f0-9]{64}$/);
-    expect(identity).not.toBe(abuseQuotas.registration.hashSubject("driver@example.com"));
+    expect(identity).not.toBe(abuseQuotas.registration.subjectIdentity("driver@example.com"));
     vi.unstubAllEnvs();
   });
   it("cannot hash a subject without the quota key, which admission reports as an outage", () => {
     vi.stubEnv("NEXTAUTH_SECRET", "");
-    expect(() => abuseQuotas.bid.hashSubject("user")).toThrow();
+    expect(() => abuseQuotas.bid.subjectIdentity("user")).toThrow();
     vi.unstubAllEnvs();
   });
 });

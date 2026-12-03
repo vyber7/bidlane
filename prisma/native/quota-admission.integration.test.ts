@@ -100,7 +100,7 @@ const policies: Record<string, PolicyRow> = {
 const twoBudgets: QuotaPolicy = {
   store: "abuse",
   bucketIds: "window-end",
-  hashSubject: (subject) => `h-${subject}`,
+  subjectIdentity: (subject) => `h-${subject}`,
   global: [{ key: "test:global", limit: 100, windowMs: minute }],
   subject: [
     { key: (subject) => `test:short:${subject}`, limit: 2, windowMs: minute },

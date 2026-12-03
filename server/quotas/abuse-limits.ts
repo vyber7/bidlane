@@ -18,7 +18,7 @@ function abuseQuota(action: AbuseAction): QuotaPolicy {
     bucketIds: "window-end",
     // Never persist email addresses or trust caller-supplied forwarding
     // headers; global budgets also bound rotating accounts and addresses.
-    hashSubject: (subject) => {
+    subjectIdentity: (subject) => {
       const secret = process.env.NEXTAUTH_SECRET;
       if (!secret) throw new Error("Missing quota key");
       return createHmac("sha256", secret).update(`bidlane:abuse:${action}:${subject.trim().toLowerCase()}`).digest("hex");

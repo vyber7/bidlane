@@ -11,7 +11,7 @@ const minute = 60_000;
 export const passwordResetQuota: QuotaPolicy = {
   store: "passwordReset",
   bucketIds: "window-index",
-  hashSubject: (email) => createHash("sha256").update(email).digest("hex"),
+  subjectIdentity: (email) => createHash("sha256").update(email).digest("hex"),
   global: [{ key: "global", limit: 30, windowMs: minute }],
-  subject: [{ key: (emailHash) => `email:${emailHash}`, limit: 3, windowMs: 15 * minute }],
+  subject: [{ key: (identity) => `email:${identity}`, limit: 3, windowMs: 15 * minute }],
 };
