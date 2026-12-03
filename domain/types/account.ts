@@ -15,26 +15,26 @@ export type SoldListing = Pick<Listing, "id" | "status" | "result" | "userId" | 
 /** Which of a user's notifications to mark read: specific ones, or all up to a moment. */
 export type NotificationReadScope = { ids: string[] } | { before: Date };
 
+/** A Bids & Wins row: the Auction once, plus the bidder's own history in it. */
 export type AuctionBid = {
-  id: string;
-  year: number;
-  make: string;
-  model: string;
-  location: string;
-  coverImage: string | null;
+  /** The Auction as loaded, which the dashboard follows through Real-time updates. */
+  auction: PublicListing;
+  highestBid: number;
+  bidCount: number;
+  lastBidAt: string;
+};
+
+/** Where a bidder stands in an Auction, derived from the Auction view. */
+export type BidStanding = {
   status: string;
   result: string | null;
   /** Where the Auction is filed, by Auction phase. */
   group: AuctionGroup;
   currentBid: number | null;
   auctionEndsAt: string | null;
-  highestBid: number;
-  lastBidAt: string;
-  bidCount: number;
   isHighestBidder: boolean;
+  /** The transaction handoff, for the Auction's winning buyer. */
   completionHref: string | null;
-  /** The Auction as loaded, which the dashboard follows through Real-time updates. */
-  auction: PublicListing;
 };
 
 export const notificationKinds = ["bid", "auction", "comment"] as const;
