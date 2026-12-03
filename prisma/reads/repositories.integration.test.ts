@@ -375,7 +375,7 @@ describe.skipIf(!url)(
       expect(
         canViewListing(privateListing, { id: admin.id, role: "ADMIN" }),
       ).toBe(true);
-      expect(await reads.listings.live()).toEqual([fixture(ids[0])]);
+      expect(await reads.listings.liveExcept(ids[1], 4)).toEqual([fixture(ids[0])]);
     });
 
     it("keeps the four newest sold auctions, includes a zero bid, and excludes null/missing bids", async () => {

@@ -73,11 +73,6 @@ export function createReadRepositories({
             .all()
         ).map(listing);
       },
-      async live() {
-        return (await db.orm.Listing.where({ status: "LIVE" }).all()).map(
-          listing,
-        );
-      },
       /** Up to `limit` live Auctions other than `exceptId`, ending soonest first. */
       async liveExcept(exceptId: string, limit: number) {
         return (
