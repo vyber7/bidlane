@@ -24,6 +24,7 @@ vi.mock("next-cloudinary", () => ({
 
 let uninstallRealtime = () => {};
 beforeEach(() => {
+  post.mockClear();
   vi.useFakeTimers();
   vi.setSystemTime(auctionNow);
   window.history.replaceState(null, "", "/");
@@ -161,5 +162,23 @@ describe("filing Auctions as they start and end", () => {
     ended("car-00");
     expect(screen.queryByText(/Page \d of \d/)).toBeNull();
     expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(24);
+  });
+});
+
+describe("asking for Finalization", () => {
+  const closing = makeListing({ id: "closing", model: "Closing 911", auctionEndsAt: new Date(+auctionNow + 1000) });
+
+  it("does not ask for a Closing Auction that no card shows", () => {
+    window.history.replaceState(null, "", "/?status=upcoming");
+    render(<AuctionBrowser listings={[closing]} now={+auctionNow} />);
+    act(() => { vi.advanceTimersByTime(5000); });
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("asks once for a Closing Auction a card shows", () => {
+    render(<AuctionBrowser listings={[closing]} now={+auctionNow} />);
+    act(() => { vi.advanceTimersByTime(5000); });
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledWith("/api/auction-finalize", { listingId: "closing" });
   });
 });

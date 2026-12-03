@@ -36,7 +36,7 @@ export default function useAuction<T extends PublicListing>(
   const showsActivity = bids !== emptyBids || comments !== emptyComments;
 
   const subscribe = useCallback(
-    (onChange: () => void) => view.subscribe(onChange, { refresh, showsActivity }),
+    (onChange: () => void) => view.subscribe(onChange, { refresh, showsActivity, requestsFinalization: true }),
     [view, refresh, showsActivity],
   );
   // Hydration must render what the server did, even if the shared view has
@@ -88,8 +88,14 @@ export interface FiledAuction<T extends PublicListing> {
  * files each Listing by its Auction group. It follows every Listing in the
  * list, including those a filter hides, so a Listing can move into view as
  * well as out of it. The rows read the same views.
+ *
+ * Pass `requestsFinalization: false` to follow the Listings without asking
+ * for Finalization, when cards that show them ask for it themselves.
  */
-export function useAuctionViews<T extends PublicListing>(listings: readonly T[]) {
+export function useAuctionViews<T extends PublicListing>(
+  listings: readonly T[],
+  { requestsFinalization = true }: { requestsFinalization?: boolean } = {},
+) {
   const { refresh } = useRouter();
   const ids = listings.map((listing) => listing.id).join("\n");
   // The views change only when the Listings in the list do, not on every new array.
@@ -97,9 +103,9 @@ export function useAuctionViews<T extends PublicListing>(listings: readonly T[])
   const views = useMemo(() => listings.map(auctionView), [ids]);
 
   const subscribe = useCallback((onChange: () => void) => {
-    const stops = views.map((view) => view.subscribe(onChange, { refresh, showsActivity: false }));
+    const stops = views.map((view) => view.subscribe(onChange, { refresh, showsActivity: false, requestsFinalization }));
     return () => stops.forEach((stop) => stop());
-  }, [views, refresh]);
+  }, [views, refresh, requestsFinalization]);
   const cache = useRef<AuctionViewSnapshot[]>([]);
   const getSnapshot = useCallback(() => {
     const next = views.map((view) => view.getSnapshot());

@@ -40,7 +40,7 @@ export default function useAuctionInventory(listings: PublicListing[], now: numb
 
   // Follow every Listing, including those the tab or search hides, so one can
   // move into view as well as out of it.
-  const fileAuction = useAuctionViews(listings);
+  const fileAuction = useAuctionViews(listings, { requestsFinalization: false });
   const current = listings.map((listing) => fileAuction(listing).listing);
   const counts = countInventoryTabs(current);
   const sorted = sortAuctions(filterAuctions(current, { status, q: query }), sort, now);
