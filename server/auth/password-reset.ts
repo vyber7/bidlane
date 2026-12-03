@@ -3,6 +3,7 @@ import bcrypt from "bcrypt";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
 import { runCommandTransaction } from "@/server/platform/command-transaction";
 import { getEmailConfiguration } from "@/server/email/email";
+import { admitQuota, type QuotaPolicy } from "@/server/quotas/quota-admission";
 import { normalizeEmail } from "@/domain/utils/email";
 
 export const RESET_REQUEST_MESSAGE = "If an eligible account exists, you’ll receive a password reset email shortly. If you use Google or GitHub, continue with that sign-in method.";
@@ -15,16 +16,18 @@ export function resetToken(id: string, nonce: string) {
   return createHmac("sha256", secret).update(`bidlane:password-reset:${id}:${nonce}`).digest("hex");
 }
 
-async function withinQuota(key: string, limit: number, windowMs: number, now: number, mode: "check" | "consume" = "consume") {
-  const window = Math.floor(now / windowMs);
-  const id = `${key}:${window}`;
-  if (mode === "check") {
-    const bucket = await getNativeRepositories().quotas.passwordReset.read(id);
-    return !bucket || bucket.count < limit;
-  }
-  const bucket = await getNativeRepositories().quotas.passwordReset.consume(id, new Date((window + 1) * windowMs));
-  return bucket.count <= limit;
-}
+/**
+ * Password reset requests: 3 per address per 15 minutes, and 30 a minute from
+ * everyone, which bounds the recovery email queue. The address is stored only
+ * as a hash.
+ */
+export const passwordResetQuota: QuotaPolicy = {
+  store: "passwordReset",
+  bucketIds: "window-index",
+  hashSubject: resetHash,
+  global: [{ key: "global", limit: 30, windowMs: 60_000 }],
+  subject: [{ key: (emailHash) => `email:${emailHash}`, limit: 3, windowMs: 15 * 60_000 }],
+};
 
 export type PasswordResetRequestOutcome = { ok: true } | { ok: false; reason: "unavailable" | "busy" };
 
@@ -35,13 +38,9 @@ export async function requestPasswordReset(email: string): Promise<PasswordReset
     return { ok: false, reason: "unavailable" };
   }
   const now = new Date();
+  // A throttled request answers exactly like an accepted one.
+  if (!(await admitQuota(passwordResetQuota, email, now.getTime())).admitted) return { ok: true };
   const id = resetHash(email);
-  await getNativeRepositories().quotas.passwordReset.deleteExpired(now);
-  // Do not allocate new address buckets after global exhaustion. The final
-  // atomic consume below still prevents races from exceeding the shared cap.
-  if (!await withinQuota("global", 30, 60_000, now.getTime(), "check")) return { ok: true };
-  if (!await withinQuota(`email:${id}`, 3, 15 * 60_000, now.getTime())) return { ok: true };
-  if (!await withinQuota("global", 30, 60_000, now.getTime())) return { ok: true };
   const nonce = randomBytes(32).toString("hex");
   const data = {
     email, nonce, tokenHash: resetHash(resetToken(id, nonce)), requestedAt: now,

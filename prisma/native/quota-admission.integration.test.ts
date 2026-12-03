@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createHash, createHmac } from "node:crypto";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import ConnectionString from "mongodb-connection-string-url";
 import { createDatabaseV8, type DatabaseV8 } from "../v8/client";
 
@@ -13,11 +13,87 @@ vi.mock("@/server/platform/prismadb-v8", () => ({
 
 import { admitQuota, type QuotaPolicy } from "@/server/quotas/quota-admission";
 import { contactQuota } from "@/server/quotas/contact-quota";
+import { abuseQuotas } from "@/server/quotas/abuse-limits";
+import { uploadQuota } from "@/server/quotas/upload-quota";
+import { passwordResetQuota } from "@/server/auth/password-reset";
 
 const minute = 60_000;
 // A fixed instant 10 seconds into a minute and 10 seconds into a 15-minute window.
 const start = Date.UTC(2026, 11, 2, 12, 0, 10);
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
+const abuseKey = "quota-test-secret";
+const hmac = (action: string, subject: string) =>
+  createHmac("sha256", abuseKey).update(`bidlane:abuse:${action}:${subject}`).digest("hex");
+
+// Bucket ids live in production collections, so they are written out as
+// literals for `start`: minute 29936880 (ends 1796212860000), quarter-hour
+// 1995792 (ends 1796213700000), hour 498948 (ends 1796216400000), day 20789.
+type PolicyRow = {
+  policy: QuotaPolicy;
+  subject: string;
+  collection: string;
+  /** Every bucket one admission creates, sorted. */
+  ids: string[];
+  /** The first subject budget: its limit and the wait after exhausting it. */
+  subjectLimit: number;
+  subjectRetryAfter: number;
+  /** Each global budget's bucket, limit and wait once full. */
+  globals: [id: string, limit: number, retryAfter: number][];
+};
+const policies: Record<string, PolicyRow> = {
+  contact: {
+    policy: contactQuota, subject: "alex@example.com", collection: "ContactRateLimit",
+    ids: [`email:${sha256("alex@example.com")}:1995792`, "global:29936880"],
+    subjectLimit: 3, subjectRetryAfter: 890,
+    globals: [["global:29936880", 30, 50]],
+  },
+  upload: {
+    policy: uploadQuota, subject: "seller", collection: "UploadQuota",
+    ids: ["global:day:20789", "global:hour:498948", "user:seller:day:20789", "user:seller:hour:498948"],
+    subjectLimit: 40, subjectRetryAfter: 3590,
+    globals: [["global:hour:498948", 100, 3590], ["global:day:20789", 500, 43190]],
+  },
+  "password reset": {
+    policy: passwordResetQuota, subject: "alex@example.com", collection: "PasswordResetQuota",
+    ids: [`email:${sha256("alex@example.com")}:1995792`, "global:29936880"],
+    subjectLimit: 3, subjectRetryAfter: 890,
+    globals: [["global:29936880", 30, 50]],
+  },
+  "login abuse": {
+    policy: abuseQuotas.login, subject: " Alex@Example.com ", collection: "AbuseQuota",
+    ids: [
+      "login:global:3600000:1796216400000", "login:global:60000:1796212860000",
+      `login:subject:${hmac("login", "alex@example.com")}:900000:1796213700000`,
+    ],
+    subjectLimit: 10, subjectRetryAfter: 890,
+    globals: [["login:global:60000:1796212860000", 100, 50], ["login:global:3600000:1796216400000", 1000, 3590]],
+  },
+  "registration abuse": {
+    policy: abuseQuotas.registration, subject: "alex@example.com", collection: "AbuseQuota",
+    ids: [
+      "registration:global:3600000:1796216400000", "registration:global:60000:1796212860000",
+      `registration:subject:${hmac("registration", "alex@example.com")}:3600000:1796216400000`,
+    ],
+    subjectLimit: 3, subjectRetryAfter: 3590,
+    globals: [["registration:global:60000:1796212860000", 10, 50], ["registration:global:3600000:1796216400000", 100, 3590]],
+  },
+  "bid abuse": {
+    policy: abuseQuotas.bid, subject: "user-1", collection: "AbuseQuota",
+    ids: ["bid:global:60000:1796212860000", `bid:subject:${hmac("bid", "user-1")}:60000:1796212860000`],
+    subjectLimit: 30, subjectRetryAfter: 50,
+    globals: [["bid:global:60000:1796212860000", 600, 50]],
+  },
+  "comment abuse": {
+    policy: abuseQuotas.comment, subject: "user-1", collection: "AbuseQuota",
+    ids: [
+      "comment:global:60000:1796212860000",
+      `comment:subject:${hmac("comment", "user-1")}:3600000:1796216400000`,
+      `comment:subject:${hmac("comment", "user-1")}:60000:1796212860000`,
+    ],
+    subjectLimit: 5, subjectRetryAfter: 50,
+    globals: [["comment:global:60000:1796212860000", 120, 50]],
+  },
+};
 
 // A window-end policy with two subject budgets, so a refusal can be traced to
 // the first exhausted budget. It runs on its own store's collection.
@@ -62,7 +138,7 @@ describe.skipIf(!url)("quota admission on a local MongoDB replica set", () => {
     await connection.database.dropDatabase();
   }, 30_000);
   beforeEach(async () => {
-    for (const collection of ["ContactRateLimit", "AbuseQuota"]) {
+    for (const collection of ["ContactRateLimit", "AbuseQuota", "UploadQuota", "PasswordResetQuota"]) {
       await connection.database.collection(collection).deleteMany({});
     }
   });
@@ -139,6 +215,36 @@ describe.skipIf(!url)("quota admission on a local MongoDB replica set", () => {
         `email:${sha256("alex@example.com")}:${nextQuarter / (15 * minute)}`,
         `global:${nextQuarter / minute}`,
       ]);
+    });
+  });
+
+  describe.each(Object.entries(policies))("%s policy", (_, row) => {
+    beforeEach(() => vi.stubEnv("NEXTAUTH_SECRET", abuseKey));
+    afterEach(() => vi.unstubAllEnvs());
+
+    it("keeps its live bucket ids", async () => {
+      expect(await admitQuota(row.policy, row.subject, start)).toEqual({ admitted: true });
+      expect((await buckets(row.collection)).map((bucket) => bucket.id)).toEqual(row.ids);
+    });
+
+    it("keeps its subject limit", async () => {
+      for (let i = 0; i < row.subjectLimit; i++) {
+        expect(await admitQuota(row.policy, row.subject, start)).toEqual({ admitted: true });
+      }
+      expect(await admitQuota(row.policy, row.subject, start)).toEqual({
+        admitted: false,
+        retryAfter: row.subjectRetryAfter,
+      });
+    });
+
+    it("keeps its global limits", async () => {
+      const quotas = connection.database.collection<{ _id: string; count: number; expiresAt: Date }>(row.collection);
+      for (const [id, limit, retryAfter] of row.globals) {
+        await quotas.deleteMany({});
+        await quotas.insertOne({ _id: id, count: limit - 1, expiresAt: new Date(start + retryAfter * 1000) });
+        expect(await admitQuota(row.policy, row.subject, start)).toEqual({ admitted: true });
+        expect(await admitQuota(row.policy, "someone-else", start)).toEqual({ admitted: false, retryAfter });
+      }
     });
   });
 
