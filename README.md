@@ -369,7 +369,7 @@ server/
 ├── notifications/   # In-app notifications, notification and recovery email delivery
 ├── platform/        # Database client, repository entry points, logging, API helpers
 ├── queries/         # Page and route reads: auctions, bids, comments, current user, account data
-├── quotas/          # Abuse, contact and upload rate limits
+├── quotas/          # Quota admission; abuse, contact, password reset and upload quotas
 ├── realtime/        # Pusher event catalog and transports
 └── uploads/         # Cloudinary image uploads
 prisma/

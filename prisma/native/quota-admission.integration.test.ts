@@ -15,7 +15,7 @@ import { admitQuota, type QuotaPolicy } from "@/server/quotas/quota-admission";
 import { contactQuota } from "@/server/quotas/contact-quota";
 import { abuseQuotas } from "@/server/quotas/abuse-limits";
 import { uploadQuota } from "@/server/quotas/upload-quota";
-import { passwordResetQuota } from "@/server/auth/password-reset";
+import { passwordResetQuota } from "@/server/quotas/password-reset-quota";
 
 const minute = 60_000;
 // A fixed instant 10 seconds into a minute and 10 seconds into a 15-minute window.
