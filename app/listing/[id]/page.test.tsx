@@ -4,6 +4,7 @@ import { makeBid, makeComment, makeListing, makePublicListing, makeSellerListing
 import { decodeListing } from "@/domain/listing/listing-codec";
 import type { Listing } from "@/domain/types/database";
 import type { ListingPageView } from "@/server/queries/listing-page-view";
+import { vehicleFactsIn } from "@/app/test/vehicle-facts";
 
 const mocks = vi.hoisted(() => ({ view: vi.fn(), user: vi.fn() }));
 vi.mock("@/server/queries/listing-page-view", () => ({ getListingPageView: mocks.view, findListingSnapshot: vi.fn() }));
@@ -43,6 +44,28 @@ beforeEach(() => {
 });
 
 describe("the Listing page", () => {
+  it("lists the vehicle facts with their labels, in order, without the Reserve", async () => {
+    given({ miles: 42000, location: "Austin, TX", vin: "WP0ZZZ99ZTS392124", transmission: "Manual", drivetrain: "Rear-wheel drive", titleStatus: "Clean", reservePrice: 50000 });
+    expect(vehicleFactsIn(await html())).toEqual([
+      ["Mileage", "42,000 miles"],
+      ["Location", "Austin, TX"],
+      ["VIN / chassis", "WP0ZZZ99ZTS392124"],
+      ["Transmission", "Manual"],
+      ["Drivetrain", "Rear-wheel drive"],
+      ["Title status", "Clean"],
+    ]);
+  });
+
+  it("reads missing optional facts as not provided", async () => {
+    given({ vin: "  ", transmission: null, drivetrain: null, titleStatus: null });
+    expect(vehicleFactsIn(await html()).slice(2)).toEqual([
+      ["VIN / chassis", "Not provided"],
+      ["Transmission", "Not provided"],
+      ["Drivetrain", "Not provided"],
+      ["Title status", "Not provided"],
+    ]);
+  });
+
   it("puts related auctions after the Listing's content, without a landmark of its own", async () => {
     given();
     const page = await html();

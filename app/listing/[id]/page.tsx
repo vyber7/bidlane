@@ -16,7 +16,7 @@ import { FiArrowLeft, FiMapPin } from "react-icons/fi";
 import VehicleRecords from "@/app/components/VehicleRecords";
 import ListingEditor from "./components/ListingEditor";
 import VehicleHistory from "@/app/components/VehicleHistory";
-import { vehicleSpecificationFields } from "@/domain/listing/vehicle-details";
+import { vehicleFacts } from "@/app/components/vehicle-facts";
 import { formatAmount } from "@/domain/utils/format";
 import { hiddenListingMetadata, listingMetadata, listingTitle } from "@/domain/listing/listing-metadata";
 import { findListingSnapshot, getListingPageView } from "@/server/queries/listing-page-view";
@@ -98,23 +98,7 @@ const Listing = async (props: Params) => {
                 Vehicle at a Glance
               </h2>
               <dl className="divide-y divide-slate-100 text-sm">
-                {[
-                  ["Year", listing.year],
-                  ["Make", listing.make],
-                  ["Model", listing.model],
-                  [
-                    "Mileage",
-                    `${formatAmount(listing.miles)} miles`,
-                  ],
-                  ["Location", listing.location],
-                  ["VIN / chassis", listing.vin?.trim() || "Not provided"],
-                  ...vehicleSpecificationFields.map(
-                    ({ id: field, label }) => [
-                      label,
-                      listing[field]?.trim() || "Not provided",
-                    ],
-                  ),
-                ].map(([label, value]) => (
+                {vehicleFacts(listing).map(({ label, value }) => (
                   <div
                     key={label}
                     className="flex justify-between gap-4 py-3"
