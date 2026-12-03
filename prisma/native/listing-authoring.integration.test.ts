@@ -66,6 +66,7 @@ import { listingCapabilities } from "@/domain/listing/listing-capabilities";
 import { isPublicListing } from "@/domain/listing/listing-review-rules";
 import { reviewStatuses } from "@/domain/listing/listing-codec";
 import { listingPredicates } from "./listing-guards";
+import * as provider from "@/server/platform/native-repositories";
 
 // Real-time updates reach the spy through the event channel's transport,
 // with the same wire arguments Pusher receives.
@@ -562,6 +563,47 @@ describe.skipIf(!url)(
       expect(await submitDraft(seller, draft.id, 1)).toMatchObject({
         ok: true,
       });
+    });
+
+    it("rolls back the created Listing when Submission is refused because the Draft changed", async () => {
+      const draft = await savedDraft();
+      const original = provider.withNativeTransaction;
+      // The Listing is created, then the revision guard finds the Draft moved on.
+      const spy = vi.spyOn(provider, "withNativeTransaction").mockImplementation((operation, options) =>
+        original(async (tx) => {
+          tx.drafts.markSubmitted = async () => ({ count: 0 });
+          return operation(tx);
+        }, options),
+      );
+      try {
+        expect(await submitDraft(seller, draft.id, 1)).toEqual({ ok: false, reason: "stale" });
+      } finally {
+        spy.mockRestore();
+      }
+      expect(await connection.database.collection("Listing").countDocuments({})).toBe(0);
+      expect((await repositories.drafts.owned(draft.id, seller.id))?.publishedListingId).toBeNull();
+      expect(await submitDraft(seller, draft.id, 1)).toMatchObject({ ok: true });
+    });
+
+    it("answers a contended Submission as busy without creating a Listing, and commits it on retry", async () => {
+      const draft = await savedDraft();
+      const session = connection.mongoClient.startSession();
+      try {
+        session.startTransaction();
+        await connection.database
+          .collection("ListingDraft")
+          .updateOne({ _id: new ObjectId(draft.id) }, { $set: { lockedBy: "competitor" } }, { session });
+        expect(await submitDraft(seller, draft.id, 1)).toEqual({ ok: false, reason: "busy" });
+      } finally {
+        await session.abortTransaction().catch(() => {});
+        await session.endSession();
+      }
+      expect(await connection.database.collection("Listing").countDocuments({})).toBe(0);
+      const outcome = await submitDraft(seller, draft.id, 1);
+      if (!outcome.ok) throw new Error(`Submission refused: ${outcome.reason}`);
+      // By the time Submission answers, its Listing and link are committed.
+      expect(await repositories.listingAuthoring.ownedListing(outcome.listingId, seller.id)).not.toBeNull();
+      expect((await repositories.drafts.owned(draft.id, seller.id))?.publishedListingId).toBe(outcome.listingId);
     });
 
     it("does not submit stale, incomplete, unverified, or other-owner Drafts", async () => {

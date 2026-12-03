@@ -1,6 +1,5 @@
-import { getNativeRepositories, withNativeTransaction } from "@/server/platform/native-repositories";
-import { isTransactionContention } from "@/prisma/native/transaction-errors";
-import { commandTransactionLimits } from "@/server/platform/command-transaction";
+import { getNativeRepositories } from "@/server/platform/native-repositories";
+import { runCommandTransaction } from "@/server/platform/command-transaction";
 import type { AuctionListing } from "@/prisma/native/auctions";
 import { logger } from "@/server/platform/logger";
 import { listingChannel } from "@/server/realtime/catalog";
@@ -81,25 +80,20 @@ async function finalizeCandidate(
 
   // Match the price as well as the deadline so notifications describe the
   // winning bid even if an in-flight bid commits after the candidate was read.
-  let notificationUsers: string[] | null;
-  try {
-    notificationUsers = await withNativeTransaction(async (tx) => {
-      const claimed = await tx.auctions.finish(listing, result, now);
-      if (claimed.count !== 1) return null;
-      return saveNotifications(tx, auctionResultNotifications(listing, result, listing.auctionEndsAt));
-    }, commandTransactionLimits);
-  } catch (error) {
-    if (isTransactionContention(error)) {
-      return resolveCompetingFinalization(listing.id, now, retriesRemaining);
-    }
-    throw error;
-  }
-
-  if (notificationUsers === null) {
-    return resolveCompetingFinalization(listing.id, now, retriesRemaining);
-  }
-
-  await notifyAuctionEnded(listing.id, listing.auctionEndsAt, result, notificationUsers);
+  // Losing the claim, or contention, means a competing attempt got there first.
+  const competing = () => resolveCompetingFinalization(listing.id, now, retriesRemaining);
+  const outcome = await runCommandTransaction(async (tx) => {
+    const claimed = await tx.auctions.finish(listing, result, now);
+    if (claimed.count !== 1) return { ok: false, reason: "claim-lost" } as const;
+    const notificationUsers = await saveNotifications(tx, auctionResultNotifications(listing, result, listing.auctionEndsAt));
+    return { ok: true, notificationUsers } as const;
+  }, {
+    onContention: competing,
+    afterCommit: ({ notificationUsers }) => notifyAuctionEnded(listing.id, listing.auctionEndsAt, result, notificationUsers),
+  });
+  if (!outcome.ok) return outcome.reason === "claim-lost" ? competing() : outcome;
+  // Contention already answered with the competing attempt's outcome.
+  if (!("notificationUsers" in outcome)) return outcome;
   return { ok: true, endedNow: true, result, auctionEndsAt: listing.auctionEndsAt };
 }
 
