@@ -1,7 +1,10 @@
 import { z } from "@/domain/schemas/zod";
+import { vehicleField } from "@/domain/listing/vehicle-details";
 
-export const vinSchema = z.string().trim().toUpperCase().max(30, "VIN or chassis number must be 30 characters or fewer.")
-  .refine((value) => !value || /^[A-Z0-9-]{3,30}$/.test(value), "Enter a VIN or chassis number using letters, numbers, and hyphens.");
+const VIN_LENGTH = vehicleField("vin").maxLength;
+
+export const vinSchema = z.string().trim().toUpperCase().max(VIN_LENGTH, `VIN or chassis number must be ${VIN_LENGTH} characters or fewer.`)
+  .refine((value) => !value || new RegExp(`^[A-Z0-9-]{3,${VIN_LENGTH}}$`).test(value), "Enter a VIN or chassis number using letters, numbers, and hyphens.");
 
 export const MAX_VEHICLE_RECORDS = 10;
 export const vehicleRecordSchema = z.object({

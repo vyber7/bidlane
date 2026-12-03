@@ -8,7 +8,7 @@ import { CldImage } from "next-cloudinary";
 import AuthorizedUploadButton from "@/app/components/AuthorizedUploadButton";
 import { listingSchema, MAX_LISTING_PHOTOS } from "@/domain/schemas/listing";
 import { readVehicleRecords } from "@/domain/schemas/vehicle-trust";
-import { vehicleDisclosureFields, vehicleSpecificationFields } from "@/domain/listing/vehicle-details";
+import { vehicleDisclosureFields, vehicleField, vehicleFields, vehicleSpecificationFields } from "@/domain/listing/vehicle-details";
 import RecordUploads from "@/app/submit-listing/components/RecordUploads";
 import { getApiErrorMessage } from "@/server/platform/api-error";
 import useUnsavedChangesWarning from "@/app/hooks/useUnsavedChangesWarning";
@@ -20,11 +20,9 @@ import type { ReviewStatus } from "@/domain/listing/listing-codec";
 /** The PATCH /api/listing/:id success body. */
 type CorrectionSaved = { saved: true; reviewStatus: ReviewStatus; reviewRevision: number };
 
-const numberFields: ReadonlySet<string> = new Set(["year", "miles", "reservePrice"]);
-const textFields = [
-  ["make", "Make"], ["model", "Model"], ["year", "Year"], ["miles", "Mileage"],
-  ["location", "Location"], ["reservePrice", "Reserve price in USD (optional)"], ["vin", "VIN or chassis number (optional)"],
-] as const;
+/** The single-line vehicle fields. */
+const inputFields = vehicleFields.filter((field) => field.input === "text" || field.input === "number");
+const description = vehicleField("description");
 const inputClass = "mt-2 block w-full rounded-lg border border-slate-300 px-3 py-2 font-normal aria-[invalid=true]:border-rose-600";
 
 /** The media a Listing version was loaded with. */
@@ -148,10 +146,12 @@ export default function ListingEditor({ listing }: { listing: SellerListing }) {
       <fieldset disabled={saving} className="min-w-0 space-y-5">
         <legend className="sr-only">Listing corrections</legend>
         <div key={`fields-${base.reviewRevision}`} className="grid gap-4 sm:grid-cols-2">
-          {textFields.map(([name, label]) => <div key={name} className="text-sm font-bold">
-            <label htmlFor={`${id}-${name}`}>{label}</label>
-            <input {...fieldProps(name)} type={numberFields.has(name) ? "number" : "text"} inputMode={numberFields.has(name) ? "numeric" : undefined} autoComplete="off" spellCheck={numberFields.has(name) ? undefined : false} step="1" defaultValue={base[name] ?? ""} className={inputClass} />
-            {fieldError(name)}
+          {inputFields.map((field) => <div key={field.id} className="text-sm font-bold">
+            <label htmlFor={`${id}-${field.id}`}>{field.label}</label>
+            <input {...fieldProps(field.id)} {...(field.input === "number"
+              ? { type: "number", inputMode: "numeric", min: field.min, max: field.max, step: 1 }
+              : { type: "text", spellCheck: false, maxLength: field.maxLength })} autoComplete="off" defaultValue={base[field.id] ?? ""} className={inputClass} />
+            {fieldError(field.id)}
           </div>)}
           {vehicleSpecificationFields.map(({ id: name, label, options }) => <div key={name} className="text-sm font-bold">
             <label htmlFor={`${id}-${name}`}>{label}</label>
@@ -160,14 +160,14 @@ export default function ListingEditor({ listing }: { listing: SellerListing }) {
           </div>)}
         </div>
         <div key={`description-${base.reviewRevision}`} className="text-sm font-bold">
-          <label htmlFor={`${id}-description`}>Description</label>
-          <textarea {...fieldProps("description")} autoComplete="off" defaultValue={base.description} rows={5} className={inputClass} />
+          <label htmlFor={`${id}-description`}>{description.label}</label>
+          <textarea {...fieldProps(description.id)} autoComplete="off" maxLength={description.maxLength} defaultValue={base.description} rows={5} className={inputClass} />
           {fieldError("description")}
         </div>
-        {vehicleDisclosureFields.map(({ id: name, label, hint }) => <div key={`${name}-${base.reviewRevision}`} className="text-sm font-bold">
+        {vehicleDisclosureFields.map(({ id: name, label, hint, maxLength }) => <div key={`${name}-${base.reviewRevision}`} className="text-sm font-bold">
           <label htmlFor={`${id}-${name}`}>{label}</label>
           <span id={`${id}-${name}-hint`} className="mt-1 block text-xs font-normal text-slate-600">{hint}</span>
-          <textarea {...fieldProps(name)} aria-describedby={fieldErrors[name] ? `${id}-${name}-hint ${errorId(name)}` : `${id}-${name}-hint`} autoComplete="off" maxLength={4000} defaultValue={base[name] || ""} rows={3} className={inputClass} />
+          <textarea {...fieldProps(name)} aria-describedby={fieldErrors[name] ? `${id}-${name}-hint ${errorId(name)}` : `${id}-${name}-hint`} autoComplete="off" maxLength={maxLength} defaultValue={base[name] || ""} rows={3} className={inputClass} />
           {fieldError(name)}
         </div>)}
         <RecordUploads records={records} listingId={listing.id} validationErrors={fieldErrors}

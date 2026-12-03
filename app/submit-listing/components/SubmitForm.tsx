@@ -8,12 +8,12 @@ import { CldImage } from "next-cloudinary";
 import AuthorizedUploadButton from "@/app/components/AuthorizedUploadButton";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { listingSchema, MAX_LISTING_NUMBER, MAX_LISTING_PHOTOS } from "@/domain/schemas/listing";
+import { listingSchema, MAX_LISTING_PHOTOS } from "@/domain/schemas/listing";
 import { MAX_UPLOAD_SIZE_LABEL } from "@/domain/uploads/upload-policy";
 import { formatAmount, formatPrice } from "@/domain/utils/format";
 import { validationMessage } from "@/domain/schemas/common";
 import type { ListingDetailsFormValues } from "@/domain/types/forms";
-import { MAX_VEHICLE_DISCLOSURE_LENGTH, vehicleDisclosureFields, vehicleSpecificationFields } from "@/domain/listing/vehicle-details";
+import { vehicleDisclosureFields, vehicleField, vehicleFields, vehicleSpecificationFields } from "@/domain/listing/vehicle-details";
 import RecordUploads from "./RecordUploads";
 import VehicleRecords from "@/app/components/VehicleRecords";
 import useListingDraft from "./useListingDraft";
@@ -26,11 +26,9 @@ import UndoNotice from "@/app/components/UndoNotice";
 
 const arrow = (glyph: "←" | "→") => <span aria-hidden="true">{glyph}</span>;
 
-type ListingField = { label: string } & (
-  | { id: "make" | "model" | "location" | "vin"; type?: "text"; placeholder: string; min?: never; max?: never }
-  | { id: "year" | "miles" | "reservePrice"; type: "number"; min: number; max: number; placeholder?: never }
-);
-
+/** The single-line vehicle fields on the Details step. */
+const inputFields = vehicleFields.filter((field) => field.input === "text" || field.input === "number");
+const description = vehicleField("description");
 
 const steps = [
   { label: "Details", title: "Vehicle Details" },
@@ -94,16 +92,6 @@ export default function SubmitForm({ initialDraft, emailVerified = false }: { in
     }
   }
 
-  const fields: ListingField[] = [
-    { id: "vin", label: "VIN or chassis number (optional)", placeholder: "VIN, or chassis number for older or imported vehicles…" },
-    { id: "make", label: "Make", placeholder: "e.g. Porsche…" },
-    { id: "model", label: "Model", placeholder: "e.g. 911 Carrera…" },
-    { id: "year", label: "Year", type: "number", min: 1886, max: new Date().getFullYear() + 1 },
-    { id: "miles", label: "Mileage", type: "number", min: 0, max: MAX_LISTING_NUMBER },
-    { id: "reservePrice", label: "Reserve price in USD (optional)", type: "number", min: 0, max: MAX_LISTING_NUMBER },
-    { id: "location", label: "Location", placeholder: "City, State…" },
-  ];
-
   const title = listingTitle(details);
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-8">
@@ -136,7 +124,7 @@ export default function SubmitForm({ initialDraft, emailVerified = false }: { in
       <form hidden={step > 1} noValidate onSubmit={async (event) => {
         event.preventDefault();
         const activeFields: (keyof ListingDetailsFormValues)[] = step === 0
-          ? [...fields.map(({ id }) => id), ...vehicleSpecificationFields.map(({ id }) => id), "description"]
+          ? [...inputFields.map(({ id }) => id), ...vehicleSpecificationFields.map(({ id }) => id), description.id]
           : vehicleDisclosureFields.map(({ id }) => id);
         if (!await trigger(activeFields, { shouldFocus: true })) return;
         setDetails(getValues());
@@ -145,10 +133,12 @@ export default function SubmitForm({ initialDraft, emailVerified = false }: { in
         <fieldset hidden={step !== 0} className="min-w-0">
           <legend className="sr-only">Vehicle specifications</legend>
           <div className="grid gap-5 sm:grid-cols-2">
-            {fields.map((field) => (
+            {inputFields.map((field) => (
               <div key={field.id}>
                 <label htmlFor={field.id} className="mb-2 block text-sm font-semibold">{field.label}</label>
-                <input id={field.id} type={field.type || "text"} inputMode={field.type === "number" ? "numeric" : undefined} autoComplete="off" spellCheck={field.type === "number" ? undefined : false} min={field.min} max={field.max} step={field.type === "number" ? 1 : undefined} placeholder={field.placeholder} maxLength={field.id === "vin" ? 30 : field.id === "location" ? 200 : field.id === "make" || field.id === "model" ? 100 : undefined} aria-invalid={!!errors[field.id]} aria-describedby={errors[field.id] ? `${field.id}-error` : undefined}
+                <input id={field.id} {...(field.input === "number"
+                  ? { type: "number", inputMode: "numeric", min: field.min, max: field.max, step: 1 }
+                  : { type: "text", spellCheck: false, maxLength: field.maxLength, placeholder: field.placeholder })} autoComplete="off" aria-invalid={!!errors[field.id]} aria-describedby={errors[field.id] ? `${field.id}-error` : undefined}
                   {...register(field.id, { validate: (value) => validationMessage(listingSchema.shape[field.id], value) })}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base focus:border-slate-500 focus:ring-slate-500 sm:text-sm" />
                 {errors[field.id] && <p id={`${field.id}-error`} role="alert" className="mt-1 text-sm text-red-600">{errors[field.id]?.message}</p>}
@@ -169,18 +159,18 @@ export default function SubmitForm({ initialDraft, emailVerified = false }: { in
             ))}
           </div>
           <p id="specification-hint" className="mt-3 text-xs leading-5 text-slate-500">Choose “Unknown” if you’re unsure. For title status, check the current ownership document.</p>
-          <label htmlFor="description" className="mb-2 mt-6 block text-sm font-semibold">Description</label>
+          <label htmlFor="description" className="mb-2 mt-6 block text-sm font-semibold">{description.label}</label>
           <p id="description-hint" className="mb-3 text-xs leading-5 text-slate-500">Share what makes this vehicle special, its ownership story, and why you’re selling it. You’ll add history and condition details next.</p>
-          <textarea id="description" rows={5} maxLength={10000} placeholder="e.g. Two owners, garaged since new, recent major service…" {...register("description", { validate: (value) => validationMessage(listingSchema.shape.description, value) })} aria-invalid={!!errors.description} aria-describedby={errors.description ? "description-hint description-error" : "description-hint"} className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base focus:border-slate-500 focus:ring-slate-500 sm:text-sm" />
+          <textarea id="description" rows={5} maxLength={description.maxLength} placeholder="e.g. Two owners, garaged since new, recent major service…" {...register("description", { validate: (value) => validationMessage(listingSchema.shape.description, value) })} aria-invalid={!!errors.description} aria-describedby={errors.description ? "description-hint description-error" : "description-hint"} className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base focus:border-slate-500 focus:ring-slate-500 sm:text-sm" />
           {errors.description && <p id="description-error" role="alert" className="text-sm text-red-600">{errors.description.message}</p>}
         </fieldset>
         <fieldset hidden={step !== 1} className="min-w-0 space-y-6">
           <legend className="sr-only">Seller disclosures</legend>
-          {vehicleDisclosureFields.map(({ id, label, hint, placeholder }) => (
+          {vehicleDisclosureFields.map(({ id, label, hint, placeholder, maxLength }) => (
             <div key={id}>
               <label htmlFor={id} className="mb-2 block text-sm font-semibold">{label}</label>
               <p id={`${id}-hint`} className="mb-3 text-xs leading-5 text-slate-500">{hint}</p>
-              <textarea id={id} rows={4} maxLength={MAX_VEHICLE_DISCLOSURE_LENGTH} placeholder={placeholder} {...register(id, {
+              <textarea id={id} rows={4} maxLength={maxLength} placeholder={placeholder} {...register(id, {
                 validate: (value) => validationMessage(listingSchema.shape[id], value),
               })} aria-invalid={!!errors[id]} aria-describedby={`${id}-hint${errors[id] ? ` ${id}-error` : ""}`} className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base focus:border-slate-500 focus:ring-slate-500 sm:text-sm" />
               {errors[id] && <p id={`${id}-error`} role="alert" className="mt-1 text-sm text-red-600">{errors[id]?.message}</p>}
