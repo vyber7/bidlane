@@ -2,6 +2,7 @@ import { z } from "@/domain/schemas/zod";
 import { isCloudinaryImageUrl, MAX_LISTING_PHOTOS } from "./listing";
 import { listingIdSchema } from "./common";
 import { vehicleRecordSchema, MAX_VEHICLE_RECORDS } from "./vehicle-trust";
+import { vehicleFields, type VehicleFieldId } from "@/domain/listing/vehicle-details";
 
 export const photoChecklistItems = [
   { id: "exterior", label: "Exterior", hint: "Front, rear, both sides, and three-quarter views in even daylight." },
@@ -15,11 +16,9 @@ const checklistId = z.enum(["exterior", "interior", "engine", "underside", "whee
 const text = (max: number) => z.string().max(max).default("");
 // Keep incomplete and temporarily invalid inputs as entered. Full listing
 // validation runs only at Submission; drafts still have storage/URL bounds.
-export const draftDetailsSchema = z.object({
-  vin: text(30), make: text(100), model: text(100), year: text(32), miles: text(32), reservePrice: text(32),
-  location: text(200), description: text(10000), transmission: text(100), drivetrain: text(100), titleStatus: text(100),
-  serviceHistory: text(4000), modifications: text(4000), knownFlaws: text(4000),
-});
+export const draftDetailsSchema = z.object(
+  Object.fromEntries(vehicleFields.map(({ id, maxLength }) => [id, text(maxLength)])) as Record<VehicleFieldId, ReturnType<typeof text>>,
+);
 export const initialListingDetails = draftDetailsSchema.parse({});
 export const draftPayloadSchema = z.object({
   details: draftDetailsSchema,

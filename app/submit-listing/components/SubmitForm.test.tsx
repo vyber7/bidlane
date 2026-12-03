@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SubmitForm from "./SubmitForm";
 import { emptyDraftPayload, type ListingDraftDTO } from "@/domain/schemas/listing-draft";
+import { expectDescribedVehicleFields } from "@/app/test/vehicle-field-limits";
 
 const mocks = vi.hoisted(() => ({ post: vi.fn(), patch: vi.fn(), push: vi.fn(), refresh: vi.fn() }));
 vi.mock("axios", async (importOriginal) => {
@@ -251,6 +252,11 @@ describe("draft resume and exit", () => {
     expect(screen.getAllByRole("img").map((image) => image.getAttribute("aria-label"))).toEqual(["Vehicle photo 1", "Vehicle photo 2"]);
     expect(screen.getByText("Cover photo")).toBeDefined();
     expect(screen.getByRole("button", { name: "Remove photo 2" })).toBeDefined();
+  });
+
+  it("renders every vehicle field with its described label and limits", () => {
+    render(<SubmitForm emailVerified />);
+    expectDescribedVehicleFields();
   });
 
   it("brings up a numeric keypad for numbers and keeps autofill and spellcheck off identifying fields", () => {

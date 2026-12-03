@@ -1,11 +1,10 @@
 import { z } from "@/domain/schemas/zod";
 import { vinSchema, vehicleRecordsSchema } from "./vehicle-trust";
-import { MAX_INTEGER, requiredTextSchema } from "./common";
+import { requiredTextSchema } from "./common";
 import { reviewRevisionSchema } from "./listing-review";
-import { MAX_VEHICLE_DISCLOSURE_LENGTH, vehicleDisclosureFields, vehicleSpecificationFields } from "@/domain/listing/vehicle-details";
+import { vehicleField, vehicleDisclosureFields, vehicleSpecificationFields } from "@/domain/listing/vehicle-details";
 
 export const MAX_LISTING_PHOTOS = 20;
-export const MAX_LISTING_NUMBER = MAX_INTEGER;
 
 export function isCloudinaryImageUrl(value: unknown, listingId?: string): value is string {
   if (typeof value !== "string" || value.length > 2048) return false;
@@ -18,14 +17,17 @@ export function isCloudinaryImageUrl(value: unknown, listingId?: string): value 
   }
 }
 
-function listingNumberSchema(field: "year" | "miles" | "reservePrice") {
+function listingNumberSchema(id: "year" | "miles" | "reservePrice") {
+  const field = vehicleField(id);
   return z.custom<string | number>((value) => {
     if (typeof value !== "string" && typeof value !== "number") return false;
-    const min = field === "year" ? 1886 : 0;
-    // Evaluate the year at parse time, including in long-running processes.
-    const max = field === "year" ? new Date().getFullYear() + 1 : MAX_LISTING_NUMBER;
-    return String(value).trim() !== "" && Number.isInteger(Number(value)) && Number(value) >= min && Number(value) <= max;
-  }, { error: `Please enter a valid ${field}.` }).transform(Number);
+    // Read the range at parse time: the latest model year moves on.
+    return String(value).trim() !== "" && Number.isInteger(Number(value)) && Number(value) >= field.min && Number(value) <= field.max;
+  }, { error: `Please enter a valid ${id}.` }).transform(Number);
+}
+
+function listingTextSchema(id: "make" | "model" | "location" | "description", message: string) {
+  return requiredTextSchema(message).max(vehicleField(id).maxLength);
 }
 
 function specificationSchema<const T extends readonly string[]>(field: { label: string; options: T }) {
@@ -35,8 +37,8 @@ function specificationSchema<const T extends readonly string[]>(field: { label: 
 
 function disclosureSchema(field: typeof vehicleDisclosureFields[number]) {
   return requiredTextSchema(`Please provide ${field.label.toLowerCase()}.`).refine(
-    (value) => value.length <= MAX_VEHICLE_DISCLOSURE_LENGTH,
-    `${field.label} must be ${MAX_VEHICLE_DISCLOSURE_LENGTH} characters or fewer.`,
+    (value) => value.length <= field.maxLength,
+    `${field.label} must be ${field.maxLength} characters or fewer.`,
   );
 }
 
@@ -46,10 +48,10 @@ const uploadedPhotoRequired = "Please use uploaded images for your listing.";
 export const listingSchema = z.object({
   vin: vinSchema.optional(),
   vehicleRecords: vehicleRecordsSchema.optional(),
-  make: requiredTextSchema("Please enter a make.").max(100),
-  model: requiredTextSchema("Please enter a model.").max(100),
-  location: requiredTextSchema("Please enter a location.").max(200),
-  description: requiredTextSchema("Please enter a description.").max(10000),
+  make: listingTextSchema("make", "Please enter a make."),
+  model: listingTextSchema("model", "Please enter a model."),
+  location: listingTextSchema("location", "Please enter a location."),
+  description: listingTextSchema("description", "Please enter a description."),
   year: listingNumberSchema("year"),
   miles: listingNumberSchema("miles"),
   reservePrice: z.preprocess(

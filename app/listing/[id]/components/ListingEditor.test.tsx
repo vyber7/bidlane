@@ -10,6 +10,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }
 vi.mock("next-cloudinary", () => ({ CldImage: () => <span>Photo</span> }));
 import ListingEditor from "./ListingEditor";
 import { makeSellerListing as makeListing } from "@/app/test/auction-fixtures";
+import { expectDescribedVehicleFields } from "@/app/test/vehicle-field-limits";
 const listing = makeListing({ status: "UPCOMING", reviewStatus: "CHANGES_REQUESTED", reviewRevision: 3, images: ["https://res.cloudinary.com/demo/image/upload/car.jpg"], transmission: "Manual", drivetrain: "Rear-wheel drive", titleStatus: "Clean", serviceHistory: "History unknown", modifications: "None known", knownFlaws: "Rust on fenders" });
 const cloudinary = (name: string) => `https://res.cloudinary.com/demo/image/upload/${name}`;
 type Uploaded = { data: { url: string } };
@@ -41,6 +42,11 @@ async function finishUpload(name: string) {
 }
 
 describe("seller corrections", () => {
+  it("renders every vehicle field with its described label and limits, as the Draft form does", () => {
+    render(<ListingEditor listing={listing} />);
+    expectDescribedVehicleFields();
+  });
+
   it("links inline validation errors and focuses the first invalid control", async () => {
     const { container } = render(<ListingEditor listing={listing} />);
     container.querySelector("details")!.open = true;
