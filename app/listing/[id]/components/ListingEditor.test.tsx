@@ -359,4 +359,50 @@ describe("listing media in the Correction editor", () => {
     await submit(container);
     expect(mocks.patch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ revision: 5, coverImage: photos[0], data: expect.objectContaining({ images: [photos[2], photos[0]] }) }));
   });
+
+  describe("while an upload is in progress", () => {
+    const saveButton = () => screen.getByRole("button", { name: "Save & Submit for Review" });
+
+    it("holds Save & Submit for Review with a reason until the upload finishes", async () => {
+      const { container } = render(<ListingEditor listing={withMedia} />);
+      holdUploads = true;
+      await upload("Add Photos", "d.jpg");
+      expect(saveButton()).toHaveProperty("disabled", true);
+      const reason = document.getElementById(saveButton().getAttribute("aria-describedby") ?? "");
+      expect(reason?.textContent).toMatch(/wait.*upload/i);
+      expect(reason?.closest("[role=status], [aria-live]")).not.toBeNull();
+      await submit(container);
+      expect(mocks.patch).not.toHaveBeenCalled();
+
+      await finishUpload("d.jpg");
+      expect(saveButton()).toHaveProperty("disabled", false);
+      await submit(container);
+      expect(mocks.patch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ data: expect.objectContaining({ images: [...photos, cloudinary("d.jpg")] }) }));
+    });
+
+    it("makes saving available again when the upload fails", async () => {
+      render(<ListingEditor listing={withMedia} />);
+      holdUploads = true;
+      await upload("Upload Vehicle Record", "inspection.pdf");
+      expect(saveButton()).toHaveProperty("disabled", true);
+      await act(async () => heldUploads.shift()!.reject(new Error("Connection lost")));
+      expect(saveButton()).toHaveProperty("disabled", false);
+      expect(saveButton().getAttribute("aria-describedby")).toBeNull();
+    });
+
+    it("keeps editing the loaded version when a newer revision arrives, so the upload is not lost", async () => {
+      const { container, rerender } = render(<ListingEditor listing={withMedia} />);
+      holdUploads = true;
+      await upload("Add Photos", "d.jpg");
+      rerender(<ListingEditor listing={makeListing({ ...withMedia, reviewRevision: 5, images: [photos[2]], coverImage: photos[2], vehicleRecords: [] })} />);
+      expect(screen.getAllByRole("radio")).toHaveLength(3);
+      expect(recordLabels()).toEqual(["Receipt", "Title scan"]);
+
+      await finishUpload("d.jpg");
+      expect(screen.getAllByRole("radio")).toHaveLength(4);
+      expect(screen.getByText(/^This listing changed since you started editing/)).toBeDefined();
+      await submit(container);
+      expect(mocks.patch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ revision: 3, data: expect.objectContaining({ images: [...photos, cloudinary("d.jpg")] }) }));
+    });
+  });
 });
