@@ -1,76 +1,46 @@
-import type { AuctionBid, BidWithListing } from "@/domain/types/account";
+import type { AuctionBid, BidStanding, BidWithListing } from "@/domain/types/account";
 import { transactionHref } from "@/domain/listing/transaction-completion";
-import { listingGroup, transactionAccess, type AuctionGroup } from "@/domain/listing/listing-capabilities";
+import { listingGroup, transactionAccess } from "@/domain/listing/listing-capabilities";
 import { toPublicListing, type PublicListing } from "@/domain/listing/listing-codec";
 
-// The account query returns bids newest first, which also determines row order.
-export function buildBidSummaries(
-  bids: readonly BidWithListing[],
-  userId: string,
-  now = Date.now(),
-): AuctionBid[] {
-  // Keep one row per vehicle while preserving the user's highest bid and the
-  // date of their most recent activity on that auction.
-  const bidsByListing = new Map<
-    string,
-    {
-      listing: BidWithListing["listing"];
-      highestBid: number;
-      lastBidAt: Date;
-      bidCount: number;
-    }
-  >();
+/**
+ * One Bids & Wins row per Auction the user bid on: the Auction, plus the
+ * user's highest bid, bid count and most recent bid date. The account query
+ * returns bids newest first, which also determines row order.
+ */
+export function buildBidSummaries(bids: readonly BidWithListing[], userId: string): AuctionBid[] {
+  const rows = new Map<string, { listing: BidWithListing["listing"]; highestBid: number; lastBidAt: Date; bidCount: number }>();
 
   for (const bid of bids) {
-    const existing = bidsByListing.get(bid.listingId);
-
+    const existing = rows.get(bid.listingId);
     if (existing) {
       existing.highestBid = Math.max(existing.highestBid, bid.amount);
       existing.bidCount += 1;
       continue;
     }
-
-    bidsByListing.set(bid.listingId, {
-      listing: bid.listing,
-      highestBid: bid.amount,
-      lastBidAt: bid.createdAt,
-      bidCount: 1,
-    });
+    rows.set(bid.listingId, { listing: bid.listing, highestBid: bid.amount, lastBidAt: bid.createdAt, bidCount: 1 });
   }
 
-  return Array.from(bidsByListing.values()).map(
-    ({ listing, highestBid, lastBidAt, bidCount }) => {
-      const auction = toPublicListing(listing, userId);
-      return {
-        id: listing.id,
-        year: listing.year,
-        make: listing.make,
-        model: listing.model,
-        location: listing.location,
-        coverImage: listing.coverImage,
-        highestBid,
-        lastBidAt: lastBidAt.toISOString(),
-        bidCount,
-        auction,
-        ...auctionStanding(auction, listingGroup(listing, now), userId),
-      };
-    }
-  );
+  return Array.from(rows.values()).map(({ listing, highestBid, lastBidAt, bidCount }) => ({
+    auction: toPublicListing(listing, userId),
+    highestBid,
+    bidCount,
+    lastBidAt: lastBidAt.toISOString(),
+  }));
 }
 
 /**
- * Where the bidder stands in an Auction: the fields of a bid summary that
- * change as the Auction does. The dashboard recomputes them from the live
- * Auction, so a summary built here is only its starting value.
+ * Where a bidder stands in an Auction at a moment. The single source of a Bids
+ * & Wins row's standing, used on first render and after every Real-time update.
  */
-export function auctionStanding(auction: PublicListing, group: AuctionGroup, userId: string) {
+export function bidStanding(auction: PublicListing, userId: string, now: number): BidStanding {
   return {
     status: auction.status,
     result: auction.result,
-    group,
+    group: listingGroup(auction, now),
     currentBid: auction.currentBid,
     auctionEndsAt: auction.auctionEndsAt?.toISOString() ?? null,
     isHighestBidder: auction.highestBidderId === userId,
     completionHref: transactionAccess(auction, userId)?.role === "buyer" ? transactionHref(auction.id) : null,
-  } satisfies Partial<AuctionBid>;
+  };
 }
