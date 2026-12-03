@@ -209,6 +209,11 @@ const Listing = model("Listing", {
     reviewStatus: field.namedType(ListingReviewStatus).optional(),
     reviewRevision: field.scalar(type.Int64Number()).optional(),
     reviewNote: field.scalar(type.String()).optional(),
+    // The last applied Correction: its key, a digest of its content and the
+    // Review revision it produced, so a retry of it returns the same result.
+    lastCorrectionKey: field.scalar(type.String()).optional(),
+    lastCorrectionDigest: field.scalar(type.String()).optional(),
+    lastCorrectionRevision: field.scalar(type.Int64Number()).optional(),
     isFeatured: field.scalar(type.Bool()),
     startingBid: field.scalar(type.Int64Number()).optional(),
     currentBid: field.scalar(type.Int64Number()).optional(),

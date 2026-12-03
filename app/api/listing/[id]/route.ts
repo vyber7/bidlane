@@ -18,6 +18,7 @@ export const PATCH = route({
     "not-seller": refusal(403, "not-seller"),
     "not-correctable": refusal(409, "not-correctable"),
     stale: refusal(409, "stale"),
+    "key-reused": refusal(409, "key-reused"),
     ...assetRefusals,
   },
   respond: ({ reviewStatus, reviewRevision }) => Response.json({ saved: true, reviewStatus, reviewRevision }),

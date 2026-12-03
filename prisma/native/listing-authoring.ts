@@ -55,6 +55,9 @@ const authoredFields = [
   "reviewStatus",
   "reviewRevision",
   "reviewNote",
+  "lastCorrectionKey",
+  "lastCorrectionDigest",
+  "lastCorrectionRevision",
   // The Auction fields Listing capabilities read the Auction phase from.
   "result",
   "highestBidderId",
@@ -70,7 +73,17 @@ const listing = (document: Document) => decodeListing(document, authoredFields);
 /** A Listing as its seller and administrators load it. */
 export type AuthoredListing = ReturnType<typeof listing>;
 
-/** Fields a Correction may change, plus the Review state it leaves behind. */
+/**
+ * The seller's last applied Correction, recorded in the same write as the
+ * revision it produces: its key, a digest of its content and that revision.
+ */
+export type CorrectionRecord = {
+  lastCorrectionKey: string;
+  lastCorrectionDigest: string;
+  lastCorrectionRevision: number;
+};
+
+/** Fields a Correction may change, plus the Review state and Correction record it leaves behind. */
 export type CorrectedListing = Partial<
   Omit<ValidatedListing, "vin" | "images"> & {
     vin: string | null;
@@ -81,7 +94,7 @@ export type CorrectedListing = Partial<
   reviewStatus: "PENDING";
   reviewNote: null;
   reviewRevision: number;
-};
+} & CorrectionRecord;
 
 export function listingAuthoringRepository(
   database: Db,
@@ -294,7 +307,9 @@ export function listingAuthoringRepository(
     },
     /**
      * The one guarded save for a Correction: it writes only when the seller's
-     * Listing is still Upcoming at the revision the Correction was checked against.
+     * Listing is still Upcoming at the revision the Correction was checked
+     * against. The Correction's key is recorded in the same write as the revision
+     * it produces, so of two concurrent retries of one Correction only one applies.
      */
     async saveCorrection(
       id: string,
@@ -308,6 +323,7 @@ export function listingAuthoringRepository(
         miles,
         reservePrice,
         reviewRevision,
+        lastCorrectionRevision,
         images,
         ...storedAsIs
       } = changes;
@@ -332,6 +348,7 @@ export function listingAuthoringRepository(
             }),
             ...(images !== undefined && { images: [...images] }),
             reviewRevision: Long.fromNumber(reviewRevision),
+            lastCorrectionRevision: Long.fromNumber(lastCorrectionRevision),
             updatedAt: now,
           },
         },

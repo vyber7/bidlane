@@ -42,6 +42,20 @@ describe("listing draft autosave", () => {
     expect(mocks.post.mock.calls[0][1]).toEqual(mocks.post.mock.calls[1][1]);
     expect(mocks.patch.mock.calls[0][1].payload).toEqual(payload("Newer")); expect(result.current.status).toBe("saved");
   });
+  it("replays a rate-limited autosave with the same save key before saving newer edits", async () => {
+    const saved = dto(payload("Original"));
+    mocks.patch.mockRejectedValueOnce({ isAxiosError: true, response: { status: 429, data: { error: "Too many requests" } } });
+    const { result, rerender } = renderHook(({ data }) => useListingDraft(data, saved, false), { initialProps: { data: payload("Limited") } });
+    await tick();
+    expect(result.current.status).toBe("error");
+
+    rerender({ data: payload("Newer") }); await tick();
+    const [limited, replay, newer] = mocks.patch.mock.calls.map(([, body]) => body);
+    expect(replay).toEqual(limited);
+    expect(newer).toMatchObject({ revision: 2, payload: payload("Newer") });
+    expect(newer.saveKey).not.toBe(limited.saveKey);
+    expect(result.current.status).toBe("saved");
+  });
   it("persists clearing all fields in an existing draft", async () => {
     const saved = dto(payload("Porsche"));
     const { rerender } = renderHook(({ data }) => useListingDraft(data, saved, false), { initialProps: { data: saved.payload } });
@@ -74,8 +88,8 @@ describe("listing draft autosave", () => {
     const { result, rerender } = renderHook(({ data }) => useListingDraft(data, saved, false), {
       initialProps: { data: saved.payload },
     });
-    await act(async () => { await expect(result.current.submit(saved.payload)).rejects.toThrow("Connection lost"); });
-    await act(async () => { await expect(result.current.submit(saved.payload)).rejects.toMatchObject({ response: { status: 401 } }); });
+    await act(async () => { await expect(result.current.submit(saved.payload)).rejects.toThrow("Unable to submit"); });
+    await act(async () => { await expect(result.current.submit(saved.payload)).rejects.toThrow("Unable to submit"); });
     expect(result.current.submissionUncertain).toBe(true);
 
     const newer = payload("Newer");
@@ -87,6 +101,22 @@ describe("listing draft autosave", () => {
     expect(mocks.post.mock.calls).toEqual(Array.from({ length: 3 }, () => [
       "/api/new-listing", { draftId: id, revision: 1 },
     ]));
+  });
+  it("replays a rate-limited Submission for the same Draft revision, so one Draft never makes two Listings", async () => {
+    const saved = dto(payload("Reviewed"));
+    mocks.post
+      .mockRejectedValueOnce({ isAxiosError: true, response: { status: 429, data: { error: "Too many requests" } } })
+      .mockResolvedValueOnce({ data: { id: "listing" } });
+    const { result } = renderHook(() => useListingDraft(saved.payload, saved, false));
+    await act(async () => { await expect(result.current.submit(saved.payload)).rejects.toThrow("Too many requests"); });
+    expect(result.current.submissionUncertain).toBe(true);
+
+    await act(async () => { await expect(result.current.submit(payload("Newer"))).resolves.toBe("listing"); });
+    expect(mocks.patch).not.toHaveBeenCalled();
+    expect(mocks.post.mock.calls).toEqual([
+      ["/api/new-listing", { draftId: id, revision: 1 }],
+      ["/api/new-listing", { draftId: id, revision: 1 }],
+    ]);
   });
   it("stops on a revision conflict and leaves unsaved inputs untouched", async () => {
     const saved = dto(payload("Porsche"));

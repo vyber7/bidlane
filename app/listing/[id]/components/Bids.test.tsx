@@ -122,14 +122,9 @@ describe("bid review", () => {
     expect(screen.getByRole("button", { name: "Review Bid" })).toHaveProperty("disabled", true);
   });
 
-  it.each([
-    new Error("Network response lost"),
-    { isAxiosError: true, response: { status: 500 } },
-    { isAxiosError: true, response: { status: 503 } },
-    { isAxiosError: true, response: { status: 408 } },
-    { isAxiosError: true, response: { status: 429 } },
-  ])("retains the request key and amount after an uncertain outcome, even after auction end (%j)", async (error) => {
-    mocks.post.mockRejectedValueOnce(error);
+  // Which failures are uncertain is covered at the client write module's seam.
+  it("retains the request key and amount after an uncertain outcome, even after auction end", async () => {
+    mocks.post.mockRejectedValueOnce(new Error("Network response lost"));
     const listing = makeListing();
     const { rerender } = render(view(listing));
     await reviewBid();
