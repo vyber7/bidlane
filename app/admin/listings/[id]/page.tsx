@@ -1,3 +1,4 @@
+import { listingTitle } from "@/domain/listing/listing-display";
 import type { Metadata } from "next";
 import LocalTime from "@/app/components/LocalTime";
 import Link from "next/link";
@@ -30,7 +31,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
     notFound();
   }
   const { listing } = result;
-  const title = `${listing.year} ${listing.make} ${listing.model}`;
+  const title = listingTitle(listing);
   return <div className="mx-auto max-w-6xl space-y-6 px-4 pb-12 pt-24 sm:px-6 lg:px-8">
     <Link href="/admin/listings" className="text-sm font-bold underline hover:text-amber-700"><span aria-hidden="true">←</span> Listing Reviews</Link>
     <header><p className="text-sm font-bold text-amber-800">{reviewLabel(listing)} · {phaseLabels[listing.phase]}</p><h1 className="mt-2 text-balance text-3xl font-black">{title}</h1><p className="mt-3 text-sm text-slate-600">Seller: {listing.user.name || "Seller"} · {listing.user.email || "Email unavailable"}</p><Link href={`/listing/${id}`} className="mt-3 inline-block text-sm font-bold underline hover:text-amber-700">View Listing Page <span aria-hidden="true">→</span></Link></header>

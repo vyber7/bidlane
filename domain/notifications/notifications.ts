@@ -4,6 +4,7 @@ import { soldAuction, transactionHref } from "@/domain/listing/transaction-compl
 import { transactionAccess } from "@/domain/listing/listing-capabilities";
 import type { ListingField } from "@/domain/listing/listing-codec";
 import { auctionPhase } from "@/domain/auction/auction-lifecycle";
+import { listingTitle } from "@/domain/listing/listing-display";
 import { buildOutbidEmail, type NotificationEmail } from "@/domain/notifications/outbid-email";
 
 type Vehicle = Pick<Listing, "id" | "year" | "make" | "model" | "userId">;
@@ -17,8 +18,6 @@ export type NotificationDraft = Omit<
   /** Makes the Notification emailable. Only `emailedAs` makes one, so a builder always names its email policy. */
   emailListingId?: EmailListingId;
 };
-const vehicleName = (listing: Pick<Listing, "year" | "make" | "model">) =>
-  `${listing.year} ${listing.make} ${listing.model}`;
 
 export function outbidNotifications(
   listing: Vehicle & Pick<Listing, "highestBidderId">,
@@ -32,7 +31,7 @@ export function outbidNotifications(
       eventKey: `outbid:${bid.id}`,
       ...emailedAs("outbid", listing),
       title: "You’ve been outbid",
-      message: `Another bidder has taken the lead on the ${vehicleName(listing)}. There’s still time to bid again.`,
+      message: `Another bidder has taken the lead on the ${listingTitle(listing)}. There’s still time to bid again.`,
       href: `/listing/${listing.id}#bids`,
       actionLabel: "Bid again",
       tone: "warning",
@@ -62,9 +61,9 @@ export function auctionResultNotifications(
       userId: listing.userId,
       title: sold ? "Your vehicle sold" : "Your auction ended",
       message: sellerCanComplete
-        ? `The ${vehicleName(listing)} has sold. Contact the buyer to arrange the next steps.`
-        : sold ? `The ${vehicleName(listing)} has sold.`
-        : `The auction for your ${vehicleName(listing)} closed without a sale.`,
+        ? `The ${listingTitle(listing)} has sold. Contact the buyer to arrange the next steps.`
+        : sold ? `The ${listingTitle(listing)} has sold.`
+        : `The auction for your ${listingTitle(listing)} closed without a sale.`,
       href: sellerCanComplete ? completionHref : base.href,
       actionLabel: sellerCanComplete ? "Contact buyer" : "View result",
       tone: sold ? "success" : "neutral",
@@ -82,8 +81,8 @@ export function auctionResultNotifications(
       userId,
       title: won ? "You won the auction" : "Auction ended",
       message: won
-        ? `Your bid won the ${vehicleName(listing)}. Contact the seller to arrange the next steps.`
-        : `The auction for the ${vehicleName(listing)} has ended${sold ? "." : " without a sale."}`,
+        ? `Your bid won the ${listingTitle(listing)}. Contact the seller to arrange the next steps.`
+        : `The auction for the ${listingTitle(listing)} has ended${sold ? "." : " without a sale."}`,
       href: won ? completionHref : base.href,
       actionLabel: won ? "Contact seller" : "View result",
       tone: won ? "success" : "neutral",
@@ -103,7 +102,7 @@ export function auctionLiveNotifications(
       eventKey: `auction-live:${listing.id}`,
       kind: "auction",
       title: "A watched auction is live",
-      message: `Bidding is open on the ${vehicleName(listing)}.`,
+      message: `Bidding is open on the ${listingTitle(listing)}.`,
       createdAt,
       href: `/listing/${listing.id}`,
       actionLabel: "View auction",
@@ -123,7 +122,7 @@ export function endingSoonNotifications(
       eventKey: `ending-soon:${listing.id}`,
       ...emailedAs("endingSoon", listing),
       title: "Auction ending soon",
-      message: `The ${vehicleName(listing)} is in its final hour. Check the latest bid and time remaining.`,
+      message: `The ${listingTitle(listing)} is in its final hour. Check the latest bid and time remaining.`,
       createdAt,
       href: `/listing/${listing.id}#bids`,
       actionLabel: "View auction",
@@ -148,7 +147,7 @@ export function commentNotifications(
       eventKey: `comment:${comment.id}`,
       kind: "comment",
       title: "New comment on your listing",
-      message: `${comment.user?.name || "A buyer"} commented on your ${vehicleName(listing)}${comment.body ? `: “${comment.body.slice(0, 100)}${comment.body.length > 100 ? "…" : ""}”` : "."}`,
+      message: `${comment.user?.name || "A buyer"} commented on your ${listingTitle(listing)}${comment.body ? `: “${comment.body.slice(0, 100)}${comment.body.length > 100 ? "…" : ""}”` : "."}`,
       createdAt: comment.createdAt,
       href: `/listing/${listing.id}#comments`,
       actionLabel: "View comment",
@@ -212,7 +211,7 @@ const isOpen = (listing: EmailedListing, now: Date) =>
 
 const auctionEmail = (endingSoon: boolean): NotificationEmailPolicy["email"] =>
   (listing, delivery) =>
-    buildOutbidEmail({ ...delivery, vehicle: vehicleName(listing), listingId: listing.id, endingSoon });
+    buildOutbidEmail({ ...delivery, vehicle: listingTitle(listing), listingId: listing.id, endingSoon });
 
 /** Goes with `outbidNotifications`. */
 const outbidEmail = {

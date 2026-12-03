@@ -1,5 +1,6 @@
 "use client";
 
+import { listingTitle, DEFAULT_VEHICLE_IMAGE } from "@/domain/listing/listing-display";
 import LocalTime from "@/app/components/LocalTime";
 import Image from "next/image";
 import Link from "next/link";
@@ -135,7 +136,7 @@ const BidRow = ({ bid, tab }: { bid: AuctionBid; tab: Tab }) => {
           {bid.coverImage ? (
             <CldImage
               src={bid.coverImage}
-              alt={`${bid.year} ${bid.make} ${bid.model}`}
+              alt={listingTitle(bid)}
               fill
               sizes="(min-width: 640px) 176px, calc(100vw - 48px)"
               crop="fill"
@@ -143,8 +144,8 @@ const BidRow = ({ bid, tab }: { bid: AuctionBid; tab: Tab }) => {
             />
           ) : (
             <Image
-              src="/images/default-vehicle-image.png"
-              alt={`${bid.year} ${bid.make} ${bid.model}`}
+              src={DEFAULT_VEHICLE_IMAGE}
+              alt={listingTitle(bid)}
               fill
               sizes="(min-width: 640px) 176px, calc(100vw - 48px)"
               className="object-cover"
@@ -157,7 +158,7 @@ const BidRow = ({ bid, tab }: { bid: AuctionBid; tab: Tab }) => {
             <div className="min-w-0">
               <Link href={`/listing/${bid.id}`} className="hover:underline">
                 <h3 className="truncate text-lg font-bold text-gray-950">
-                  {bid.year} {bid.make} {bid.model}
+                  {listingTitle(bid)}
                 </h3>
               </Link>
               <p className="truncate text-sm text-gray-500">{bid.location}</p>

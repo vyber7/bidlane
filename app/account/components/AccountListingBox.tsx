@@ -1,5 +1,6 @@
 "use client";
 
+import { listingTitle, DEFAULT_VEHICLE_IMAGE } from "@/domain/listing/listing-display";
 import Link from "next/link";
 import { GoTrash } from "react-icons/go";
 import Image from "next/image";
@@ -52,7 +53,7 @@ const AccountListingBox: React.FC<AccountListingBoxProps> = ({
           {listing.coverImage ? (
             <CldImage
               src={listing.coverImage}
-              alt={`${listing.year} ${listing.make} ${listing.model}`}
+              alt={listingTitle(listing)}
               fill
               sizes="(min-width: 640px) 208px, calc(100vw - 64px)"
               className="object-cover hover:opacity-90 motion-safe:transition-transform motion-safe:duration-300 motion-safe:hover:scale-105"
@@ -60,8 +61,8 @@ const AccountListingBox: React.FC<AccountListingBoxProps> = ({
             />
           ) : (
             <Image
-              src="/images/default-vehicle-image.png"
-              alt={`${listing.year} ${listing.make} ${listing.model}`}
+              src={DEFAULT_VEHICLE_IMAGE}
+              alt={listingTitle(listing)}
               fill
               sizes="(min-width: 640px) 208px, calc(100vw - 64px)"
               className="object-cover hover:opacity-90"
@@ -83,7 +84,7 @@ const AccountListingBox: React.FC<AccountListingBoxProps> = ({
               </div>
               <Link href={`/listing/${listing.id}`} className="hover:underline">
                 <h3 className="truncate text-lg font-bold text-gray-950 sm:text-xl">
-                  {listing.year} {listing.make} {listing.model}
+                  {listingTitle(listing)}
                 </h3>
               </Link>
               <p className="mt-1 flex items-center gap-1 text-sm text-gray-500">
@@ -95,7 +96,7 @@ const AccountListingBox: React.FC<AccountListingBoxProps> = ({
                 type="button"
                 className="shrink-0 rounded-lg p-2 text-gray-600 transition-colors hover:bg-red-50 hover:text-red-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900"
                 onClick={onRemove}
-                aria-label={`Remove ${listing.year} ${listing.make} ${listing.model} from Watchlist`}
+                aria-label={`Remove ${listingTitle(listing)} from Watchlist`}
                 title="Remove from Watchlist"
               >
                 <GoTrash aria-hidden="true" />

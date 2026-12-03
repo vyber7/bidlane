@@ -1,3 +1,4 @@
+import { listingTitle, DEFAULT_VEHICLE_IMAGE } from "@/domain/listing/listing-display";
 import LocalTime from "@/app/components/LocalTime";
 import Link from "next/link";
 import Image from "next/image";
@@ -78,8 +79,8 @@ function VehicleList({ title, vehicles, empty }: { title: string; vehicles: NonN
   return <section><h2 className="mb-4 text-xl font-bold">{title}</h2>
     {vehicles.length ? <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{vehicles.map((vehicle) => <li key={vehicle.id}>
       <Link href={`/listing/${vehicle.id}`} className="block overflow-hidden rounded-xl border border-slate-200 bg-white hover:border-amber-400">
-        <Image src={vehicle.coverImage || "/images/default-vehicle-image.png"} alt={`${vehicle.year} ${vehicle.make} ${vehicle.model}`} width={600} height={400} unoptimized className="aspect-[3/2] w-full object-cover" />
-        <div className="p-4"><h3 className="font-bold">{vehicle.year} {vehicle.make} {vehicle.model}</h3>
+        <Image src={vehicle.coverImage || DEFAULT_VEHICLE_IMAGE} alt={listingTitle(vehicle)} width={600} height={400} unoptimized className="aspect-[3/2] w-full object-cover" />
+        <div className="p-4"><h3 className="font-bold">{listingTitle(vehicle)}</h3>
           <p className="mt-1 text-sm text-slate-500">{vehicle.location}</p>
           <p className="mt-3 text-sm font-semibold">{vehicle.status === "UPCOMING" ? "Coming soon" : sellerCardPrice(vehicle)}</p>
         </div>

@@ -1,10 +1,11 @@
 "use client";
 
+import { listingTitle, DEFAULT_VEHICLE_IMAGE } from "@/domain/listing/listing-display";
 import Image from "next/image";
 import NoReserveBadge from "./NoReserveBadge";
 import Link from "next/link";
 import type { PublicListing } from "@/domain/listing/listing-codec";
-import { capitalize, formatPrice } from "@/domain/utils/format";
+import { formatPrice } from "@/domain/utils/format";
 import { CldImage } from "next-cloudinary";
 
 interface SideListingBoxProps {
@@ -29,7 +30,7 @@ const SideListingBox: React.FC<SideListingBoxProps> = ({ auction, variant = "sol
           />
         ) : (
           <Image
-            src="/images/default-vehicle-image.png"
+            src={DEFAULT_VEHICLE_IMAGE}
             alt=""
             width={208}
             height={160}
@@ -38,7 +39,7 @@ const SideListingBox: React.FC<SideListingBoxProps> = ({ auction, variant = "sol
         )}
         <div className="min-w-0 p-3">
           <p className="line-clamp-2 text-sm font-bold leading-5 text-slate-950 group-hover:text-amber-700">
-            {auction.year} {capitalize(auction.make)} {capitalize(auction.model)}
+            {listingTitle(auction, { capitalized: true })}
           </p>
           {auction.isNoReserve && <div className="mt-2"><NoReserveBadge isNoReserve={auction.isNoReserve} /></div>}
           <p className="mt-2 text-xs font-medium uppercase tracking-wide text-slate-500">

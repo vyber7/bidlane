@@ -8,6 +8,7 @@ import { ObjectId } from "mongodb";
 import type { DatabaseV8 } from "../v8/client";
 import type { Bid, Listing } from "@/domain/types/database";
 import { decodeListing, type ListingField } from "@/domain/listing/listing-codec";
+import { listingTitle } from "@/domain/listing/listing-display";
 import type { BidWithListing, SoldListing } from "@/domain/types/account";
 import type { RecentBid } from "@/domain/types";
 import { completionFields, soldAuction } from "@/domain/listing/transaction-completion";
@@ -112,7 +113,7 @@ export function createReadRepositories({
       ): Promise<RecentBid[]> {
         if (!listings.length) return [];
         const titles = new Map(listings.map((listing) => [
-          listing.id, `${listing.year} ${listing.make} ${listing.model}`,
+          listing.id, listingTitle(listing),
         ]));
         const rows = await db.orm.Bid.where(field.in("listingId", [...titles.keys()]))
           .orderBy({ createdAt: -1, id: -1 })
