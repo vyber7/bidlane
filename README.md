@@ -354,7 +354,7 @@ app/
 └── test/            # Test fixtures
 domain/
 ├── auction/         # Auction lifecycle, phase, display, guidance and inventory
-├── listing/         # Listing codec, capabilities, Review rules, vehicle details, completion
+├── listing/         # Listing codec, capabilities, Review rules, vehicle details and facts, completion
 ├── notifications/   # Notification shapes and outbid email content
 ├── schemas/         # Validation schemas and the CSP-safe zod entry point
 ├── types/           # Shared domain types and stored row types

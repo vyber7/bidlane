@@ -9,13 +9,18 @@ const NOT_PROVIDED = "Not provided";
 /** The title fields as the Listing title reads them: year, make, model. */
 const titleFields = [vehicleField("year"), vehicleField("make"), vehicleField("model")];
 
+function formatNumber(field: Extract<FactField, { input: "number" }>, value: number): string {
+  if (!("unit" in field)) return String(value);
+  return field.unit === "USD" ? formatPrice(value) : `${formatAmount(value)} ${field.unit}`;
+}
+
 function formatFact(field: FactField, values: FactValues): string {
-  switch (field.id) {
-    case "year": return values.year == null ? NOT_PROVIDED : String(values.year);
-    case "miles": return values.miles == null ? NOT_PROVIDED : `${formatAmount(values.miles)} miles`;
-    case "reservePrice": return values.reservePrice == null ? "No reserve" : formatPrice(values.reservePrice);
-    default: return values[field.id]?.trim() || NOT_PROVIDED;
+  const absent = "absentFact" in field ? field.absentFact : NOT_PROVIDED;
+  if (field.input === "number") {
+    const value = values[field.id];
+    return value == null ? absent : formatNumber(field, value);
   }
+  return values[field.id]?.trim() || absent;
 }
 
 /**

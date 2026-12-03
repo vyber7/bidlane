@@ -16,7 +16,7 @@ import { FiArrowLeft, FiMapPin } from "react-icons/fi";
 import VehicleRecords from "@/app/components/VehicleRecords";
 import ListingEditor from "./components/ListingEditor";
 import VehicleHistory from "@/app/components/VehicleHistory";
-import { vehicleFacts } from "@/app/components/vehicle-facts";
+import { vehicleFacts } from "@/domain/listing/vehicle-facts";
 import { formatAmount } from "@/domain/utils/format";
 import { hiddenListingMetadata, listingMetadata, listingTitle } from "@/domain/listing/listing-metadata";
 import { findListingSnapshot, getListingPageView } from "@/server/queries/listing-page-view";
