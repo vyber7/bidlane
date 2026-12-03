@@ -283,11 +283,23 @@ const Comment = model("Comment", {
     createdAt: field.scalar(type.DateTime()).onCreate(gen.now()),
     listingId: field.scalar(type.ObjectId()),
     userId: field.scalar(type.ObjectId()).optional(),
+    /** The author's write key, which makes a retried post idempotent. Absent on comments posted before keys. */
+    key: field.scalar(type.String()).optional(),
   },
   relations: {
     listing: rel.belongsTo("Listing", { from: "listingId", to: "id" }),
     user: rel.belongsTo("User", { from: "userId", to: "id", optional: true }),
   },
+  indexes: [
+    index(
+      { userId: 1, key: 1 },
+      {
+        name: "Comment_userId_key_key",
+        unique: true,
+        partialFilterExpression: { key: { $exists: true } },
+      },
+    ),
+  ],
 });
 
 const Bid = model("Bid", {

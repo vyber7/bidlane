@@ -32,6 +32,16 @@ export const nativeIndexes = {
       unique: true,
     },
   ],
+  // Only keyed comments are covered, so comments posted before write keys
+  // existed are unaffected.
+  Comment: [
+    {
+      key: { userId: 1, key: 1 },
+      name: "Comment_userId_key_key",
+      unique: true,
+      partialFilterExpression: { key: { $exists: true } },
+    },
+  ],
   Notification: [
     {
       key: { userId: 1, eventKey: 1 },
@@ -122,7 +132,8 @@ export async function checkNativeIndexes(database) {
         JSON.stringify(index.key) !== JSON.stringify(definition.key) ||
         Boolean(index.unique) !== "unique" in definition ||
         index.sparse ||
-        index.partialFilterExpression ||
+        JSON.stringify(index.partialFilterExpression ?? null) !==
+          JSON.stringify(definition.partialFilterExpression ?? null) ||
         index.expireAfterSeconds !== undefined ||
         (index.collation && index.collation.locale !== "simple")
       ) {
