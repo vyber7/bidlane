@@ -98,6 +98,16 @@ _Avoid_: Alert; notification (when you mean a Real-time update)
 A change shown to people viewing a Listing, or to one signed-in user, without reloading. It can be missed, so it is never the record of what happened.
 _Avoid_: Live update, push, broadcast
 
+## Saving changes
+
+**Uncertain write**:
+A user's write whose outcome the browser cannot know, because no response arrived, the request timed out, was rate limited or hit a server error. It might have committed, so it is settled only by replaying it with the same key and the same request, before anything newer is sent.
+_Avoid_: Failed save (when it might have committed), lost request
+
+**Rejected write**:
+A write the server definitely refused, so it did not commit. The user may change it and send a fresh write.
+_Avoid_: Uncertain (for a refusal), error (when you mean a refusal)
+
 ## Interface copy
 
 **Copy case**:
