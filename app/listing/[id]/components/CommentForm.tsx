@@ -10,8 +10,11 @@ import { commentRequestSchema, MAX_COMMENT_LENGTH } from "@/domain/schemas/aucti
 import { validationMessage } from "@/domain/schemas/common";
 import useUnsavedChangesWarning from "@/app/hooks/useUnsavedChangesWarning";
 import { awaitingRetry, uncertainWriteMessage, useClientWrite, type WriteState } from "@/app/hooks/client-write";
+import UncertainWriteActions from "@/app/hooks/UncertainWriteActions";
 
 const primaryButton = "inline-flex items-center gap-2 rounded-lg bg-amber-400 px-5 py-3 text-sm font-bold text-slate-950 hover:bg-amber-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 aria-disabled:cursor-wait aria-disabled:opacity-60";
+
+const postingLabel = <><FiLoader aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> Posting…</>;
 
 export default function CommentForm({ listingId }: { listingId: string }) {
   const { acceptComment } = useAuctionView();
@@ -93,24 +96,20 @@ export default function CommentForm({ listingId }: { listingId: string }) {
       )}
       {uncertain ? (
         <div className="flex flex-col gap-2 sm:flex-row">
-          <button type="button" aria-disabled={sending} className={primaryButton} onClick={async () => {
-            if (write.state.status === "sending") return;
-            settle(await write.retry());
-          }}>
-            {sending ? <><FiLoader aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> Posting…</> : "Retry Same Comment"}
-          </button>
-          <button
-            type="button"
-            disabled={sending}
-            onClick={() => write.discard()}
-            className="rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 disabled:opacity-50"
-          >
-            Discard Unconfirmed Comment
-          </button>
+          <UncertainWriteActions
+            noun="Comment"
+            sending={sending}
+            sendingLabel={postingLabel}
+            onRetry={async () => {
+              if (write.state.status === "sending") return;
+              settle(await write.retry());
+            }}
+            onDiscard={() => write.discard()}
+          />
         </div>
       ) : (
         <button type="submit" aria-disabled={sending} className={primaryButton}>
-          {sending ? <><FiLoader aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> Posting…</> : "Post Comment"}
+          {sending ? postingLabel : "Post Comment"}
         </button>
       )}
       <p role="status" className="sr-only">{sending ? "Posting comment…" : posting.status === "settled" ? "Comment posted." : ""}</p>

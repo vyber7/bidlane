@@ -80,6 +80,15 @@ describe("posting a comment", () => {
     expect(screen.getByRole("status").textContent).toBe("Comment posted.");
   });
 
+  it("disables both Retry and Discard while a retry is sending", async () => {
+    mocks.post.mockRejectedValueOnce(timeout()).mockReturnValueOnce(new Promise(() => {}));
+    renderComments();
+    await postComment();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Retry Same Comment" })); });
+    expect(screen.getByRole("button", { name: "Posting…" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Discard Unconfirmed Comment" })).toHaveProperty("disabled", true);
+  });
+
   it("treats a rate-limited post as uncertain", async () => {
     mocks.post.mockRejectedValueOnce(refusal(429, "Too many requests"));
     renderComments();
