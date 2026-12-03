@@ -13,6 +13,7 @@ import {
   type InventoryTab,
 } from "@/domain/auction/auction-inventory";
 import type { PublicListing } from "@/domain/listing/listing-codec";
+import { auctionGroup } from "@/domain/auction/auction-lifecycle";
 import { useAuctionViews } from "./useAuction";
 
 function navigateInventory(updates: Parameters<typeof updateInventoryParams>[1], mode: "push" | "replace" = "push") {
@@ -38,15 +39,29 @@ export default function useAuctionInventory(listings: PublicListing[], now: numb
   const { status, sort, page, q } = useMemo(() => readAuctionInventory(searchParams), [searchParams]);
   const [query, setOptimisticQuery] = useOptimistic(q);
 
-  // Follow every Listing, including those the tab or search hides, so one can
-  // move into view as well as out of it.
-  const fileAuction = useAuctionViews(listings, { requestsFinalization: false });
-  const current = listings.map((listing) => fileAuction(listing).listing);
-  const counts = countInventoryTabs(current);
-  const sorted = sortAuctions(filterAuctions(current, { status, q: query }), sort, now);
-  // Cards get their own server Listing and read the shared view through useAuction.
-  const loaded = new Map(listings.map((listing) => [listing.id, listing]));
-  const results = sorted.map((listing) => loaded.get(listing.id) ?? listing);
+  // Follow every Listing whose Auction group can still change (Upcoming and
+  // Live), including those the tab or search hides, so one can move into view
+  // as well as out of it. Results never move, so the subscriptions stay
+  // bounded by the inventory that is not Results.
+  const changing = useMemo(() => listings.filter((listing) => auctionGroup(listing) !== "results"), [listings]);
+  const fileAuction = useAuctionViews(changing, { requestsFinalization: false });
+
+  // Every Listing as the page now knows it, Results included, for filing,
+  // counting and sorting.
+  const latestListings = useMemo(() => listings.map((listing) => fileAuction(listing).listing), [listings, fileAuction]);
+  const counts = useMemo(() => countInventoryTabs(latestListings), [latestListings]);
+  const sorted = useMemo(
+    () => sortAuctions(filterAuctions(latestListings, { status, q: query }), sort, now),
+    [latestListings, status, query, sort, now],
+  );
+
+  // Hand each card its server Listing, not the latest one: a card hydrates
+  // from server data and reads the shared view itself through useAuction.
+  const serverListings = useMemo(() => new Map(listings.map((listing) => [listing.id, listing])), [listings]);
+  const results = useMemo(
+    () => sorted.map((latest) => serverListings.get(latest.id) ?? latest),
+    [sorted, serverListings],
+  );
 
   return {
     activeTab: status,

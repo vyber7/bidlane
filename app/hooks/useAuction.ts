@@ -119,11 +119,14 @@ export function useAuctionViews<T extends PublicListing>(
     listings.forEach((listing) => auctionView(listing).receive(listing));
   }, [listings]);
 
-  const byId = new Map(views.map((view, index) => [view.listingId, snapshots[index]?.auction]));
-  /** A Listing in `listings` with its shared Auction view applied, and the group it is filed under. */
-  return (listing: T): FiledAuction<T> => {
-    const auction = byId.get(listing.id);
-    const current = auction ? { ...listing, ...auction } : listing;
-    return { listing: current, group: auctionGroup(current) };
-  };
+  // Changes only when a view does, so callers can memoise what they derive from it.
+  return useMemo(() => {
+    const byId = new Map(views.map((view, index) => [view.listingId, snapshots[index]?.auction]));
+    /** A Listing with its shared Auction view applied, if it is in `listings`, and the group it is filed under. */
+    return (listing: T): FiledAuction<T> => {
+      const auction = byId.get(listing.id);
+      const current = auction ? { ...listing, ...auction } : listing;
+      return { listing: current, group: auctionGroup(current) };
+    };
+  }, [views, snapshots]);
 }

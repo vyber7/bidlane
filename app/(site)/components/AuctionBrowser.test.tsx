@@ -142,6 +142,15 @@ describe("filing Auctions as they start and end", () => {
     expect(card("2020 Porsche Closing 911")).not.toBeNull();
   });
 
+  it("follows only Auctions whose group can still change, and still counts Results", () => {
+    const sold = makeListing({ id: "sold", model: "Sold 911", status: "ENDED", result: "SOLD", currentBid: 12000 });
+    const soon = makeListing({ id: "soon", model: "Soon Cayman", status: "UPCOMING", auctionStartsAt: null, auctionEndsAt: null });
+    render(<AuctionBrowser listings={[sold, soon]} now={+auctionNow} />);
+    expect(realtime.subscribed("listing:soon")).toBe(true);
+    expect(realtime.subscribed("listing:sold")).toBe(false);
+    expect(tabs()["Results"]).toBe(1);
+  });
+
   it("follows a moving Auction in search results", () => {
     const live = makeListing({ id: "live", make: "BMW", model: "M3" });
     window.history.replaceState(null, "", "/?status=ended&q=BMW");
