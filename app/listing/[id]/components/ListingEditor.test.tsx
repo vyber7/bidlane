@@ -151,6 +151,26 @@ describe("Correction outcomes", () => {
     expect(description.value).toBe("Edited afterwards");
     expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
   });
+
+  it("lets the seller abandon an uncertain Correction, keeping their edits and reloading the Listing it might have changed", async () => {
+    mocks.patch.mockRejectedValueOnce(new Error("Network Error"));
+    const { container } = render(<ListingEditor listing={listing} />);
+    const description = screen.getByLabelText("Description") as HTMLTextAreaElement;
+    fireEvent.change(description, { target: { value: "Sent before the timeout" } });
+    await submit(container);
+    fireEvent.change(description, { target: { value: "Edited afterwards" } });
+
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Discard Unconfirmed Save" })); });
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry Same Save" })).toBeNull();
+    expect(description.value).toBe("Edited afterwards");
+
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save & Submit for Review" })); });
+    const [abandoned, fresh] = mocks.patch.mock.calls;
+    expect(fresh[1]).toMatchObject({ data: expect.objectContaining({ description: "Edited afterwards" }) });
+    expect(fresh[1].correctionKey).not.toBe(abandoned[1].correctionKey);
+  });
 });
 
 describe("a Listing that changes while the editor is open", () => {

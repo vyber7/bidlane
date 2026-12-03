@@ -3,6 +3,7 @@ import type { z } from "@/domain/schemas/zod";
 import type { listingCorrectionSchema } from "@/domain/schemas/listing";
 import type { ReviewStatus } from "@/domain/listing/listing-codec";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
+import type { AuthoredListing, CorrectionRecord } from "@/prisma/native/listing-authoring";
 import { listingCapabilities } from "@/domain/listing/listing-capabilities";
 import { type AssetRejection, checkListingAssets } from "@/server/uploads/uploaded-assets";
 
@@ -27,41 +28,50 @@ export const correctionRefusalMessages = {
   "not-seller": "Only the seller can edit this listing.",
   "not-correctable": "Listings cannot be edited after bidding opens.",
   stale: "This listing changed. Reload before editing again.",
-  "key-reused": "This correction key was already used for different changes.",
+  "key-reused": "These changes don’t match the save you’re retrying. Reload this listing and try again.",
 } as const satisfies Record<Exclude<CorrectionRefusal["reason"], AssetRejection>, string>;
 
 const refuse = (reason: CorrectionRefusal["reason"]): CorrectionRefusal => ({ ok: false, reason });
 
-type Recorded = { userId: string; lastCorrectionKey: string | null; lastCorrectionDigest: string | null; lastCorrectionRevision: number | null };
+/** What the Listing records of its last applied Correction, or nulls before its first. */
+type RecordedCorrection = Pick<AuthoredListing, "userId" | "reviewStatus" | "reviewRevision"> & { [field in keyof CorrectionRecord]: CorrectionRecord[field] | null };
 
-/** Identifies a Correction's content, so a retry with its key can be told from a key reused for other changes. */
-const digest = ({ revision, data, coverImage }: Correction) =>
+/**
+ * Identifies a Correction's content, so a retry with its key can be told from a
+ * key reused for other changes. It digests the schema-parsed Correction, not the
+ * raw request: a schema change between an attempt and its retry changes the
+ * digest, so that retry is refused as a reused key.
+ */
+const digestOf = ({ revision, data, coverImage }: Correction) =>
   createHash("sha256").update(JSON.stringify({ revision, data, coverImage: coverImage ?? null })).digest("base64url");
 
 /**
- * The recorded result when this Correction is the seller's last applied one:
- * its key matches, so it is a retry. Null when it is not.
+ * The outcome of a retry of the seller's last applied Correction: its key
+ * matches, so it is that Correction again. Null when it is not a retry. The
+ * seller's write is confirmed applied, and the outcome carries the Listing's
+ * current Review status and revision, which a Review may have moved on since,
+ * so the seller's next Correction is sent at the revision the Listing is at.
  */
-function replayed(listing: Recorded, sellerId: string, key: string, content: string): CorrectionOutcome | null {
+function replayOutcome(listing: RecordedCorrection, sellerId: string, key: string, digest: string): CorrectionOutcome | null {
   if (listing.userId !== sellerId || listing.lastCorrectionKey !== key || listing.lastCorrectionRevision === null) return null;
-  if (listing.lastCorrectionDigest !== content) return refuse("key-reused");
-  return { ok: true, reviewStatus: "PENDING", reviewRevision: listing.lastCorrectionRevision };
+  if (listing.lastCorrectionDigest !== digest) return refuse("key-reused");
+  return { ok: true, reviewStatus: listing.reviewStatus ?? "PENDING", reviewRevision: listing.reviewRevision };
 }
 
 /**
  * Replaces the Listing's authored details and returns it to Awaiting review in
  * the same guarded save. Refused unless the user is the seller, bidding has not
  * opened and the Listing is unchanged since the seller loaded it. A retry of the
- * seller's last applied Correction, with the same key and content, returns the
- * result it produced instead of being refused as stale.
+ * seller's last applied Correction, with the same key and content, is confirmed
+ * applied instead of being refused as stale.
  */
 export async function correctListing({ listingId, sellerId }: CorrectionTarget, correction: Correction): Promise<CorrectionOutcome> {
   const { revision, data, coverImage, correctionKey } = correction;
   const repository = getNativeRepositories().listingAuthoring;
   const listing = await repository.find(listingId);
   if (!listing) return refuse("not-found");
-  const content = digest(correction);
-  const replay = replayed(listing, sellerId, correctionKey, content);
+  const digest = digestOf(correction);
+  const replay = replayOutcome(listing, sellerId, correctionKey, digest);
   if (replay) return replay;
   const { correct } = listingCapabilities(listing, { id: sellerId }, Date.now());
   if (!correct.allowed) return refuse(correct.reason === "not-seller" ? correct.reason : "not-correctable");
@@ -71,13 +81,13 @@ export async function correctListing({ listingId, sellerId }: CorrectionTarget, 
   if (!assets.ok) return assets;
   const cover = coverImage && data.images.includes(coverImage) ? coverImage : data.images[0];
   const awaitingReview = { reviewStatus: "PENDING" as const, reviewNote: null, reviewRevision: revision + 1 };
-  const recorded = { lastCorrectionKey: correctionKey, lastCorrectionDigest: content };
-  const changes = { ...data, vin: data.vin || null, coverImage: cover, ...awaitingReview, ...recorded };
+  const record: CorrectionRecord = { lastCorrectionKey: correctionKey, lastCorrectionDigest: digest, lastCorrectionRevision: awaitingReview.reviewRevision };
+  const changes = { ...data, vin: data.vin || null, coverImage: cover, ...awaitingReview, ...record };
   const saved = await repository.saveCorrection(listingId, sellerId, revision, changes, new Date());
   if (saved.count !== 1) {
     // A concurrent retry of this Correction may have applied it first.
     const current = await repository.find(listingId);
-    return (current && replayed(current, sellerId, correctionKey, content)) ?? refuse("stale");
+    return (current && replayOutcome(current, sellerId, correctionKey, digest)) ?? refuse("stale");
   }
   return { ok: true, reviewStatus: awaitingReview.reviewStatus, reviewRevision: awaitingReview.reviewRevision };
 }

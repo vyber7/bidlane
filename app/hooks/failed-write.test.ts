@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyFailedWrite } from "./uncertain-write";
+import { classifyFailedWrite } from "./failed-write";
 
 describe("classifying a failed write", () => {
   it.each([

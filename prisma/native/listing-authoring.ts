@@ -73,7 +73,17 @@ const listing = (document: Document) => decodeListing(document, authoredFields);
 /** A Listing as its seller and administrators load it. */
 export type AuthoredListing = ReturnType<typeof listing>;
 
-/** Fields a Correction may change, plus the Review state it leaves behind. */
+/**
+ * The seller's last applied Correction, recorded in the same write as the
+ * revision it produces: its key, a digest of its content and that revision.
+ */
+export type CorrectionRecord = {
+  lastCorrectionKey: string;
+  lastCorrectionDigest: string;
+  lastCorrectionRevision: number;
+};
+
+/** Fields a Correction may change, plus the Review state and Correction record it leaves behind. */
 export type CorrectedListing = Partial<
   Omit<ValidatedListing, "vin" | "images"> & {
     vin: string | null;
@@ -84,10 +94,7 @@ export type CorrectedListing = Partial<
   reviewStatus: "PENDING";
   reviewNote: null;
   reviewRevision: number;
-  /** The Correction's key and content digest, recorded with the revision it produces. */
-  lastCorrectionKey: string;
-  lastCorrectionDigest: string;
-};
+} & CorrectionRecord;
 
 export function listingAuthoringRepository(
   database: Db,
@@ -316,6 +323,7 @@ export function listingAuthoringRepository(
         miles,
         reservePrice,
         reviewRevision,
+        lastCorrectionRevision,
         images,
         ...storedAsIs
       } = changes;
@@ -340,7 +348,7 @@ export function listingAuthoringRepository(
             }),
             ...(images !== undefined && { images: [...images] }),
             reviewRevision: Long.fromNumber(reviewRevision),
-            lastCorrectionRevision: Long.fromNumber(reviewRevision),
+            lastCorrectionRevision: Long.fromNumber(lastCorrectionRevision),
             updatedAt: now,
           },
         },

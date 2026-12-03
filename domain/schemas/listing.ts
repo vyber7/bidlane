@@ -1,6 +1,6 @@
 import { z } from "@/domain/schemas/zod";
 import { vinSchema, vehicleRecordsSchema } from "./vehicle-trust";
-import { requiredTextSchema, writeKeyPattern } from "./common";
+import { requiredTextSchema, writeKeySchema } from "./common";
 import { reviewRevisionSchema } from "./listing-review";
 import { vehicleField, vehicleDisclosureFields, vehicleSpecificationFields } from "@/domain/listing/vehicle-details";
 
@@ -71,8 +71,10 @@ export const listingSchema = z.object({
 export type ValidatedListing = z.output<typeof listingSchema>;
 
 /** The key a Correction is retried with, validated like a bid's Idempotency-Key. */
-export const correctionKeySchema = z.string({ error: "A valid correction key is required" })
-  .regex(writeKeyPattern, "The correction key must contain 16–128 letters, digits, underscores, or hyphens");
+export const correctionKeySchema = writeKeySchema({
+  missing: "A valid correction key is required",
+  malformed: "The correction key must contain 16–128 letters, digits, underscores, or hyphens",
+});
 
 /**
  * A seller's Correction request: the full Listing at the revision the seller

@@ -1119,13 +1119,13 @@ describe.skipIf(!url)(
         await connection.database.collection("Listing").findOne({ _id: new ObjectId(listing.id) }, { promoteLongs: false }),
       ).toMatchObject({ miles: Long.fromNumber(1200), reviewRevision: Long.fromNumber(1), lastCorrectionKey: key, lastCorrectionRevision: Long.fromNumber(1) });
 
-      // Once Review moves on, the retry still settles; other content under the key, or a new key, does not apply.
+      // Once Review moves on, the retry still settles with the current Review state; other content under the key, or a new key, does not apply.
       expect((await decide(listing.id, 1)).status).toBe(200);
       const replay = await correct(seller, listing.id, 0, { miles: 1200 }, undefined, key);
-      await expect(replay.json()).resolves.toEqual({ saved: true, reviewStatus: "PENDING", reviewRevision: 1 });
+      await expect(replay.json()).resolves.toEqual({ saved: true, reviewStatus: "APPROVED", reviewRevision: 2 });
       const reused = await correct(seller, listing.id, 0, { miles: 1300 }, undefined, key);
       expect(reused.status).toBe(409);
-      await expect(reused.json()).resolves.toEqual({ error: "This correction key was already used for different changes." });
+      await expect(reused.json()).resolves.toEqual({ error: "These changes don’t match the save you’re retrying. Reload this listing and try again." });
       expect((await correct(seller, listing.id, 0, { miles: 1300 })).status).toBe(409);
       expect(await repositories.listingAuthoring.find(listing.id)).toMatchObject({ miles: 1200, reviewStatus: "APPROVED", reviewRevision: 2 });
     });

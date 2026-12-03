@@ -12,12 +12,12 @@ vi.mock("@/server/platform/native-repositories", () => ({
     listingAuthoring: {
       find: async (id: string) => structuredClone(store.listings.get(id) ?? null),
       // Mirrors the guarded save: only the seller's Upcoming Listing at the loaded
-      // revision changes, recording the Correction's key with the revision it produces.
+      // revision changes, recording the Correction with the revision it produces.
       saveCorrection: async (id: string, userId: string, revision: number, changes: Record<string, unknown>) => {
         await store.beforeSave?.();
         const listing = store.listings.get(id);
         if (!listing || listing.userId !== userId || listing.status !== "UPCOMING" || listing.reviewRevision !== revision) return { count: 0 };
-        store.listings.set(id, { ...listing, ...structuredClone(changes), lastCorrectionRevision: changes.reviewRevision });
+        store.listings.set(id, { ...listing, ...structuredClone(changes) });
         return { count: 1 };
       },
     },
@@ -118,11 +118,11 @@ describe("a retried Correction", () => {
     expect(await correctListing(target, sent)).toEqual({ ok: true, reviewStatus: "PENDING", reviewRevision: 4 });
     expect(listing()).toMatchObject({ model: "911 Turbo", reviewRevision: 4 });
   });
-  it("still reports its original result after a Review has moved the Listing on", async () => {
+  it("is confirmed applied with the Listing's current Review state after a Review has moved it on", async () => {
     const sent = correction({ model: "911 Turbo" });
     await correctListing(target, sent);
     store.listings.set(listingId, { ...listing(), reviewStatus: "APPROVED", reviewRevision: 5 });
-    expect(await correctListing(target, sent)).toEqual({ ok: true, reviewStatus: "PENDING", reviewRevision: 4 });
+    expect(await correctListing(target, sent)).toEqual({ ok: true, reviewStatus: "APPROVED", reviewRevision: 5 });
     expect(listing()).toMatchObject({ reviewStatus: "APPROVED", reviewRevision: 5 });
   });
   it("reports the original result when a concurrent retry applies it first", async () => {

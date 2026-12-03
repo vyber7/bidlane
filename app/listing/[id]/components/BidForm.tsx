@@ -13,7 +13,7 @@ import { bidRequestSchema } from "@/domain/schemas/auction";
 import { MAX_INTEGER, validationMessage } from "@/domain/schemas/common";
 import Link from "next/link";
 import { EXTENSION_WINDOW_MS } from "@/domain/auction/auction-lifecycle";
-import { useClientWrite } from "@/app/hooks/client-write";
+import { awaitingRetry, uncertainWriteMessage, useClientWrite } from "@/app/hooks/client-write";
 
 const extensionMinutes = EXTENSION_WINDOW_MS / 60_000;
 
@@ -32,9 +32,9 @@ export default function BidForm({ emailVerified = false }: { emailVerified?: boo
   const isLoading = placement.status === "sending";
   // An uncertain bid may have committed. It keeps the exact reviewed amount
   // and key until a retry settles it, even after the Auction moves to Closing.
-  const uncertain = placement.status === "uncertain" || (placement.status === "sending" && placement.replaying);
+  const uncertain = awaitingRetry(placement);
   const requestError = placement.status === "rejected" ? placement.message
-    : placement.status === "uncertain" ? "We couldn’t confirm whether your bid was accepted. Retry the same bid to check its result."
+    : placement.status === "uncertain" ? uncertainWriteMessage("your bid was accepted", "bid")
     : null;
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const restoreFocus = useRef(false);

@@ -1,8 +1,10 @@
 import { z } from "@/domain/schemas/zod";
-import { listingIdSchema, requiredTextSchema, safeIntegerSchema, writeKeyPattern } from "./common";
+import { listingIdSchema, requiredTextSchema, safeIntegerSchema, writeKeySchema } from "./common";
 
-export const bidIdempotencyKeySchema = z.string({ error: "A valid Idempotency-Key header is required" })
-  .regex(writeKeyPattern, "Idempotency-Key must contain 16–128 letters, digits, underscores, or hyphens");
+export const bidIdempotencyKeySchema = writeKeySchema({
+  missing: "A valid Idempotency-Key header is required",
+  malformed: "Idempotency-Key must contain 16–128 letters, digits, underscores, or hyphens",
+});
 
 export const bidRequestSchema = z.object({
   listingId: listingIdSchema,

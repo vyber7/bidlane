@@ -2,7 +2,7 @@
 
 import axios from "axios";
 import { useState, useSyncExternalStore } from "react";
-import { classifyFailedWrite } from "@/domain/writes/uncertain-write";
+import { classifyFailedWrite } from "./failed-write";
 import { getApiErrorMessage } from "@/server/platform/api-error";
 
 /** One user-initiated write that changes state. */
@@ -23,10 +23,26 @@ export type WriteState<T> =
   /** `replaying` when the write in flight is a retry of an uncertain write. */
   | { status: "sending"; replaying: boolean }
   | { status: "settled"; result: T }
-  /** Definitely not committed. `code` is the HTTP status. */
-  | { status: "rejected"; code: number; message: string }
+  /**
+   * Definitely not committed. `code` is the HTTP status; `conflict` when the
+   * server refused it because what it changes has moved on since it was loaded.
+   */
+  | { status: "rejected"; code: number; conflict: boolean; message: string }
   /** Might have committed. `code` is undefined when no response arrived. */
   | { status: "uncertain"; code: number | undefined; message: string };
+
+/**
+ * Whether a form shows its retry state: the write is uncertain, or its retry is
+ * in flight. Until it leaves this state the form offers only the same write again.
+ */
+export function awaitingRetry(state: WriteState<unknown>): boolean {
+  return state.status === "uncertain" || (state.status === "sending" && state.replaying);
+}
+
+/** What a form says when a write is uncertain, such as "your bid was accepted" and "bid". */
+export function uncertainWriteMessage(outcome: string, write: string): string {
+  return `We couldn’t confirm whether ${outcome}. Retry the same ${write} to check its result.`;
+}
 
 /**
  * The uncertain-write protocol for one form's user-initiated writes. It holds
@@ -72,20 +88,15 @@ export class ClientWrite<T> {
     return this.attempt({ request: structuredClone(request), key: crypto.randomUUID() }, false);
   }
 
-  /** Resends the uncertain write: the original request with the original key. A write in flight is awaited instead. */
+  /**
+   * Settles whatever this write holds, such as before a newer write is sent:
+   * resends an uncertain write with its original request and key, or waits for
+   * a write in flight. Resolves to the state the caller should act on.
+   */
   async retry(): Promise<WriteState<T>> {
     if (this.inFlight) return this.inFlight;
     if (!this.pending) return this.state;
     return this.attempt(this.pending, true);
-  }
-
-  /**
-   * Settles whatever this write holds before a newer write is sent: waits for
-   * a write in flight, or replays an uncertain one. Resolves to the state the
-   * caller should act on.
-   */
-  async settle(): Promise<WriteState<T>> {
-    return this.retry();
   }
 
   /** Forgets the write. Only after a rejection, or when the user abandons an uncertain write. */
@@ -117,7 +128,7 @@ export class ClientWrite<T> {
       const message = getApiErrorMessage(error, this.options.failureMessage);
       if (code !== undefined && classifyFailedWrite(code, { replaying }) === "rejected") {
         this.pending = null;
-        next = { status: "rejected", code, message };
+        next = { status: "rejected", code, conflict: code === 409, message };
       } else {
         this.pending = attempt;
         next = { status: "uncertain", code, message };

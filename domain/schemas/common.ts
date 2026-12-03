@@ -3,7 +3,12 @@ import { z } from "@/domain/schemas/zod";
 export const MAX_INTEGER = 2_147_483_647;
 
 /** The shape of a key that makes a retried write idempotent: a bid's Idempotency-Key or a Correction's key. */
-export const writeKeyPattern = /^[a-zA-Z0-9_-]{16,128}$/;
+const writeKeyPattern = /^[a-zA-Z0-9_-]{16,128}$/;
+
+/** A write key schema, with the messages naming the field it arrives in. */
+export function writeKeySchema({ missing, malformed }: { missing: string; malformed: string }) {
+  return z.string({ error: missing }).regex(writeKeyPattern, malformed);
+}
 
 export const listingIdSchema = z.string({ error: "Invalid listing ID" })
   .regex(/^[a-f\d]{24}$/i, "Invalid listing ID");

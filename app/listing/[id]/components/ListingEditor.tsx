@@ -9,7 +9,7 @@ import { listingSchema, MAX_LISTING_PHOTOS } from "@/domain/schemas/listing";
 import { readVehicleRecords } from "@/domain/schemas/vehicle-trust";
 import { vehicleDisclosureFields, vehicleField, vehicleFields, vehicleSpecificationFields } from "@/domain/listing/vehicle-details";
 import RecordUploads from "@/app/submit-listing/components/RecordUploads";
-import { useClientWrite, type WriteState } from "@/app/hooks/client-write";
+import { awaitingRetry, uncertainWriteMessage, useClientWrite, type WriteState } from "@/app/hooks/client-write";
 import useUnsavedChangesWarning from "@/app/hooks/useUnsavedChangesWarning";
 import useListingMedia from "@/app/hooks/useListingMedia";
 import UndoNotice from "@/app/components/UndoNotice";
@@ -22,7 +22,7 @@ type CorrectionSaved = { saved: true; reviewStatus: ReviewStatus; reviewRevision
 /** What a Correction sent: the form and media it saves, to mark saved once the write settles. */
 type SentCorrection = { fields: ReturnType<typeof listingFields>; images: string[]; cover: string | undefined; records: ReturnType<typeof readVehicleRecords> };
 
-const uncertainMessage = "We couldn’t confirm whether your changes were saved. Retry the same save to check its result.";
+const uncertainMessage = uncertainWriteMessage("your changes were saved", "save");
 
 /** The single-line vehicle fields. */
 const inputFields = vehicleFields.filter((field) => field.input === "text" || field.input === "number");
@@ -48,8 +48,9 @@ export default function ListingEditor({ listing }: { listing: SellerListing }) {
   const [correction, write] = useClientWrite<CorrectionSaved>({ failureMessage: "Could not save this listing. Please try again." });
   const saving = correction.status === "sending";
   // An uncertain Correction might have committed. Until a retry settles it, the
-  // retry resends exactly what was sent, and no newer Correction is sent.
-  const uncertain = correction.status === "uncertain" || (correction.status === "sending" && correction.replaying);
+  // retry resends exactly what was sent, and no newer Correction is sent unless
+  // the seller abandons it.
+  const uncertain = awaitingRetry(correction);
   const sent = useRef<SentCorrection | null>(null);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(listing.reviewRevision);
@@ -116,6 +117,17 @@ export default function ListingEditor({ listing }: { listing: SellerListing }) {
     savedFields.current = JSON.stringify(fields);
     setFieldsChanged(!!formRef.current && JSON.stringify(listingFields(formRef.current)) !== savedFields.current);
     setSavedMedia({ images: savedImages, cover: savedCover, records: savedRecords });
+    router.refresh();
+  }
+
+  /**
+   * Abandons the uncertain Correction. The form keeps the seller's edits and
+   * saving is open again; the Listing reloads because the abandoned Correction
+   * might have committed.
+   */
+  function abandon() {
+    write.discard();
+    sent.current = null;
     router.refresh();
   }
 
@@ -227,7 +239,10 @@ export default function ListingEditor({ listing }: { listing: SellerListing }) {
             else clearFieldErrors("images");
           }}>Add Photos</AuthorizedUploadButton>
         </div>
-        {uncertain ? <button type="button" disabled={saving} onClick={async () => settle(await write.retry())} className="rounded-lg bg-slate-950 px-5 py-3 text-sm font-bold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 disabled:opacity-50">{saving ? "Saving…" : "Retry Same Save"}</button>
+        {uncertain ? <div className="flex flex-col gap-2 sm:flex-row">
+          <button type="button" disabled={saving} onClick={async () => settle(await write.retry())} className="rounded-lg bg-slate-950 px-5 py-3 text-sm font-bold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 disabled:opacity-50">{saving ? "Saving…" : "Retry Same Save"}</button>
+          <button type="button" disabled={saving} onClick={abandon} className="rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 disabled:opacity-50">Discard Unconfirmed Save</button>
+        </div>
         : <button type="submit" disabled={media.uploading} aria-describedby={media.uploading ? `${id}-upload-wait` : undefined} className="rounded-lg bg-slate-950 px-5 py-3 text-sm font-bold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 disabled:opacity-50">{saving ? "Saving…" : "Save & Submit for Review"}</button>}
       </fieldset>
       <p id={`${id}-upload-wait`} role="status" className="mt-4 text-sm font-semibold text-slate-700 empty:mt-0">{media.uploading ? "Uploading… Wait for your uploads to finish before saving." : ""}</p>

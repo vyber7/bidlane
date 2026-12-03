@@ -16,6 +16,7 @@ export default function useListingDraft(payload: DraftPayload, initialDraft: Lis
   const creatingId = useRef<string | null>(null);
   const pending = useRef<Promise<unknown> | null>(null);
   // Draft saves and Submission each hold one write; an uncertain one is replayed with its key before anything newer is sent.
+  // Built here, not with useClientWrite: the save queue drives these writes imperatively and reports through its own status.
   const [draftWrite] = useState(() => new ClientWrite<ListingDraftDTO>({ failureMessage: saveFailure }));
   const [submission] = useState(() => new ClientWrite<{ id: string }>({ failureMessage: submitFailure }));
   /** The serialized payload of the Draft save the write holds. */
@@ -41,6 +42,17 @@ export default function useListingDraft(payload: DraftPayload, initialDraft: Lis
     return work;
   }, []);
 
+  /**
+   * Reads a write that did not settle: a conflict blocks further writes until
+   * the Draft is reloaded. Throws when the write is neither rejected nor uncertain.
+   */
+  const failure = useCallback((outcome: WriteState<unknown>, fallback: string) => {
+    if (outcome.status !== "rejected" && outcome.status !== "uncertain") throw new Error(fallback);
+    const conflict = outcome.status === "rejected" && outcome.conflict;
+    if (conflict) blocked.current = true;
+    return { conflict, message: outcome.message };
+  }, []);
+
   /** Applies the outcome of a Draft save of `serialized`, and throws unless it was saved. */
   const settleSave = useCallback((outcome: WriteState<ListingDraftDTO>, serialized: string): ListingDraftDTO => {
     if (outcome.status === "settled") {
@@ -59,19 +71,17 @@ export default function useListingDraft(payload: DraftPayload, initialDraft: Lis
       }
       return draft;
     }
-    if (outcome.status !== "rejected" && outcome.status !== "uncertain") throw new Error(saveFailure);
-    const conflict = outcome.status === "rejected" && outcome.code === 409;
-    if (conflict) blocked.current = true;
-    if (mounted.current) { setStatus(conflict ? "conflict" : "error"); setMessage(outcome.message); }
-    throw new Error(outcome.message);
-  }, []);
+    const { conflict, message } = failure(outcome, saveFailure);
+    if (mounted.current) { setStatus(conflict ? "conflict" : "error"); setMessage(message); }
+    throw new Error(message);
+  }, [failure]);
 
   const saveSnapshot = useCallback(async (next: DraftPayload): Promise<ListingDraftDTO> => {
     if (blocked.current) throw new Error("Reload this draft before saving again.");
     // Settle an uncertain save with its original key before applying newer edits.
     if (draftWrite.state.status === "uncertain") {
       if (mounted.current) { setStatus("saving"); setMessage(""); }
-      settleSave(await draftWrite.settle(), attempted.current);
+      settleSave(await draftWrite.retry(), attempted.current);
     }
     const serialized = JSON.stringify(next);
     if (saved.current === serialized && meta.current) {
@@ -113,17 +123,16 @@ export default function useListingDraft(payload: DraftPayload, initialDraft: Lis
       if (mounted.current) setSubmissionUncertain(false);
       return outcome.result.id;
     }
-    if (outcome.status !== "rejected" && outcome.status !== "uncertain") throw new Error(submitFailure);
-    const conflict = outcome.status === "rejected" && outcome.code === 409;
-    const message = conflict && outcome.message === submitFailure ? submitConflict : outcome.message;
-    if (conflict) blocked.current = true;
+    const failed = failure(outcome, submitFailure);
+    const { conflict } = failed;
+    const message = conflict && failed.message === submitFailure ? submitConflict : failed.message;
     if (mounted.current) {
       if (conflict) setStatus("conflict");
       setMessage(message);
       setSubmissionUncertain(outcome.status === "uncertain");
     }
     throw new Error(message);
-  }), [enqueue, saveSnapshot, submission]);
+  }), [enqueue, failure, saveSnapshot, submission]);
 
   useEffect(() => {
     if (paused || submissionUncertain || blocked.current || submittedListingId.current) return;

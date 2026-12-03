@@ -38,7 +38,7 @@ describe("PATCH a Listing (Correction)", () => {
     ["not-seller", 403, "Only the seller can edit this listing."],
     ["not-correctable", 409, "Listings cannot be edited after bidding opens."],
     ["stale", 409, "This listing changed. Reload before editing again."],
-    ["key-reused", 409, "This correction key was already used for different changes."],
+    ["key-reused", 409, "These changes don’t match the save you’re retrying. Reload this listing and try again."],
     ["file-not-uploaded", 400, "Use files uploaded through your BidLane account."],
     ["file-not-owned", 400, "Use files uploaded through your BidLane account for this purpose."],
     ["uploads-unavailable", 503, "Uploads are temporarily unavailable."],

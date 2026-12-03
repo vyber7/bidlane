@@ -59,14 +59,15 @@ describe("a failed write", () => {
     { status: 408, outcome: "uncertain" },
     { status: 500, outcome: "uncertain" },
     { status: 503, outcome: "uncertain" },
-    { status: 400, outcome: "rejected" },
-    { status: 401, outcome: "rejected" },
-    { status: 409, outcome: "rejected" },
-    { status: 422, outcome: "rejected" },
-  ] as const)("is $outcome after a $status", async ({ status, outcome }) => {
+    { status: 400, outcome: "rejected", conflict: false },
+    { status: 401, outcome: "rejected", conflict: false },
+    { status: 409, outcome: "rejected", conflict: true },
+    { status: 422, outcome: "rejected", conflict: false },
+  ] as const)("is $outcome after a $status", async ({ status, outcome, ...rejected }) => {
     mocks.request.mockRejectedValueOnce(failure(status, "Server said no."));
     const write = newWrite();
-    const expected = { status: outcome, code: status, message: status === undefined ? "Could not save." : "Server said no." };
+    const message = status === undefined ? "Could not save." : "Server said no.";
+    const expected = { status: outcome, code: status, ...rejected, message };
     await expect(write.send(bid())).resolves.toEqual(expected);
     expect(write.state).toEqual(expected);
   });
@@ -112,7 +113,7 @@ describe("retrying an uncertain write", () => {
     mocks.request.mockRejectedValueOnce(failure(503)).mockRejectedValueOnce(failure(409, "Auction closed"));
     const write = newWrite();
     await write.send(bid());
-    await expect(write.retry()).resolves.toEqual({ status: "rejected", code: 409, message: "Auction closed" });
+    await expect(write.retry()).resolves.toEqual({ status: "rejected", code: 409, conflict: true, message: "Auction closed" });
     await write.retry();
     expect(sent()).toHaveLength(2);
   });
@@ -126,7 +127,7 @@ describe("one write at a time", () => {
     await write.send(bid(12000));
     await expect(write.send(bid(13000))).rejects.toThrow(/settle/i);
     expect(sent()).toHaveLength(1);
-    await expect(write.settle()).resolves.toMatchObject({ status: "settled" });
+    await expect(write.retry()).resolves.toMatchObject({ status: "settled" });
     await write.send(bid(13000));
     const [first, replay, newer] = sent();
     expect(replay).toEqual(first);
@@ -141,7 +142,7 @@ describe("one write at a time", () => {
     const sending = write.send(bid());
     expect(write.state).toEqual({ status: "sending", replaying: false });
     await expect(write.send(bid())).rejects.toThrow(/settle/i);
-    const settling = write.settle();
+    const settling = write.retry();
     respond({ data: { id: "first" } });
     await expect(settling).resolves.toEqual({ status: "settled", result: { id: "first" } });
     await sending;
@@ -150,7 +151,7 @@ describe("one write at a time", () => {
 
   it("settles nothing when no write is pending", async () => {
     const write = newWrite();
-    await expect(write.settle()).resolves.toEqual({ status: "idle" });
+    await expect(write.retry()).resolves.toEqual({ status: "idle" });
     expect(sent()).toHaveLength(0);
   });
 
