@@ -14,6 +14,7 @@ import { MAX_INTEGER, validationMessage } from "@/domain/schemas/common";
 import Link from "next/link";
 import { EXTENSION_WINDOW_MS } from "@/domain/auction/auction-lifecycle";
 import { awaitingRetry, uncertainWriteMessage, useClientWrite } from "@/app/hooks/client-write";
+import UncertainWriteActions from "@/app/hooks/UncertainWriteActions";
 
 const extensionMinutes = EXTENSION_WINDOW_MS / 60_000;
 
@@ -138,7 +139,7 @@ export default function BidForm({ emailVerified = false }: { emailVerified?: boo
           )}
           <div className="flex flex-col gap-2 sm:flex-row">
             {uncertain ? (
-              <button type="button" disabled={isLoading} className={primaryButton} onClick={confirmBid}>{isLoading ? "Placing Bid…" : "Retry Same Bid"}</button>
+              <UncertainWriteActions noun="Bid" sending={isLoading} sendingLabel="Placing Bid…" onRetry={confirmBid} />
             ) : minimumChanged ? (
               <button type="button" disabled={!canBid || isLoading} className={primaryButton} onClick={() => {
                 if (!canBid || minimumBid === null) return;

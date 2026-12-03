@@ -10,6 +10,7 @@ import { readVehicleRecords } from "@/domain/schemas/vehicle-trust";
 import { vehicleDisclosureFields, vehicleField, vehicleFields, vehicleSpecificationFields } from "@/domain/listing/vehicle-details";
 import RecordUploads from "@/app/submit-listing/components/RecordUploads";
 import { awaitingRetry, uncertainWriteMessage, useClientWrite, type WriteState } from "@/app/hooks/client-write";
+import UncertainWriteActions from "@/app/hooks/UncertainWriteActions";
 import useUnsavedChangesWarning from "@/app/hooks/useUnsavedChangesWarning";
 import useListingMedia from "@/app/hooks/useListingMedia";
 import UndoNotice from "@/app/components/UndoNotice";
@@ -240,8 +241,7 @@ export default function ListingEditor({ listing }: { listing: SellerListing }) {
           }}>Add Photos</AuthorizedUploadButton>
         </div>
         {uncertain ? <div className="flex flex-col gap-2 sm:flex-row">
-          <button type="button" disabled={saving} onClick={async () => settle(await write.retry())} className="rounded-lg bg-slate-950 px-5 py-3 text-sm font-bold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 disabled:opacity-50">{saving ? "Saving…" : "Retry Same Save"}</button>
-          <button type="button" disabled={saving} onClick={abandon} className="rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 disabled:opacity-50">Discard Unconfirmed Save</button>
+          <UncertainWriteActions noun="Save" tone="slate" sending={saving} sendingLabel="Saving…" onRetry={async () => settle(await write.retry())} onDiscard={abandon} />
         </div>
         : <button type="submit" disabled={media.uploading} aria-describedby={media.uploading ? `${id}-upload-wait` : undefined} className="rounded-lg bg-slate-950 px-5 py-3 text-sm font-bold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 disabled:opacity-50">{saving ? "Saving…" : "Save & Submit for Review"}</button>}
       </fieldset>
