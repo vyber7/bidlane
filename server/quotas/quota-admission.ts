@@ -53,7 +53,7 @@ export async function admitQuota(policy: QuotaPolicy, subject: string, now = Dat
   const store = getNativeRepositories().quotas[policy.store];
   await store.deleteExpired(new Date(now));
 
-  const bucket = ({ key, windowMs }: { key: string; windowMs: number }) => {
+  const bucket = (key: string, windowMs: number) => {
     const index = Math.floor(now / windowMs);
     const end = (index + 1) * windowMs;
     return {
@@ -63,17 +63,25 @@ export async function admitQuota(policy: QuotaPolicy, subject: string, now = Dat
       retryAfter: Math.max(1, Math.ceil((end - now) / 1000)),
     };
   };
-  const subjectBudgets = policy.subject.map(({ key, ...budget }) => ({ ...budget, key: key(identity) }));
-
-  for (const budget of policy.global) {
-    const { id, retryAfter } = bucket(budget);
-    const current = await store.read(id);
-    if (current && current.count >= budget.limit) return { admitted: false, retryAfter };
-  }
-  for (const budget of [...subjectBudgets, ...policy.global]) {
-    const { id, end, retryAfter } = bucket(budget);
+  /** Charges one budget's bucket, answering the refusal when that overspends it. */
+  const charge = async (key: string, { limit, windowMs }: QuotaBudget): Promise<QuotaAdmission | null> => {
+    const { id, end, retryAfter } = bucket(key, windowMs);
     const charged = await store.consume(id, new Date(end));
-    if (charged.count > budget.limit) return { admitted: false, retryAfter };
+    return charged.count > limit ? { admitted: false, retryAfter } : null;
+  };
+
+  for (const { key, limit, windowMs } of policy.global) {
+    const { id, retryAfter } = bucket(key, windowMs);
+    const current = await store.read(id);
+    if (current && current.count >= limit) return { admitted: false, retryAfter };
+  }
+  for (const budget of policy.subject) {
+    const refused = await charge(budget.key(identity), budget);
+    if (refused) return refused;
+  }
+  for (const budget of policy.global) {
+    const refused = await charge(budget.key, budget);
+    if (refused) return refused;
   }
   return { admitted: true };
 }
