@@ -1,6 +1,5 @@
 "use client";
 
-import { listingTitle, DEFAULT_VEHICLE_IMAGE } from "@/domain/listing/listing-display";
 import LocalTime from "@/app/components/LocalTime";
 import Image from "next/image";
 import Link from "next/link";
@@ -13,26 +12,34 @@ import {
   FiClock,
   FiTrendingUp,
 } from "react-icons/fi";
-import type { AuctionBid } from "@/domain/types/account";
+import { useMemo } from "react";
+import type { AuctionBid, BidStanding } from "@/domain/types/account";
+import { listingTitle, DEFAULT_VEHICLE_IMAGE } from "@/domain/listing/listing-display";
 import { formatAmount, formatPrice, formatCount } from "@/domain/utils/format";
 import AccountTabs, { updateAccountUrl } from "./AccountTabs";
 import { useAuctionViews } from "@/app/hooks/useAuction";
-import { auctionStanding } from "@/domain/account/bid-summaries";
+import { bidStanding } from "@/domain/account/bid-summaries";
 
 type Tab = "active" | "wins" | "past";
+
+/** A row as shown: the bidder's history, the Auction view and the standing derived from it. */
+type Row = AuctionBid & BidStanding;
 
 const BidsAndWinsDashboard = ({ bids: loaded, currentUserId }: { bids: AuctionBid[]; currentUserId: string }) => {
   // Each row follows its Auction's Real-time updates, so an Auction that is
   // finalized while the page is open moves to Wins or Past Bids.
-  const fileAuction = useAuctionViews(loaded.map((bid) => bid.auction));
-  const bids = loaded.map((bid): AuctionBid => {
-    const { listing, group } = fileAuction(bid.auction);
-    return { ...bid, ...auctionStanding(listing, group, currentUserId) };
+  // Standing is derived only here, from the Auction view, on first render and
+  // after every update alike.
+  const auctions = useMemo(() => loaded.map((bid) => bid.auction), [loaded]);
+  const fileAuction = useAuctionViews(auctions);
+  const now = Date.now();
+  const bids = loaded.map((bid): Row => {
+    const { listing } = fileAuction(bid.auction);
+    return { ...bid, auction: listing, ...bidStanding(listing, currentUserId, now) };
   });
   const active = bids.filter((bid) => bid.group === "live");
   const wins = bids.filter((bid) => bid.completionHref !== null);
-  const wonIds = new Set(wins.map((win) => win.id));
-  const past = bids.filter((bid) => bid.group === "results" && !wonIds.has(bid.id));
+  const past = bids.filter((bid) => bid.group === "results" && bid.completionHref === null);
   const requestedTab = useSearchParams().get("tab");
   const tab = requestedTab === "active" || requestedTab === "wins" || requestedTab === "past"
     ? requestedTab
@@ -87,7 +94,7 @@ const BidsAndWinsDashboard = ({ bids: loaded, currentUserId }: { bids: AuctionBi
         {visible.length ? (
           <ul className="divide-y divide-gray-200">
             {visible.map((bid) => (
-              <BidRow key={bid.id} bid={bid} tab={tab} />
+              <BidRow key={bid.auction.id} bid={bid} tab={tab} />
             ))}
           </ul>
         ) : (
@@ -116,7 +123,9 @@ const Stat = ({
   </div>
 );
 
-const BidRow = ({ bid, tab }: { bid: AuctionBid; tab: Tab }) => {
+const BidRow = ({ bid, tab }: { bid: Row; tab: Tab }) => {
+  const { auction } = bid;
+  const title = listingTitle(auction);
   const status =
     tab === "wins"
       ? { label: "Won", classes: "bg-emerald-50 text-emerald-700" }
@@ -130,13 +139,13 @@ const BidRow = ({ bid, tab }: { bid: AuctionBid; tab: Tab }) => {
     <li className="p-4 transition-colors hover:bg-gray-50 [content-visibility:auto] [contain-intrinsic-size:auto_24rem] sm:p-5 sm:[contain-intrinsic-size:auto_13rem]">
       <div className="flex flex-col gap-4 sm:flex-row">
         <Link
-          href={`/listing/${bid.id}`}
+          href={`/listing/${auction.id}`}
           className="relative h-44 w-full shrink-0 overflow-hidden rounded-md bg-gray-100 sm:h-28 sm:w-44"
         >
-          {bid.coverImage ? (
+          {auction.coverImage ? (
             <CldImage
-              src={bid.coverImage}
-              alt={listingTitle(bid)}
+              src={auction.coverImage}
+              alt={title}
               fill
               sizes="(min-width: 640px) 176px, calc(100vw - 48px)"
               crop="fill"
@@ -145,7 +154,7 @@ const BidRow = ({ bid, tab }: { bid: AuctionBid; tab: Tab }) => {
           ) : (
             <Image
               src={DEFAULT_VEHICLE_IMAGE}
-              alt={listingTitle(bid)}
+              alt={title}
               fill
               sizes="(min-width: 640px) 176px, calc(100vw - 48px)"
               className="object-cover"
@@ -156,12 +165,12 @@ const BidRow = ({ bid, tab }: { bid: AuctionBid; tab: Tab }) => {
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <Link href={`/listing/${bid.id}`} className="hover:underline">
+              <Link href={`/listing/${auction.id}`} className="hover:underline">
                 <h3 className="truncate text-lg font-bold text-gray-950">
-                  {listingTitle(bid)}
+                  {title}
                 </h3>
               </Link>
-              <p className="truncate text-sm text-gray-500">{bid.location}</p>
+              <p className="truncate text-sm text-gray-500">{auction.location}</p>
             </div>
             <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${status.classes}`}>
               {status.label}
@@ -186,7 +195,7 @@ const BidRow = ({ bid, tab }: { bid: AuctionBid; tab: Tab }) => {
               <FiClock aria-hidden="true" /> {formatCount(bid.bidCount, "bid")} placed
             </span>
             <Link
-              href={bid.completionHref ?? `/listing/${bid.id}`}
+              href={bid.completionHref ?? `/listing/${auction.id}`}
               className="inline-flex items-center gap-1 text-sm font-bold text-gray-900 hover:underline"
             >
               {bid.completionHref ? "Complete Transaction" : "View Auction"} <FiArrowUpRight aria-hidden="true" />
