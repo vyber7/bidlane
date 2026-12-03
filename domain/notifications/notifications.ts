@@ -6,6 +6,7 @@ import type { ListingField } from "@/domain/listing/listing-codec";
 import { auctionPhase } from "@/domain/auction/auction-lifecycle";
 import { listingTitle } from "@/domain/listing/listing-display";
 import { buildOutbidEmail, type NotificationEmail } from "@/domain/notifications/outbid-email";
+import type { EmailDelivery } from "@/domain/email/email-outbox";
 
 type Vehicle = Pick<Listing, "id" | "year" | "make" | "model" | "userId">;
 export type NotificationDraft = Omit<
@@ -202,7 +203,7 @@ export interface NotificationEmailPolicy {
   /** The email for this recipient. */
   email(
     listing: EmailedListing,
-    delivery: { from: string; origin: string; to: string },
+    delivery: EmailDelivery & { to: string },
   ): NotificationEmail;
 }
 
@@ -272,8 +273,15 @@ export interface EmailedNotification {
   recipient: ({ email: string | null } & Record<EmailPreference, boolean>) | null;
 }
 
+/** Why a Notification email was not sent. */
+export type NotificationSkipReason =
+  | "not_emailable"
+  | "email_disabled_or_missing"
+  | "recipient_changed"
+  | "alert_no_longer_relevant";
+
 export type NotificationEmailVerdict =
-  | { send: false; reason: "not_emailable" | "email_disabled_or_missing" | "recipient_changed" | "alert_no_longer_relevant" }
+  | { send: false; reason: NotificationSkipReason }
   | { send: true; namespace: string; email: NotificationEmail };
 
 /**
@@ -285,7 +293,7 @@ export type NotificationEmailVerdict =
 export function notificationEmailVerdict(
   notification: EmailedNotification,
   listing: EmailedListing | null,
-  delivery: { from: string; origin: string },
+  delivery: EmailDelivery,
   now: Date,
 ): NotificationEmailVerdict {
   const policy = emailPolicy(notification.kind);

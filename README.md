@@ -354,8 +354,9 @@ app/
 └── test/            # Test fixtures
 domain/
 ├── auction/         # Auction lifecycle, phase, display, guidance and inventory
+├── email/           # Email outbox lease contract; recovery email eligibility and content
 ├── listing/         # Listing codec, capabilities, Review rules, vehicle details and facts, completion
-├── notifications/   # Notification shapes and outbid email content
+├── notifications/   # Notification shapes, email policies and outbid email content
 ├── schemas/         # Validation schemas and the CSP-safe zod entry point
 ├── types/           # Shared domain types and stored row types
 ├── uploads/         # Upload policy
@@ -363,10 +364,10 @@ domain/
 server/
 ├── auction/         # Auction commands, Finalization, ending-soon reminders
 ├── auth/            # Auth config, sessions, email verification, password reset
-├── email/           # Email port, Resend adapter and in-memory fake
+├── email/           # Email port, Resend adapter, in-memory fake and the Email outbox
 ├── engagement/      # Comments and watchlist commands
 ├── listing/         # Submission, Review, Correction, seller profile
-├── notifications/   # In-app notifications, notification and recovery email delivery
+├── notifications/   # In-app notifications; the Notification and recovery email kinds of the Email outbox
 ├── platform/        # Database client, repository entry points, logging, API helpers
 ├── queries/         # Page and route reads: auctions, bids, comments, current user, account data
 ├── quotas/          # Quota admission; abuse, contact, password reset and upload quotas
@@ -452,7 +453,7 @@ Each request replaces prior links for that address. Tokens expire 30 minutes aft
 
 Password reset rotates nullable `User.sessionVersion`. Both NextAuth session decoding and the authenticated-page proxy check it against the signed JWT, so existing cookies lose access on their next authenticated request. Legacy sessions without a version remain valid until the account’s first reset. Credentials logins capture the version before password comparison to reject a login racing a reset; client session updates cannot upgrade a revoked token. Fresh Google/GitHub sign-ins still work. The current browser clears its session cache on successful reset, then offers normal sign-in rather than signing in automatically.
 
-Before deploying, follow the [audited adoption flow](docs/prisma-8-migration.md#database-management-rehearsal) against the target database to create `PasswordReset` (including the unique token hash), `PasswordResetQuota`, and `RecoveryEmail` collections/indexes, then deploy the updated application. No user backfill is required. MongoDB transactions and a working recovery-email scheduler are required. Unit tests mock repositories and Resend; local MongoDB integration tests are described in the [migration guide](docs/prisma-8-migration.md). Verify real delivery, reset, and old-session rejection after service setup. The design follows [OWASP’s password recovery guidance](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html).
+Before deploying, follow the [audited adoption flow](docs/prisma-8-migration.md#database-management-rehearsal) against the target database to create `PasswordReset` (including the unique token hash), `PasswordResetQuota`, and `RecoveryEmail` collections/indexes, then deploy the updated application. No user backfill is required. MongoDB transactions and a working recovery-email scheduler are required. Unit tests cover the pure reset rules and email content; delivery is tested end to end against a MongoDB replica set with an in-memory fake email adapter, so no test sends email (see the [migration guide](docs/prisma-8-migration.md) for running them locally). Verify real delivery, reset, and old-session rejection after service setup. The design follows [OWASP’s password recovery guidance](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html).
 
 ### Account email identity
 

@@ -14,7 +14,8 @@ import {
   type EmailedListing,
   type EmailedNotification,
 } from "@/domain/notifications/notifications";
-import type { EmailOutcome, LeasedEmail } from "@/domain/email/email-outbox";
+import type { EmailLease, EmailOutcome, LeasedEmail } from "@/domain/email/email-outbox";
+import { emailOutboxFields } from "./email-outbox-fields";
 
 /** A Notification under an outbox lease: what the outbox and the Notification email kind read. */
 export type LeasedNotificationEmail = LeasedEmail<NotificationEmail> &
@@ -79,35 +80,19 @@ const eligible = (now: Date): Filter<EmailDocument> => ({
     },
   ],
 });
+const outbox = emailOutboxFields({
+  status: "emailStatus",
+  lockToken: "emailLockToken",
+  lockedUntil: "emailLockedUntil",
+  nextAttemptAt: "emailNextAttemptAt",
+  lastError: "emailLastError",
+  sentAt: "emailSentAt",
+  providerId: "emailProviderId",
+});
 const lease = (id: string, token: string): Filter<EmailDocument> => ({
   _id: new ObjectId(id),
-  emailStatus: "SENDING",
-  emailLockToken: token,
+  ...outbox.heldBy(token),
 });
-
-const finished = (outcome: EmailOutcome) => {
-  switch (outcome.status) {
-    case "SENT":
-      return {
-        emailStatus: outcome.status,
-        emailSentAt: outcome.sentAt,
-        emailProviderId: outcome.providerId,
-        emailLastError: null,
-      };
-    case "PENDING":
-      return {
-        emailStatus: outcome.status,
-        emailLastError: outcome.reason,
-        emailNextAttemptAt: outcome.nextAttemptAt,
-      };
-    default:
-      return {
-        emailStatus: outcome.status,
-        emailLastError: outcome.reason,
-        emailNextAttemptAt: null,
-      };
-  }
-};
 
 /** The Notification table's half of the Email outbox: its lease operations, and the Listing an email describes. */
 export function notificationEmailRepository(
@@ -126,10 +111,7 @@ export function notificationEmailRepository(
           .toArray()
       ).map((item) => ({ id: item._id.toHexString() }));
     },
-    async claim(
-      id: string,
-      { now, token, lockedUntil }: { now: Date; token: string; lockedUntil: Date },
-    ) {
+    async claim(id: string, { now, token, lockedUntil }: EmailLease) {
       const result = await collection.updateOne(
         { _id: new ObjectId(id), ...eligible(now) },
         [
@@ -225,13 +207,7 @@ export function notificationEmailRepository(
     async finish(id: string, token: string, outcome: EmailOutcome) {
       const result = await collection.updateOne(
         lease(id, token),
-        {
-          $set: {
-            ...finished(outcome),
-            emailLockToken: null,
-            emailLockedUntil: null,
-          },
-        },
+        { $set: outbox.finished(outcome) },
         options,
       );
       return { count: result.modifiedCount };

@@ -11,6 +11,13 @@ export type RecoveryEmail = {
   html: string;
 };
 
+/** What a queued recovery email is: a password reset link, or a notice that the password changed. */
+export type RecoveryEmailKind = "RESET" | "CHANGED";
+
+export function isRecoveryEmailKind(value: unknown): value is RecoveryEmailKind {
+  return value === "RESET" || value === "CHANGED";
+}
+
 /** The password reset a reset email was queued for, as it is now. */
 export interface PasswordResetState {
   id: string;
@@ -42,7 +49,12 @@ export type ResetSkipReason =
 
 export type ResetEligibility =
   | { eligible: false; reason: ResetSkipReason }
-  | { eligible: true; account: { userId: string; email: string; sessionVersion: string } };
+  | {
+      eligible: true;
+      /** The reset the email is for, to bind to the account. */
+      reset: PasswordResetState;
+      account: { userId: string; email: string; sessionVersion: string };
+    };
 
 /**
  * Whether a queued reset email may still be sent, and to which account. Asked
@@ -77,7 +89,7 @@ export function resetEligibility({
   if (reset.userId && (reset.userId !== account.id || (reset.sessionVersion ?? "") !== sessionVersion))
     return { eligible: false, reason: "account_changed" };
   if (tokenHash !== reset.tokenHash) return { eligible: false, reason: "token_mismatch" };
-  return { eligible: true, account: { userId: account.id, email: account.email, sessionVersion } };
+  return { eligible: true, reset, account: { userId: account.id, email: account.email, sessionVersion } };
 }
 
 const RESET_NOTE =

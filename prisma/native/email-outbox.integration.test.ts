@@ -252,6 +252,8 @@ describe.skipIf(!url)("the Email outbox on a local replica set", () => {
     key(id: string): RegExp;
     table: { name: string; filter(id: string): Filter<TableRow>; fields: Record<keyof RowState, string> };
     repository: keyof NativeRepositories;
+    /** Makes every queued email of the kind no longer worth sending. */
+    makeIrrelevant(): Promise<unknown>;
     /** A read the kind makes before sending, to fail unexpectedly. */
     readBeforeSend: [keyof NativeRepositories, string];
   }
@@ -280,6 +282,7 @@ describe.skipIf(!url)("the Email outbox on a local replica set", () => {
         },
       },
       repository: "notificationEmails",
+      makeIrrelevant: () => updateListing({ status: "ENDED" }),
       readBeforeSend: ["notificationEmails", "listing"],
     },
     {
@@ -306,6 +309,7 @@ describe.skipIf(!url)("the Email outbox on a local replica set", () => {
         },
       },
       repository: "recoveryEmails",
+      makeIrrelevant: () => updateReset({ usedAt: new Date() }),
       readBeforeSend: ["passwordResets", "find"],
     },
   ];
@@ -377,6 +381,8 @@ describe.skipIf(!url)("the Email outbox on a local replica set", () => {
       const id = await kind.queue("only"),
         now = new Date(),
         store = kind.store();
+      // Queued rows are due from their creation, so make this one due before the stale claim.
+      await due(id);
       expect(
         await store.claim(id, lease(new Date(now.getTime() - 120_001), "stale")),
       ).toEqual({ count: 1 });
@@ -528,7 +534,15 @@ describe.skipIf(!url)("the Email outbox on a local replica set", () => {
         lastError: "validation_error",
         attempts: 1,
         lockToken: null,
+        nextAttemptAt: null,
       });
+    });
+
+    it("clears the next attempt time once an email is skipped", async () => {
+      const id = await kind.queue("only");
+      await kind.makeIrrelevant();
+      expect(await kind.send()).toMatchObject({ skipped: 1 });
+      expect(await row(id)).toMatchObject({ status: "SKIPPED", nextAttemptAt: null, lockToken: null });
     });
 
     it("stops the batch after a rate limit and honours the provider's retry-after", async () => {
@@ -617,7 +631,8 @@ describe.skipIf(!url)("the Email outbox on a local replica set", () => {
       const id = await queue(),
         now = new Date();
       const emails = repositories.notificationEmails;
-      await emails.claim(id, lease(new Date(now.getTime() - 120_001), "stale"));
+      await update(id, { emailNextAttemptAt: new Date(0) });
+      expect(await emails.claim(id, lease(new Date(now.getTime() - 120_001), "stale"))).toEqual({ count: 1 });
       await emails.claim(id, lease(now, "current"));
       const payload = buildOutbidEmail({
         from: "alerts@bidlane.net",
@@ -846,6 +861,29 @@ describe.skipIf(!url)("the Email outbox on a local replica set", () => {
           emailLastError: "alert_no_longer_relevant",
           emailPayload: saved.emailPayload,
         });
+      },
+    );
+
+    it.each([
+      ["disabled", "email_disabled_or_missing"],
+      ["recipient-changed", "recipient_changed"],
+      ["ended", "alert_no_longer_relevant"],
+    ])(
+      "skips a %s retry with its own reason even after the deduplication window closed",
+      async (scenario, reason) => {
+        const id = await queue();
+        email.failNext(new EmailProviderError("network_error", true));
+        await sendNotificationEmails();
+        await update(id, {
+          emailFirstAttemptAt: new Date(Date.now() - 24 * 3600_000),
+          emailNextAttemptAt: new Date(0),
+        });
+        if (scenario === "disabled") await updateUser({ outbidEmailsEnabled: false });
+        if (scenario === "recipient-changed") await updateUser({ email: "new@example.com" });
+        if (scenario === "ended") await updateListing({ status: "ENDED" });
+        expect(await sendNotificationEmails()).toMatchObject({ skipped: 1, failed: 0 });
+        expect(email.attempted).toHaveLength(1);
+        expect(await raw(id)).toMatchObject({ emailStatus: "SKIPPED", emailLastError: reason });
       },
     );
 

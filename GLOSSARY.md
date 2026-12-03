@@ -95,8 +95,16 @@ A message saved to a user's account about an Auction they bid on, sell or watch,
 _Avoid_: Alert; notification (when you mean a Real-time update)
 
 **Email outbox**:
-Where emails queued in the database, such as Notification emails and recovery emails, are delivered from by scheduled jobs, so each is sent at most once and retried safely.
+Where emails queued in the database, of every Email kind, are delivered from by scheduled jobs, so each is sent at most once and retried safely.
 _Avoid_: Mailer, email queue (when you mean delivery)
+
+**Email kind**:
+One sort of email the Email outbox delivers, such as Notification emails or Recovery emails. A kind brings only what is its own: where its emails are queued, how often to retry them, whether one is still worth sending, and how to build it.
+_Avoid_: Email type, template, channel
+
+**Recovery email**:
+An email that helps a user get back into their account: a password reset link, or a notice that their password was changed. A reset email carries a working link, so it is never stored.
+_Avoid_: Reset mail, auth email, transactional email
 
 **Real-time update**:
 A change shown to people viewing a Listing, or to one signed-in user, without reloading. It can be missed, so it is never the record of what happened.

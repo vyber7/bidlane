@@ -23,12 +23,18 @@ export interface LeasedEmail<Email> {
   savedEmail: Email | null;
 }
 
+/** A lease the outbox takes on a row: `token` holds it until `lockedUntil`, claimed at `now`. */
+export type EmailLease = { now: Date; token: string; lockedUntil: Date };
+
+/** Where emails come from and the origin their links point at, as configured. */
+export type EmailDelivery = { from: string; origin: string };
+
 /** The lease operations every email kind's table offers the outbox. */
 export interface EmailOutboxStore<Row extends LeasedEmail<Email>, Email> {
   /** Rows due now, oldest first: pending and due, or sending with an expired lease. */
   candidates(now: Date, limit: number): Promise<Array<{ id: string }>>;
   /** Takes the lease with `token` until `lockedUntil` if the row is still due, counting an attempt. */
-  claim(id: string, lease: { now: Date; token: string; lockedUntil: Date }): Promise<{ count: number }>;
+  claim(id: string, lease: EmailLease): Promise<{ count: number }>;
   /** Re-reads the row, or null when `token` no longer holds its lease. */
   findLeased(id: string, token: string): Promise<Row | null>;
   /** Records the outcome and releases the lease, only while `token` still holds it. */

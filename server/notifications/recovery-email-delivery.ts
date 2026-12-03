@@ -7,17 +7,22 @@ import {
   buildPasswordResetEmail,
   resetEligibility,
   type RecoveryEmail,
+  type ResetSkipReason,
 } from "@/domain/email/recovery-email";
 import type { LeasedRecoveryEmail } from "@/prisma/native/recovery";
 
 const NAMESPACE = "recovery";
+const DAY_MS = 86_400_000;
+
+/** Why a recovery email was not sent. */
+type RecoverySkipReason = ResetSkipReason | "unknown_kind";
 
 /**
  * Password reset and password-changed emails, as a kind of the Email outbox.
  * A reset email carries a working reset link, so it is never stored: it is
  * rebuilt on every attempt from the reset and the server secret.
  */
-function recoveryEmailKind(): EmailKind<LeasedRecoveryEmail, RecoveryEmail> {
+function recoveryEmailKind(): EmailKind<LeasedRecoveryEmail, RecoveryEmail, RecoverySkipReason> {
   const { passwordResets, recoveryEmails, users } = getNativeRepositories();
   return {
     name: "recovery",
@@ -27,7 +32,7 @@ function recoveryEmailKind(): EmailKind<LeasedRecoveryEmail, RecoveryEmail> {
     // Reset links expire 30 minutes after the request, so retry soon and briefly.
     maxAttempts: 5,
     backoffMs: (_attempt, retryAfterMs) => Math.max(30_000, retryAfterMs),
-    async verdict(job, { now, delivery }): Promise<EmailVerdict<RecoveryEmail>> {
+    async verdict(job, { now, delivery }): Promise<EmailVerdict<RecoveryEmail, RecoverySkipReason>> {
       if (job.kind === "CHANGED")
         return { send: true, namespace: NAMESPACE, email: buildPasswordChangedEmail({ from: delivery.from, to: job.email }) };
       if (job.kind !== "RESET") return { send: false, reason: "unknown_kind" };
@@ -44,7 +49,7 @@ function recoveryEmailKind(): EmailKind<LeasedRecoveryEmail, RecoveryEmail> {
       const { account } = eligibility;
       // Binds the reset to this account and session version, so a later
       // password change revokes it. Binding again is an idempotent match.
-      const bound = await passwordResets.bind(reset!, now, account);
+      const bound = await passwordResets.bind(eligibility.reset, now, account);
       if (bound.count !== 1) return { send: false, reason: "reset_superseded" };
       return {
         send: true,
@@ -64,7 +69,7 @@ export async function sendRecoveryEmails(batchSize?: number) {
   if (!getEmailConfiguration() || !process.env.NEXTAUTH_SECRET) throw new Error("Recovery email delivery is not configured");
   const { passwordResets, recoveryEmails } = getNativeRepositories();
   const now = Date.now();
-  await passwordResets.deleteBefore(new Date(now - 86_400_000));
-  await recoveryEmails.deleteCompletedBefore(new Date(now - 30 * 86_400_000));
+  await passwordResets.deleteBefore(new Date(now - DAY_MS));
+  await recoveryEmails.deleteCompletedBefore(new Date(now - 30 * DAY_MS));
   return deliverEmails(recoveryEmailKind(), batchSize);
 }

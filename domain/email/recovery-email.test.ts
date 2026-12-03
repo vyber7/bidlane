@@ -41,6 +41,7 @@ describe("password reset eligibility", () => {
   it("accepts the single matching account with a password, sending to its stored address", () => {
     expect(check()).toEqual({
       eligible: true,
+      reset: reset(),
       account: { userId: "user", email: "user@example.com", sessionVersion: "" },
     });
   });
@@ -51,7 +52,11 @@ describe("password reset eligibility", () => {
         reset: reset({ userId: "user", sessionVersion: "v1" }),
         accounts: [account({ sessionVersion: "v1" })],
       }),
-    ).toEqual({ eligible: true, account: { userId: "user", email: "user@example.com", sessionVersion: "v1" } });
+    ).toEqual({
+      eligible: true,
+      reset: reset({ userId: "user", sessionVersion: "v1" }),
+      account: { userId: "user", email: "user@example.com", sessionVersion: "v1" },
+    });
   });
 
   it("never chooses between legacy accounts whose addresses differ only by case", () => {

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { EmailOutboxStore, LeasedEmail, SavedPayloadEmailStore } from "@/domain/email/email-outbox";
+import type { EmailDelivery, EmailOutboxStore, LeasedEmail, SavedPayloadEmailStore } from "@/domain/email/email-outbox";
 import { logger } from "@/server/platform/logger";
 import { EmailProviderError, getEmailConfiguration, sendEmail, type EmailMessage } from "./email";
 
@@ -10,14 +10,24 @@ import { EmailProviderError, getEmailConfiguration, sendEmail, type EmailMessage
  * email, because a row is claimed under a lock token and a 2-minute lease and
  * every write after that is fenced on the token. A batch claims at most 20
  * rows and stops claiming after 40 seconds. Attempts are counted when a row is
- * claimed. Nothing is sent once 23 hours have passed since the first send
- * attempt, the provider's deduplication window, even after a long outage.
+ * claimed. Whether an email is still worth sending is asked first, so a skip
+ * keeps its own reason; then nothing is sent once 23 hours have passed since
+ * the first send attempt, the provider's deduplication window, even after a
+ * long outage.
  * Retryable provider errors back off on the kind's schedule; a rate limit ends
  * the batch. An unexpected error releases the row back to pending after a
  * short delay, or, when even that write fails, leaves it for lease expiry.
  *
  * A kind supplies only what is its own: its table, its retry settings, whether
  * an email is still worth sending (asked on every attempt) and how to build it.
+ *
+ * Moving recovery emails onto the outbox changed three behaviours on purpose:
+ * - The recovery table now records `lastError`, `sentAt` and `providerId`, as
+ *   Notification emails always did.
+ * - A recovery email that hits an unexpected error counts as `failed`, not
+ *   `retried`, like every kind; the row still returns to pending for a retry.
+ * - The final allowed attempt records the provider's error code, instead of a
+ *   generic exhaustion reason.
  *
  * **How an email stays identical across retries is a deliberate per-kind
  * choice, not drift. Do not unify it.** A retry must repeat the exact request
@@ -41,8 +51,8 @@ const DEDUPLICATION_WINDOW_MS = 23 * 60 * 60 * 1000;
 const UNEXPECTED_ERROR_DELAY_MS = 60_000;
 
 /** Whether a kind's email is still worth sending now, and if so the email and its key namespace. */
-export type EmailVerdict<Email> =
-  | { send: false; reason: string }
+export type EmailVerdict<Email, Reason extends string = string> =
+  | { send: false; reason: Reason }
   | { send: true; namespace: string; email: Email };
 
 /** How a kind's emails stay identical across retries. See the module documentation. */
@@ -50,7 +60,11 @@ export type EmailStability<Row extends LeasedEmail<Email>, Email> =
   | { stability: "saved-payload"; store: SavedPayloadEmailStore<Row, Email> }
   | { stability: "deterministic-rebuild"; store: EmailOutboxStore<Row, Email> };
 
-export type EmailKind<Row extends LeasedEmail<Email>, Email extends EmailMessage> = EmailStability<Row, Email> & {
+export type EmailKind<
+  Row extends LeasedEmail<Email>,
+  Email extends EmailMessage,
+  Reason extends string = string,
+> = EmailStability<Row, Email> & {
   /** Names the kind in logs. */
   name: string;
   /** Attempts allowed, counting the first. */
@@ -58,7 +72,7 @@ export type EmailKind<Row extends LeasedEmail<Email>, Email extends EmailMessage
   /** The delay before retrying after `attempt` failed, given the provider's retry-after. */
   backoffMs(attempt: number, retryAfterMs: number): number;
   /** Asked on every attempt, retries included, before anything is sent. */
-  verdict(row: Row, context: { now: Date; delivery: { from: string; origin: string } }): Promise<EmailVerdict<Email>>;
+  verdict(row: Row, context: { now: Date; delivery: EmailDelivery }): Promise<EmailVerdict<Email, Reason>>;
 };
 
 export interface EmailBatchSummary {
@@ -72,8 +86,8 @@ export interface EmailBatchSummary {
 }
 
 /** Delivers one batch of a kind's due emails. Throws, claiming nothing, when email is not configured. */
-export async function deliverEmails<Row extends LeasedEmail<Email>, Email extends EmailMessage>(
-  kind: EmailKind<Row, Email>,
+export async function deliverEmails<Row extends LeasedEmail<Email>, Email extends EmailMessage, Reason extends string>(
+  kind: EmailKind<Row, Email, Reason>,
   batchSize = MAX_BATCH_SIZE,
 ): Promise<EmailBatchSummary> {
   const delivery = getEmailConfiguration();
@@ -110,17 +124,17 @@ export async function deliverEmails<Row extends LeasedEmail<Email>, Email extend
         summary.failed += 1;
         continue;
       }
+      const verdict = await kind.verdict(row, { now, delivery });
+      if (!verdict.send) {
+        await store.finish(id, token, { status: "SKIPPED", reason: verdict.reason });
+        summary.skipped += 1;
+        continue;
+      }
       // The provider may have accepted a timed-out request. Never resend after
       // its deduplication window, even following a long scheduler outage.
       if (row.firstAttemptAt && now.getTime() - row.firstAttemptAt.getTime() >= DEDUPLICATION_WINDOW_MS) {
         await store.finish(id, token, { status: "FAILED", reason: "idempotency_window_expired" });
         summary.failed += 1;
-        continue;
-      }
-      const verdict = await kind.verdict(row, { now, delivery });
-      if (!verdict.send) {
-        await store.finish(id, token, { status: "SKIPPED", reason: verdict.reason });
-        summary.skipped += 1;
         continue;
       }
       let key = `${verdict.namespace}/${id}`;
@@ -174,8 +188,8 @@ export async function deliverEmails<Row extends LeasedEmail<Email>, Email extend
  * provider deduplicates an email it already accepted. Errors here can carry
  * personal data, so only their type is logged.
  */
-async function releaseAfterUnexpectedError<Row extends LeasedEmail<Email>, Email extends EmailMessage>(
-  kind: EmailKind<Row, Email>,
+async function releaseAfterUnexpectedError<Row extends LeasedEmail<Email>, Email extends EmailMessage, Reason extends string>(
+  kind: EmailKind<Row, Email, Reason>,
   id: string,
   token: string,
   error: unknown,

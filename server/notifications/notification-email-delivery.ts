@@ -1,5 +1,5 @@
 import { getNativeRepositories } from "@/server/platform/native-repositories";
-import { notificationEmailVerdict } from "@/domain/notifications/notifications";
+import { notificationEmailVerdict, type NotificationSkipReason } from "@/domain/notifications/notifications";
 import type { NotificationEmail } from "@/domain/notifications/outbid-email";
 import type { LeasedNotificationEmail } from "@/prisma/native/notification-emails";
 import { deliverEmails, type EmailKind } from "@/server/email/email-outbox";
@@ -9,7 +9,7 @@ import { deliverEmails, type EmailKind } from "@/server/email/email-outbox";
  * Each Notification kind's email policy (`emailPolicy`) supplies the provider
  * key namespace, relevance and the email itself.
  */
-function notificationEmailKind(): EmailKind<LeasedNotificationEmail, NotificationEmail> {
+function notificationEmailKind(): EmailKind<LeasedNotificationEmail, NotificationEmail, NotificationSkipReason> {
   const { notificationEmails } = getNativeRepositories();
   return {
     name: "notification",
