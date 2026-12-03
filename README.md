@@ -423,6 +423,8 @@ Focused checks: `npm test -- app/api/listing/'[id]'/completion app/account/compo
 
 `POST /api/comments` requires an `Idempotency-Key` header of the same shape, scoped to the author. Retrying with the same key, listing, body and image returns the comment already posted (`201`) without notifying anyone again; the same key with different content returns `409`.
 
+Before deploying comment keys, run `npm run db:native:indexes -- apply` against the target to create the partial unique `Comment_userId_key_key` index, then follow the [audited adoption flow](docs/prisma-8-migration.md#database-management-rehearsal) and run `npm run db:push` to apply the Comment validator for the optional `key` field. Deploy the emitted contract and application together. Existing comments need no backfill.
+
 The bid, auction updates, notifications, and `BidSubmission` response snapshot commit in one transaction. Successful retries return the original `201` response, including its original auction deadline, even after the auction changes or ends; they create no new bids, notifications, or extensions. A replay confirms historical acceptance, not that the bidder still leads. Rejected requests do not reserve a key. Transaction contention is retried up to three times, then returns `503`; retry with the same key.
 
 The bid form preserves its request key and exact amount while retrying network failures or server errors, and allows that retry after auction end. This pending state lasts while the form remains mounted; reloading or leaving the page clears it. Successful request records have no automatic expiration.

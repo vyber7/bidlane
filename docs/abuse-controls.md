@@ -19,8 +19,12 @@ existing accounts. See [email identity and legacy accounts](email-identity.md).
 
 Login and registration enforce quotas before bcrypt work or account writes.
 Failed logins, duplicate registrations, and rejected new bids consume attempts;
-credential validation happens before quota allocation. Comments consume an
-attempt after bounded input validation and before transaction work. A quota/database/configuration failure closes the action
+credential validation happens before quota allocation. New bids and comments
+are keyed writes (`server/platform/keyed-write.ts`): the quota is checked inside
+the transaction callback, after the lookup of the request's `Idempotency-Key`,
+while its writes still go outside the transaction, so a refused bid or comment
+still counts. A replay of a write already committed under its key is never
+charged. A quota/database/configuration failure closes the action
 with `503`; exhausted budgets return `429` with `Retry-After`. JSON login responses
 also retain the URL envelope required by NextAuth's browser client. Ordinary
 NextAuth form callbacks retain their error redirects. OAuth login
@@ -61,6 +65,10 @@ still sign in, browse, comment, upload, save/edit private drafts, and manage
 existing listings. Previously accepted bid retries and already-published draft
 retries return their original result without creating another bid/listing.
 Transaction contention retries consume a new-bid quota once per HTTP request.
+Transaction contention retries consume a comment quota once per HTTP request,
+and a replayed comment consumes none. Two concurrent requests with the same key can both be charged before
+one loses on the unique key index and replays the other's write. This race is
+rare and accepted for bids and comments alike; the quota is not refunded.
 
 Before deployment, configure the existing `NEXTAUTH_SECRET`, verification email
 settings (`RESEND_API_KEY`, `EMAIL_FROM`, `NEXTAUTH_URL`), and production database.
