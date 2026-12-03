@@ -12,9 +12,14 @@ export interface LeasedEmail<Email> {
   id: string;
   /** Delivery attempts so far, counting the claim that took this lease. */
   attempts: number;
-  /** When the email was first handed to the provider, or null before then. Starts the deduplication window. */
+  /**
+   * Starts the deduplication window: when the email was first handed to the
+   * provider, or null before then. A table that records no first attempt gives
+   * the row's creation time, which is never later, so the window can only
+   * close early, never late.
+   */
   firstAttemptAt: Date | null;
-  /** The exact email saved before the first send, for saved-payload kinds; otherwise null. */
+  /** The exact email saved before the first send, for saved-payload kinds; always null for deterministic-rebuild kinds. */
   savedEmail: Email | null;
 }
 
@@ -26,8 +31,12 @@ export interface EmailOutboxStore<Row extends LeasedEmail<Email>, Email> {
   claim(id: string, lease: { now: Date; token: string; lockedUntil: Date }): Promise<{ count: number }>;
   /** Re-reads the row, or null when `token` no longer holds its lease. */
   findLeased(id: string, token: string): Promise<Row | null>;
-  /** Saves the exact email and the first-attempt time under the lease, before the first send. */
-  prepare(id: string, token: string, email: Email, now: Date): Promise<{ count: number }>;
   /** Records the outcome and releases the lease, only while `token` still holds it. */
   finish(id: string, token: string, outcome: EmailOutcome): Promise<{ count: number }>;
+}
+
+/** The table of a saved-payload kind also saves the exact email before the first send. */
+export interface SavedPayloadEmailStore<Row extends LeasedEmail<Email>, Email> extends EmailOutboxStore<Row, Email> {
+  /** Saves the exact email and the first-attempt time under the lease, before the first send. */
+  prepare(id: string, token: string, email: Email, now: Date): Promise<{ count: number }>;
 }

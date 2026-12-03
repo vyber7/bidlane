@@ -1,75 +1,70 @@
-import { randomUUID } from "node:crypto";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
-import { EmailProviderError, getEmailConfiguration, sendEmail } from "@/server/email/email";
+import { getEmailConfiguration } from "@/server/email/email";
 import { resetHash, resetToken } from "@/server/auth/password-reset";
-import { logger } from "@/server/platform/logger";
+import { deliverEmails, type EmailKind, type EmailVerdict } from "@/server/email/email-outbox";
+import {
+  buildPasswordChangedEmail,
+  buildPasswordResetEmail,
+  resetEligibility,
+  type RecoveryEmail,
+} from "@/domain/email/recovery-email";
+import type { LeasedRecoveryEmail } from "@/prisma/native/recovery";
 
-export async function sendRecoveryEmails(batchSize = 20) {
-  const config = getEmailConfiguration();
-  if (!config || !process.env.NEXTAUTH_SECRET) throw new Error("Recovery email delivery is not configured");
-  const { passwordResets, recoveryEmails, users: userRepository } = getNativeRepositories();
-  const startedAt = Date.now();
-  await passwordResets.deleteBefore(new Date(startedAt - 86400_000));
-  await recoveryEmails.deleteCompletedBefore(new Date(startedAt - 30 * 86400_000));
-  const limit = Math.min(Math.max(Math.trunc(batchSize), 1), 20);
-  const jobs = await recoveryEmails.candidates(new Date(), limit);
-  const summary = { checked: 0, sent: 0, skipped: 0, retried: 0, failed: 0, hasMore: jobs.length === limit };
-  for (const candidate of jobs) {
-    if (Date.now() - startedAt >= 40_000) { summary.hasMore = true; break; }
-    const now = new Date();
-    const lockToken = randomUUID();
-    const claimed = await recoveryEmails.claim(candidate.id, now, lockToken);
-    if (claimed.count !== 1) continue;
-    summary.checked++;
-    const finish = (data: { status: string; nextAttemptAt?: Date }) => recoveryEmails.finish(candidate.id, lockToken, data);
-    try {
-      const job = await recoveryEmails.find(candidate.id);
-      if (!job || job.lockToken !== lockToken) continue;
-      if (job.attempts > 5 || now.getTime() - job.createdAt.getTime() >= 23 * 3600_000) {
-        await finish({ status: "FAILED" }); summary.failed++; continue;
-      }
-      let to = job.email;
-      let subject: string;
-      let text: string;
-      let html: string;
-      if (job.kind === "RESET") {
-        const record = job.resetId ? await passwordResets.find(job.resetId) : null;
-        if (!record || record.nonce !== job.nonce || record.usedAt || record.expiresAt <= now) {
-          await finish({ status: "SKIPPED" }); summary.skipped++; continue;
-        }
-        // Match case-insensitively, but never choose between two legacy accounts
-        // with case-colliding addresses. Connected-only accounts get no reset.
-        const users = await userRepository.passwordMatches(job.email);
-        const user = users.length === 1 ? users[0] : null;
-        if (!user?.hashedPassword || !user.email || (record.userId && (record.userId !== user.id || (record.sessionVersion ?? "") !== (user.sessionVersion ?? "")))) {
-          await finish({ status: "SKIPPED" }); summary.skipped++; continue;
-        }
-        const token = resetToken(record.id, record.nonce);
-        if (resetHash(token) !== record.tokenHash) { await finish({ status: "SKIPPED" }); summary.skipped++; continue; }
-        const bound = await passwordResets.bind({ id: record.id, nonce: record.nonce }, now, { userId: user.id, sessionVersion: user.sessionVersion ?? "" });
-        if (bound.count !== 1) { await finish({ status: "SKIPPED" }); summary.skipped++; continue; }
-        to = user.email;
-        const url = new URL("/reset-password", config.origin);
-        url.hash = `token=${token}`;
-        subject = "Reset your BidLane password";
-        text = `Reset your BidLane password:\n\n${url.href}\n\nThis link expires 30 minutes after your request and can be used once. If you didn’t request this, ignore this email. Your password has not changed.`;
-        html = `<p>Reset your BidLane password.</p><p><a href="${url.href}">Choose a new password</a></p><p>This link expires 30 minutes after your request and can be used once. If you didn’t request this, ignore this email. Your password has not changed.</p>`;
-      } else if (job.kind === "CHANGED") {
-        subject = "Your BidLane password was changed";
-        text = "Your BidLane password was changed and existing sessions were signed out. If you did not make this change, request a new password reset and contact support@bidlane.net immediately.";
-        html = `<p>${text}</p>`;
-      } else { await finish({ status: "SKIPPED" }); summary.skipped++; continue; }
-      const payload = { from: config.from, to: [to], subject, text, html };
-      await sendEmail(payload, `recovery/${job.id}/${resetHash(JSON.stringify(payload))}`);
-      await finish({ status: "SENT" }); summary.sent++;
-    } catch (error) {
-      const retryable = !(error instanceof EmailProviderError) || error.retryable;
-      const delay = error instanceof EmailProviderError ? Math.max(30_000, error.retryAfterMs) : 60_000;
-      await finish({ status: retryable ? "PENDING" : "FAILED", nextAttemptAt: new Date(Date.now() + delay) });
-      if (retryable) summary.retried++; else summary.failed++;
-      logger.warn("recovery.email_attempt_failed");
-      if (error instanceof EmailProviderError && error.stopBatch) { summary.hasMore = true; break; }
-    }
-  }
-  return summary;
+const NAMESPACE = "recovery";
+
+/**
+ * Password reset and password-changed emails, as a kind of the Email outbox.
+ * A reset email carries a working reset link, so it is never stored: it is
+ * rebuilt on every attempt from the reset and the server secret.
+ */
+function recoveryEmailKind(): EmailKind<LeasedRecoveryEmail, RecoveryEmail> {
+  const { passwordResets, recoveryEmails, users } = getNativeRepositories();
+  return {
+    name: "recovery",
+    store: recoveryEmails,
+    // Storing the email would store a working reset link. Rebuild it instead.
+    stability: "deterministic-rebuild",
+    // Reset links expire 30 minutes after the request, so retry soon and briefly.
+    maxAttempts: 5,
+    backoffMs: (_attempt, retryAfterMs) => Math.max(30_000, retryAfterMs),
+    async verdict(job, { now, delivery }): Promise<EmailVerdict<RecoveryEmail>> {
+      if (job.kind === "CHANGED")
+        return { send: true, namespace: NAMESPACE, email: buildPasswordChangedEmail({ from: delivery.from, to: job.email }) };
+      if (job.kind !== "RESET") return { send: false, reason: "unknown_kind" };
+      const reset = job.resetId ? await passwordResets.find(job.resetId) : null;
+      const token = reset ? resetToken(reset.id, reset.nonce) : "";
+      const eligibility = resetEligibility({
+        job,
+        reset,
+        accounts: reset ? await users.passwordMatches(job.email) : [],
+        tokenHash: resetHash(token),
+        now,
+      });
+      if (!eligibility.eligible) return { send: false, reason: eligibility.reason };
+      const { account } = eligibility;
+      // Binds the reset to this account and session version, so a later
+      // password change revokes it. Binding again is an idempotent match.
+      const bound = await passwordResets.bind(reset!, now, account);
+      if (bound.count !== 1) return { send: false, reason: "reset_superseded" };
+      return {
+        send: true,
+        namespace: NAMESPACE,
+        email: buildPasswordResetEmail({ from: delivery.from, to: account.email, origin: delivery.origin, token }),
+      };
+    },
+  };
+}
+
+/**
+ * The recovery scheduled job: housekeeping, then one batch of due recovery
+ * emails through the Email outbox. Throws, touching nothing, when email or the
+ * token derivation secret is not configured.
+ */
+export async function sendRecoveryEmails(batchSize?: number) {
+  if (!getEmailConfiguration() || !process.env.NEXTAUTH_SECRET) throw new Error("Recovery email delivery is not configured");
+  const { passwordResets, recoveryEmails } = getNativeRepositories();
+  const now = Date.now();
+  await passwordResets.deleteBefore(new Date(now - 86_400_000));
+  await recoveryEmails.deleteCompletedBefore(new Date(now - 30 * 86_400_000));
+  return deliverEmails(recoveryEmailKind(), batchSize);
 }

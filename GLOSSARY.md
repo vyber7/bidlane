@@ -95,7 +95,7 @@ A message saved to a user's account about an Auction they bid on, sell or watch,
 _Avoid_: Alert; notification (when you mean a Real-time update)
 
 **Email outbox**:
-Where emails queued in the database, such as Notification emails, are delivered from by scheduled jobs, so each is sent at most once and retried safely.
+Where emails queued in the database, such as Notification emails and recovery emails, are delivered from by scheduled jobs, so each is sent at most once and retried safely.
 _Avoid_: Mailer, email queue (when you mean delivery)
 
 **Real-time update**:

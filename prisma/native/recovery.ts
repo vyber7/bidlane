@@ -5,6 +5,8 @@ import {
   type Db,
   type Filter,
 } from "mongodb";
+import type { EmailOutcome, LeasedEmail } from "@/domain/email/email-outbox";
+import type { RecoveryEmail } from "@/domain/email/recovery-email";
 
 type ResetDocument = {
   _id: string;
@@ -33,6 +35,20 @@ type EmailDocument = {
   lockedUntil: Date | null;
   lockToken: string | null;
   createdAt: Date;
+  lastError?: string | null;
+  sentAt?: Date | null;
+  providerId?: string | null;
+};
+/**
+ * A recovery email under an outbox lease. Only the reset it was queued for is
+ * stored: the email itself is rebuilt on every attempt and never saved.
+ */
+export type LeasedRecoveryEmail = LeasedEmail<RecoveryEmail> & {
+  kind: string;
+  /** The address the email was requested for. */
+  email: string;
+  resetId: string | null;
+  nonce: string | null;
 };
 type EmailInput = {
   id: string;
@@ -61,22 +77,30 @@ const resetResult = (record: ResetDocument | null) =>
     sessionVersion: record.sessionVersion ?? null,
     usedAt: record.usedAt ?? null,
   };
-const emailResult = (record: EmailDocument | null) =>
-  record && {
-    id: record._id,
-    email: record.email,
-    kind: record.kind,
-    resetId: record.resetId ?? null,
-    nonce: record.nonce ?? null,
-    status: record.status,
-    attempts: Long.isLong(record.attempts)
-      ? record.attempts.toNumber()
-      : record.attempts,
-    nextAttemptAt: record.nextAttemptAt,
-    lockedUntil: record.lockedUntil ?? null,
-    lockToken: record.lockToken ?? null,
-    createdAt: record.createdAt,
-  };
+const lease = (id: string, token: string): Filter<EmailDocument> => ({
+  _id: id,
+  status: "SENDING",
+  lockToken: token,
+});
+const finished = (outcome: EmailOutcome) => {
+  switch (outcome.status) {
+    case "SENT":
+      return {
+        status: outcome.status,
+        sentAt: outcome.sentAt,
+        providerId: outcome.providerId,
+        lastError: null,
+      };
+    case "PENDING":
+      return {
+        status: outcome.status,
+        lastError: outcome.reason,
+        nextAttemptAt: outcome.nextAttemptAt,
+      };
+    default:
+      return { status: outcome.status, lastError: outcome.reason };
+  }
+};
 const eligible = (now: Date): Filter<EmailDocument> => ({
   $or: [
     { status: "PENDING", nextAttemptAt: { $lte: now } },
@@ -177,37 +201,49 @@ export function recoveryRepositories(database: Db, session?: ClientSession) {
           .toArray();
         return rows.map((row) => ({ id: row._id }));
       },
-      async claim(id: string, now: Date, lockToken: string) {
+      async claim(
+        id: string,
+        { now, token, lockedUntil }: { now: Date; token: string; lockedUntil: Date },
+      ) {
         const result = await emails.updateOne(
           { _id: id, ...eligible(now) },
           {
-            $set: {
-              status: "SENDING",
-              lockToken,
-              lockedUntil: new Date(now.getTime() + 120_000),
-            },
+            $set: { status: "SENDING", lockToken: token, lockedUntil },
             $inc: { attempts: Long.ONE },
           },
           { session },
         );
         return { count: result.modifiedCount };
       },
-      async finish(
+      async findLeased(
         id: string,
-        lockToken: string,
-        data: { status: string; nextAttemptAt?: Date },
-      ) {
+        token: string,
+      ): Promise<LeasedRecoveryEmail | null> {
+        const record = await emails.findOne(lease(id, token), { session });
+        return (
+          record && {
+            id: record._id,
+            attempts: Long.isLong(record.attempts)
+              ? record.attempts.toNumber()
+              : record.attempts,
+            // Recovery rows record no first send attempt. Creation is never
+            // later, so the deduplication window can only close early.
+            firstAttemptAt: record.createdAt,
+            savedEmail: null,
+            kind: record.kind,
+            email: record.email,
+            resetId: record.resetId ?? null,
+            nonce: record.nonce ?? null,
+          }
+        );
+      },
+      async finish(id: string, token: string, outcome: EmailOutcome) {
         const result = await emails.updateOne(
-          { _id: id, status: "SENDING", lockToken },
-          {
-            $set: { ...data, lockedUntil: null, lockToken: null },
-          },
+          lease(id, token),
+          { $set: { ...finished(outcome), lockedUntil: null, lockToken: null } },
           { session },
         );
         return { count: result.modifiedCount };
-      },
-      async find(id: string) {
-        return emailResult(await emails.findOne({ _id: id }, { session }));
       },
       deleteCompletedBefore(createdAt: Date) {
         return emails.deleteMany(
