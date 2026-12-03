@@ -125,6 +125,19 @@ describe("a retried Correction", () => {
     expect(await correctListing(target, sent)).toEqual({ ok: true, reviewStatus: "APPROVED", reviewRevision: 5 });
     expect(listing()).toMatchObject({ reviewStatus: "APPROVED", reviewRevision: 5 });
   });
+  it("is confirmed applied without saving after bidding has opened, while a new Correction is refused", async () => {
+    // The Correction committed before bidding opened. Refusing its retry would
+    // tell the seller live changes were lost; confirming it writes nothing.
+    const sent = correction({ model: "911 Turbo" });
+    await correctListing(target, sent);
+    const live = { ...listing(), status: "LIVE", reviewStatus: "APPROVED", reviewRevision: 5 };
+    store.listings.set(listingId, live);
+    store.beforeSave = () => { throw new Error("A retry must not save"); };
+    expect(await correctListing(target, sent)).toEqual({ ok: true, reviewStatus: "APPROVED", reviewRevision: 5 });
+    expect(await correctListing(target, correction({ model: "911 GT3" }, { revision: 5, correctionKey: "correction-key-0002" })))
+      .toEqual({ ok: false, reason: "not-correctable" });
+    expect(listing()).toEqual(live);
+  });
   it("reports the original result when a concurrent retry applies it first", async () => {
     const sent = correction({ model: "911 Turbo" });
     let first: Promise<unknown> | undefined;
