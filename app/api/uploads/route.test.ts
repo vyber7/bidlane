@@ -2,10 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ user: vi.fn(), listing: vi.fn(), quota: vi.fn(), save: vi.fn(), logError: vi.fn() }));
 vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));
 vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({ listingAuthoring: { find: mocks.listing } }) }));
-vi.mock("@/server/quotas/upload-rate-limit", () => ({ checkUploadLimit: mocks.quota }));
+vi.mock("@/server/quotas/quota-admission", () => ({ admitQuota: mocks.quota }));
 vi.mock("@/server/uploads/server-upload", () => ({ saveUploadedFile: mocks.save }));
 vi.mock("@/server/platform/logger", () => ({ logger: { error: mocks.logError } }));
 import { GET, POST } from "./route";
+import { uploadQuota } from "@/server/quotas/upload-quota";
 import { MAX_UPLOAD_BODY_BYTES, MAX_UPLOAD_BYTES } from "@/domain/uploads/upload-policy";
 const listingId = "abcdef0123456789abcdef01";
 function request(size = 10, fields: Record<string, string | undefined> = { kind: "PHOTO" }) {
@@ -13,7 +14,7 @@ function request(size = 10, fields: Record<string, string | undefined> = { kind:
   for (const [key, value] of Object.entries(fields)) if (value !== undefined) form.set(key, value);
   return new Request("http://localhost/api/uploads", { method: "POST", body: form });
 }
-beforeEach(() => { vi.clearAllMocks(); mocks.user.mockResolvedValue({ id: "seller" }); mocks.quota.mockResolvedValue({ ok: true }); mocks.save.mockResolvedValue({ ok: true, url: "https://example.test/registered.jpg" }); mocks.listing.mockResolvedValue({ userId: "seller", status: "UPCOMING" }); });
+beforeEach(() => { vi.clearAllMocks(); mocks.user.mockResolvedValue({ id: "seller" }); mocks.quota.mockResolvedValue({ admitted: true }); mocks.save.mockResolvedValue({ ok: true, url: "https://example.test/registered.jpg" }); mocks.listing.mockResolvedValue({ userId: "seller", status: "UPCOMING" }); });
 describe("authenticated bounded uploader", () => {
   it("exposes the credential-free cutover policy", async () => {
     const response = await GET(new Request("http://localhost/api/uploads")); expect(response.headers.get("cache-control")).toBe("no-store");
@@ -48,9 +49,12 @@ describe("authenticated bounded uploader", () => {
     }
     expect(mocks.save).not.toHaveBeenCalled();
   });
-  it("enforces quotas and fails closed when quota storage is unavailable", async () => {
-    mocks.quota.mockResolvedValueOnce({ ok: false, reason: "rate-limited", retryAfter: 100 });
-    const response = await POST(request()); expect(response.status).toBe(429); expect(response.headers.get("retry-after")).toBe("100");
+  it("charges the account's upload quota before reading the body, so a refused attempt is never read", async () => {
+    mocks.quota.mockResolvedValueOnce({ admitted: false, retryAfter: 100 });
+    const attempt = request();
+    const response = await POST(attempt); expect(response.status).toBe(429); expect(response.headers.get("retry-after")).toBe("100");
+    expect(mocks.quota).toHaveBeenCalledWith(uploadQuota, "seller");
+    expect(attempt.bodyUsed).toBe(false);
     await expect(response.json()).resolves.toEqual({ error: "Upload limit reached. Please try again later." });
     const failure = new Error("DB unavailable");
     mocks.quota.mockRejectedValueOnce(failure);

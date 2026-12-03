@@ -7,12 +7,12 @@ import { useRouter } from "next/navigation";
 import { CldImage } from "next-cloudinary";
 import AuthorizedUploadButton from "@/app/components/AuthorizedUploadButton";
 import { listingSchema, MAX_LISTING_PHOTOS } from "@/domain/schemas/listing";
-import { MAX_VEHICLE_RECORDS, readVehicleRecords, vehicleRecordSchema } from "@/domain/schemas/vehicle-trust";
+import { readVehicleRecords } from "@/domain/schemas/vehicle-trust";
 import { vehicleDisclosureFields, vehicleSpecificationFields } from "@/domain/listing/vehicle-details";
 import RecordUploads from "@/app/submit-listing/components/RecordUploads";
 import { getApiErrorMessage } from "@/server/platform/api-error";
 import useUnsavedChangesWarning from "@/app/hooks/useUnsavedChangesWarning";
-import useUndo from "@/app/hooks/useUndo";
+import useListingMedia from "@/app/hooks/useListingMedia";
 import UndoNotice from "@/app/components/UndoNotice";
 import { reviewLabel } from "@/domain/listing/listing-review-rules";
 import type { ReviewStatus } from "@/domain/listing/listing-codec";
@@ -27,6 +27,11 @@ const textFields = [
 ] as const;
 const inputClass = "mt-2 block w-full rounded-lg border border-slate-300 px-3 py-2 font-normal aria-[invalid=true]:border-rose-600";
 
+/** The media a Listing version was loaded with. */
+function loadedMedia(listing: SellerListing) {
+  return { photos: [...listing.images], cover: listing.coverImage || listing.images[0], records: readVehicleRecords(listing.vehicleRecords) };
+}
+
 function listingFields(form: HTMLFormElement) {
   const fields = new FormData(form);
   fields.delete("cover");
@@ -36,9 +41,8 @@ function listingFields(form: HTMLFormElement) {
 export default function ListingEditor({ listing }: { listing: SellerListing }) {
   // The version being edited. A newer one replaces it only when nothing is unsaved.
   const [base, setBase] = useState(listing);
-  const [images, setImages] = useState(listing.images);
-  const [cover, setCover] = useState(listing.coverImage || listing.images[0]);
-  const [records, setRecords] = useState(() => readVehicleRecords(listing.vehicleRecords));
+  const media = useListingMedia({ ...loadedMedia(listing), coverMode: "chosen" });
+  const { photos: images, cover, records } = media;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(listing.reviewRevision);
@@ -52,24 +56,17 @@ export default function ListingEditor({ listing }: { listing: SellerListing }) {
   const id = useId();
   const busy = useRef(false);
   const router = useRouter();
-  const photoUndo = useUndo();
-  // TODO(#111): render the Listing media module in "chosen" cover mode instead of these handlers.
-  const recordUndo = useUndo();
   const dirty = fieldsChanged || cover !== savedMedia.cover ||
     JSON.stringify(images) !== JSON.stringify(savedMedia.images) ||
     JSON.stringify(records) !== JSON.stringify(savedMedia.records);
 
   const outdated = listing.reviewRevision > revision;
   if (outdated && !dirty && !saving) {
-    const loadedImages = listing.images;
-    const loadedCover = listing.coverImage || listing.images[0];
-    const loadedRecords = readVehicleRecords(listing.vehicleRecords);
+    const loaded = loadedMedia(listing);
     setBase(listing);
     setRevision(listing.reviewRevision);
-    setImages(loadedImages);
-    setCover(loadedCover);
-    setRecords(loadedRecords);
-    setSavedMedia({ images: loadedImages, cover: loadedCover, records: loadedRecords });
+    media.reset(loaded);
+    setSavedMedia({ images: loaded.photos, cover: loaded.cover, records: loaded.records });
     setSavedReview(null);
     setError("");
     setFieldErrors({});
@@ -174,25 +171,20 @@ export default function ListingEditor({ listing }: { listing: SellerListing }) {
           {fieldError(name)}
         </div>)}
         <RecordUploads records={records} listingId={listing.id} validationErrors={fieldErrors}
-          undoNotice={recordUndo.notice} onUndo={recordUndo.undo}
+          undoNotice={media.undoNotice?.kind === "record" ? media.undoNotice : null} onUndo={media.undo}
+          onUploadingChange={media.uploadingChanged}
           onUpload={(url) => {
-            recordUndo.dismiss();
-            const record = { label: `Vehicle record ${records.length + 1}`, url };
-            if (!vehicleRecordSchema.safeParse(record).success) return "Upload a PDF, JPG, PNG, or WebP record.";
-            setRecords((current) => [...current, record].slice(0, MAX_VEHICLE_RECORDS));
-            clearFieldErrors("vehicleRecords");
-            return null;
+            const refusal = media.addRecord(url);
+            if (!refusal) clearFieldErrors("vehicleRecords");
+            return refusal;
           }}
           onLabelChange={(index, label) => {
-            setRecords((current) => current.map((item, i) => i === index ? { ...item, label } : item));
+            media.editRecordLabel(index, label);
             clearFieldErrors("vehicleRecords");
           }}
           onRemove={(index) => {
-            const previous = records;
-            const record = records[index];
-            setRecords(records.filter((_, i) => i !== index));
+            media.removeRecord(index);
             clearFieldErrors("vehicleRecords");
-            recordUndo.offer(`${record.label || `Record ${index + 1}`} removed.`, () => setRecords(previous));
           }} />
         <div
           data-listing-error={fieldErrors.images ? "" : undefined}
@@ -205,27 +197,18 @@ export default function ListingEditor({ listing }: { listing: SellerListing }) {
           <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
             {images.map((url, index) => <div key={`${url}-${index}`} className="rounded-lg border bg-white p-2">
               <CldImage src={url} alt={`Listing photo ${index + 1}`} width={240} height={160} crop="fill" className="aspect-[3/2] w-full rounded object-cover" />
-              <label className="mt-2 flex items-center gap-2 text-xs"><input type="radio" name="cover" aria-label={`Use photo ${index + 1} as cover`} checked={cover === url} onChange={() => setCover(url)} />Cover</label>
+              <label className="mt-2 flex items-center gap-2 text-xs"><input type="radio" name="cover" aria-label={`Use photo ${index + 1} as cover`} checked={cover === url} onChange={() => media.makeCover(url)} />Cover</label>
               <button type="button" className="mt-2 rounded text-xs font-bold text-rose-700 underline hover:text-rose-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-700" onClick={() => {
-                const previousImages = images;
-                const previousCover = cover;
-                const next = images.filter((_, i) => i !== index);
-                setImages(next);
-                if (cover === url) setCover(next[0]);
+                media.removePhoto(index);
                 clearFieldErrors("images");
-                photoUndo.offer(`Photo ${index + 1} removed.`, () => {
-                  setImages(previousImages);
-                  setCover(previousCover);
-                });
               }}>Remove Photo {index + 1}</button>
             </div>)}
           </div>
-          <UndoNotice notice={photoUndo.notice} onUndo={photoUndo.undo} className="mt-3" />
-          <AuthorizedUploadButton kind="PHOTO" listingId={listing.id} maxFiles={MAX_LISTING_PHOTOS - images.length} className="mt-3 rounded-lg border border-slate-300 px-4 py-2 text-sm font-bold hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 disabled:opacity-50" onUpload={(url) => {
-            photoUndo.dismiss();
-            setImages((previous) => previous.includes(url) ? previous : [...previous, url].slice(0, MAX_LISTING_PHOTOS));
-            setCover((previous) => previous || url);
-            clearFieldErrors("images");
+          <UndoNotice notice={media.undoNotice?.kind === "photo" ? media.undoNotice : null} onUndo={media.undo} className="mt-3" />
+          <AuthorizedUploadButton kind="PHOTO" listingId={listing.id} maxFiles={MAX_LISTING_PHOTOS - images.length} className="mt-3 rounded-lg border border-slate-300 px-4 py-2 text-sm font-bold hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 disabled:opacity-50" onUploadingChange={media.uploadingChanged} onUpload={(url) => {
+            const refusal = media.addPhoto(url);
+            if (refusal) setFieldErrors((current) => ({ ...current, images: refusal }));
+            else clearFieldErrors("images");
           }}>Add Photos</AuthorizedUploadButton>
         </div>
         <button type="submit" className="rounded-lg bg-slate-950 px-5 py-3 text-sm font-bold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 disabled:opacity-50">{saving ? "Saving…" : "Save & Submit for Review"}</button>
