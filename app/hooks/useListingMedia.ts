@@ -139,6 +139,12 @@ export default function useListingMedia({ photos, cover, records, coverMode }: {
       : { ...now, records: insertAt(now.records, Math.min(index, now.records.length), record) });
   }, [change, offerUndo]);
 
+  /** Replaces the media with a newly loaded version, such as a newer Listing revision, and ends any pending undo. */
+  const reset = useCallback((loaded: { photos: string[]; cover?: string; records: VehicleRecord[] }) => {
+    dismiss();
+    apply(() => ({ photos: loaded.photos, records: loaded.records, cover: coverFor(coverMode, loaded.photos, loaded.cover) }));
+  }, [dismiss, apply, coverMode]);
+
   /** Wire to each upload button's "uploading changed" callback. */
   const uploadingChanged = useCallback((uploading: boolean) => {
     setActiveUploads((count) => Math.max(0, count + (uploading ? 1 : -1)));
@@ -151,7 +157,7 @@ export default function useListingMedia({ photos, cover, records, coverMode }: {
     uploading: activeUploads > 0,
     undoNotice,
     undo: pendingUndo.undo,
-    addPhoto, addRecord, removePhoto, movePhotoEarlier, makeCover, editRecordLabel, removeRecord, uploadingChanged,
+    addPhoto, addRecord, removePhoto, movePhotoEarlier, makeCover, editRecordLabel, removeRecord, uploadingChanged, reset,
   };
 }
 
