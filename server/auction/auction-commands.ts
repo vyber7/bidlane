@@ -1,6 +1,6 @@
 import type { NativeRepositories } from "@/prisma/native/repositories";
-import { isDuplicateKey } from "@/prisma/native/transaction-errors";
-import { runCommandTransaction, type Busy } from "@/server/platform/command-transaction";
+import { runCommandTransaction } from "@/server/platform/command-transaction";
+import { runKeyedWrite } from "@/server/platform/keyed-write";
 import { listingChannel } from "@/server/realtime/catalog";
 import { notificationsChanged, publish } from "@/server/realtime/server";
 import { checkAbuseLimit, type AbuseLimitRejection } from "@/server/quotas/abuse-limits";
@@ -51,60 +51,36 @@ export type BidOutcome =
   | { ok: true; replayed: boolean; response: AcceptedBidResponse }
   | ({ ok: false } & BidRejection);
 
-type BidAttempt =
-  | { ok: true; replayed: true; response: AcceptedBidResponse }
-  | { ok: true; replayed: false; response: AcceptedBidResponse; extended: boolean; notificationUsers: string[] }
-  | ({ ok: false } & BidRejection);
-
-const MAX_BID_ATTEMPTS = 3;
+type AcceptedBid = { response: AcceptedBidResponse; extended: boolean; notificationUsers: string[] };
 
 export async function placeBid(request: BidRequest, now: () => Date = () => new Date()): Promise<BidOutcome> {
-  // Keep quota writes outside the bid transaction so rejected bids count.
-  // Cache only this request's admission across transaction retries.
-  let admission: Promise<BidRejection | null> | undefined;
-  const admit = () => admission ??= (async () => {
-    if (!request.bidder.emailVerified) return { reason: "unverified" } as const;
-    const quota = await checkAbuseLimit("bid", request.bidder.id);
-    return quota.ok ? null : quota;
-  })();
-
-  // The driver retries transient conflicts within a bounded native session.
-  // Duplicate request-key races need a new transaction to read the winner;
-  // the unique index remains the final guard. Never retry an unknown commit.
-  for (let attempt = 1; ; attempt++) {
-    let outcome: BidAttempt | Busy;
-    try {
-      outcome = await runCommandTransaction((tx) => attemptBid(tx, request, admit, now()), {
-        // Publishing is best effort after commit. Replays never publish again.
-        afterCommit: (accepted) => accepted.replayed ? undefined : publishAcceptedBid(request.listingId, accepted),
-      });
-    } catch (error) {
-      if (!isDuplicateKey(error)) throw error;
-      if (attempt === MAX_BID_ATTEMPTS) return { ok: false, reason: "busy" };
-      continue;
-    }
-
-    if (!outcome.ok || outcome.replayed) return outcome;
-    return { ok: true, replayed: false, response: outcome.response };
-  }
+  const { bidder, listingId, amount, key } = request;
+  const outcome = await runKeyedWrite<{ listingId: string; amount: number; response: AcceptedBidResponse }, { response: AcceptedBidResponse }, AcceptedBid, BidRejection>({
+    findPrevious: (tx) => tx.bidSubmissions.find(bidder.id, key),
+    // Accepted replays acknowledge history without placing another bid.
+    compare: (previous) => previous.listingId !== listingId || previous.amount !== amount
+      ? { ok: false, reason: "key-reused" }
+      : { ok: true, response: previous.response },
+    // Keep quota writes outside the bid transaction so rejected bids count.
+    admit: async () => {
+      if (!bidder.emailVerified) return { reason: "unverified" } as const;
+      const quota = await checkAbuseLimit("bid", bidder.id);
+      return quota.ok ? null : quota;
+    },
+    // The driver retries transient conflicts within a bounded native session.
+    write: (tx) => writeBid(tx, request, now()),
+    // Publishing is best effort after commit.
+    afterCommit: (accepted) => publishAcceptedBid(listingId, accepted),
+  });
+  if (!outcome.ok) return outcome;
+  return { ok: true, replayed: outcome.replayed, response: outcome.response };
 }
 
-async function attemptBid(
+async function writeBid(
   tx: NativeRepositories,
   { bidder, listingId, amount, key }: BidRequest,
-  admit: () => Promise<BidRejection | null>,
   bidTime: Date,
-): Promise<BidAttempt> {
-  const previous = await tx.bidSubmissions.find(bidder.id, key);
-  if (previous) {
-    if (previous.listingId !== listingId || previous.amount !== amount) return { ok: false, reason: "key-reused" };
-    // Accepted replays acknowledge history without placing another bid.
-    return { ok: true, replayed: true, response: previous.response };
-  }
-
-  const refused = await admit();
-  if (refused) return { ok: false, ...refused };
-
+): Promise<({ ok: true } & AcceptedBid) | ({ ok: false } & BidRejection)> {
   const listing = await tx.auctions.find(listingId);
   if (!listing) return { ok: false, reason: "not-found" };
   if (listing.userId === bidder.id) return { ok: false, reason: "own-listing" };
@@ -134,12 +110,12 @@ async function attemptBid(
     auctionEndsAt: auctionEndsAt.toISOString(),
   } satisfies AcceptedBidResponse;
   await tx.bidSubmissions.create({ userId: bidder.id, key, listingId, amount, response }, bidTime);
-  return { ok: true, replayed: false, response, extended, notificationUsers };
+  return { ok: true, response, extended, notificationUsers };
 }
 
 async function publishAcceptedBid(
   listingId: string,
-  { response, extended, notificationUsers }: { response: AcceptedBidResponse; extended: boolean; notificationUsers: string[] },
+  { response, extended, notificationUsers }: AcceptedBid,
 ) {
   const channel = listingChannel(listingId);
   await publish("bid.realtime_update_failed", [

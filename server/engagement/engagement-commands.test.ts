@@ -69,8 +69,6 @@ beforeEach(() => {
 afterEach(() => realtime.uninstall());
 
 const comment = { author, listingId: listing.id, body: "Great car", key: "comment-write-key-0001" };
-const duplicateKey = () => new MongoServerError({ message: "race", code: 11000 });
-const unknownCommit = () => new MongoServerError({ message: "uncertain", code: 11000, errorLabels: ["UnknownTransactionCommitResult"] });
 
 describe("posting a comment", () => {
   it("saves the comment, notifies the seller and publishes both real-time updates", async () => {
@@ -116,29 +114,6 @@ describe("posting a comment", () => {
     mocks.findComment.mockResolvedValue(savedComment);
     await expect(postComment({ ...comment, ...change })).resolves.toEqual({ ok: false, reason: "key-reused" });
     expect(mocks.createComment).not.toHaveBeenCalled();
-  });
-
-  it("rereads a duplicate key in a new transaction and replays the winner, charging the quota once", async () => {
-    mocks.transaction.mockImplementationOnce(async (work: (tx: unknown) => Promise<unknown>) => {
-      await work({ engagement: { find: mocks.find, touchComment: mocks.touchComment }, comments: { create: mocks.createComment, findByKey: mocks.findComment }, notifications: { insertOnce: mocks.insertOnce } });
-      throw duplicateKey();
-    });
-    mocks.findComment.mockResolvedValueOnce(null).mockResolvedValueOnce(savedComment);
-    await expect(postComment(comment)).resolves.toEqual({ ok: true, replayed: true, comment: publicComment });
-    expect(mocks.limit).toHaveBeenCalledTimes(1);
-    expect(realtime.published).toEqual([]);
-  });
-
-  it("gives up as busy after three duplicate-key attempts", async () => {
-    mocks.transaction.mockRejectedValue(duplicateKey());
-    await expect(postComment(comment)).resolves.toEqual({ ok: false, reason: "busy" });
-    expect(mocks.transaction).toHaveBeenCalledTimes(3);
-  });
-
-  it("never retries an unknown commit", async () => {
-    mocks.transaction.mockRejectedValue(unknownCommit());
-    await expect(postComment(comment)).rejects.toThrow("uncertain");
-    expect(mocks.transaction).toHaveBeenCalledTimes(1);
   });
 
   it("saves and sends nothing when the attached image isn't the commenter's", async () => {

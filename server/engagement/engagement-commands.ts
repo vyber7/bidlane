@@ -1,7 +1,7 @@
 import { getNativeRepositories } from "@/server/platform/native-repositories";
 import type { NativeRepositories } from "@/prisma/native/repositories";
-import { isDuplicateKey } from "@/prisma/native/transaction-errors";
-import { runCommandTransaction, type Busy } from "@/server/platform/command-transaction";
+import { runCommandTransaction } from "@/server/platform/command-transaction";
+import { runKeyedWrite } from "@/server/platform/keyed-write";
 import { type AbuseLimitRejection, checkAbuseLimit } from "@/server/quotas/abuse-limits";
 import { type AssetRejection, checkOwnedAssets } from "@/server/uploads/uploaded-assets";
 import { canViewListing } from "@/domain/listing/listing-capabilities";
@@ -52,65 +52,37 @@ export type CommentOutcome =
 
 type StoredComment = { createdAt: Date } & Omit<CommentEvent, "createdAt">;
 
-type CommentAttempt =
-  | { ok: true; replayed: true; comment: StoredComment }
-  | { ok: true; replayed: false; comment: StoredComment; notificationUsers: string[] }
-  | { ok: false; reason: CommentRejection }
-  | ({ ok: false } & AbuseLimitRejection);
-
-const MAX_COMMENT_ATTEMPTS = 3;
+type CommentRefusal = { reason: CommentRejection } | AbuseLimitRejection;
 
 export async function postComment(request: CommentRequest, now: () => Date = () => new Date()): Promise<CommentOutcome> {
-  // Keep quota writes outside the comment transaction so refused comments
-  // count, and charge this request once however often its transaction retries.
-  // Replays are found before the charge, so they are never charged.
-  let admission: Promise<AbuseLimitRejection | null> | undefined;
-  const admit = () => admission ??= checkAbuseLimit("comment", request.author.id).then((quota) => quota.ok ? null : quota);
-
-  // A same-key race loses on the unique (author, key) index and needs a new
-  // transaction to read the winner. Never retry an unknown commit.
-  for (let attempt = 1; ; attempt++) {
-    let outcome: CommentAttempt | Busy;
-    try {
-      outcome = await runCommandTransaction((tx) => attemptComment(tx, request, admit, now), {
-        // Replays never notify or publish again.
-        afterCommit: (posted) => posted.replayed ? undefined : publish("comment.realtime_update_failed", [
-          { channel: listingChannel(request.listingId), event: "new-comment", payload: serializeComment(posted.comment) },
-          ...notificationsChanged(posted.notificationUsers),
-        ], { listingId: request.listingId }),
-      });
-    } catch (error) {
-      if (!isDuplicateKey(error)) throw error;
-      if (attempt === MAX_COMMENT_ATTEMPTS) return { ok: false, reason: "busy" };
-      continue;
-    }
-    if (!outcome.ok) return outcome;
-    return { ok: true, replayed: outcome.replayed, comment: serializeComment(outcome.comment) };
-  }
-}
-
-async function attemptComment(
-  tx: NativeRepositories,
-  { author, listingId, body, image, key }: CommentRequest,
-  admit: () => Promise<AbuseLimitRejection | null>,
-  now: () => Date,
-): Promise<CommentAttempt> {
-  const previous = await tx.comments.findByKey(author.id, key);
-  if (previous) {
-    if (previous.listingId !== listingId || previous.body !== body || previous.image !== (image ?? null)) {
-      return { ok: false, reason: "key-reused" };
-    }
+  const { author, listingId, body, image, key } = request;
+  const outcome = await runKeyedWrite<StoredComment, { comment: StoredComment }, { comment: StoredComment; notificationUsers: string[] }, CommentRefusal>({
+    findPrevious: (tx) => tx.comments.findByKey(author.id, key),
     // A committed comment is confirmed as stored, even if the Listing has
     // since left public view.
-    return { ok: true, replayed: true, comment: previous };
-  }
+    compare: (previous) => previous.listingId !== listingId || previous.body !== body || previous.image !== (image ?? null)
+      ? { ok: false, reason: "key-reused" }
+      : { ok: true, comment: previous },
+    // The comment quota is charged once per request and never for a replay.
+    admit: () => checkAbuseLimit("comment", author.id).then((quota) => quota.ok ? null : quota),
+    write: (tx) => writeComment(tx, request, now),
+    afterCommit: ({ comment, notificationUsers }) => publish("comment.realtime_update_failed", [
+      { channel: listingChannel(listingId), event: "new-comment", payload: serializeComment(comment) },
+      ...notificationsChanged(notificationUsers),
+    ], { listingId }),
+  });
+  if (!outcome.ok) return outcome;
+  return { ok: true, replayed: outcome.replayed, comment: serializeComment(outcome.comment) };
+}
 
-  const refused = await admit();
-  if (refused) return { ok: false, ...refused };
-
+async function writeComment(
+  tx: NativeRepositories,
+  { author, listingId, body, image, key }: CommentRequest,
+  now: () => Date,
+) {
   const listing = await tx.engagement.find(listingId);
-  if (!listing) return { ok: false, reason: "not-found" };
-  if (!isPublicListing(listing)) return { ok: false, reason: "not-public" };
+  if (!listing) return { ok: false, reason: "not-found" } as const;
+  if (!isPublicListing(listing)) return { ok: false, reason: "not-public" } as const;
   if (image) {
     const assets = await checkOwnedAssets({ userId: author.id, kind: "PHOTO", urls: [image], listingId });
     if (!assets.ok) return assets;
@@ -120,10 +92,10 @@ async function attemptComment(
   // Touch first: it only matches a public Listing, so approval changing
   // while this transaction runs rejects the comment before it is written.
   const touched = await tx.engagement.touchComment(listingId, createdAt);
-  if (touched.count !== 1) return { ok: false, reason: "not-public" };
+  if (touched.count !== 1) return { ok: false, reason: "not-public" } as const;
   const comment = await tx.comments.create({ listingId, userId: author.id, body, image, key }, createdAt);
   const notificationUsers = await saveNotifications(tx, commentNotifications(listing, comment, author.id));
-  return { ok: true, replayed: false, comment, notificationUsers };
+  return { ok: true, comment, notificationUsers } as const;
 }
 
 const serializeComment = (comment: StoredComment): CommentEvent => ({ ...comment, createdAt: comment.createdAt.toISOString() });
