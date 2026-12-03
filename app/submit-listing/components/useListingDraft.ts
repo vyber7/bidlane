@@ -1,26 +1,26 @@
 "use client";
-import axios from "axios";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DraftPayload, ListingDraftDTO } from "@/domain/schemas/listing-draft";
-import { getApiErrorMessage } from "@/server/platform/api-error";
+import { ClientWrite, type WriteState } from "@/app/hooks/client-write";
 
 function newDraftId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-type SubmissionAttempt = { draftId: string; revision: number };
-
-function isUncertainWrite(status: number | undefined) {
-  return status === undefined || status === 408 || status >= 500;
-}
+const saveFailure = "Draft not saved. Your changes are still here. Try saving again before leaving.";
+const submitFailure = "Unable to submit. Please try again.";
+const submitConflict = "Reload this draft to see the latest saved version before editing again.";
 
 export default function useListingDraft(payload: DraftPayload, initialDraft: ListingDraftDTO | undefined, paused: boolean) {
   const meta = useRef(initialDraft ? { id: initialDraft.id, revision: initialDraft.revision } : null);
   const creatingId = useRef<string | null>(null);
   const pending = useRef<Promise<unknown> | null>(null);
-  const submissionAttempt = useRef<SubmissionAttempt | null>(null);
+  // Draft saves and Submission each hold one write; an uncertain one is replayed with its key before anything newer is sent.
+  const [draftWrite] = useState(() => new ClientWrite<ListingDraftDTO>({ failureMessage: saveFailure }));
+  const [submission] = useState(() => new ClientWrite<{ id: string }>({ failureMessage: submitFailure }));
+  /** The serialized payload of the Draft save the write holds. */
+  const attempted = useRef("");
   const submittedListingId = useRef<string | null>(null);
-  const retry = useRef<{ serialized: string; saveKey: string } | null>(null);
   const saved = useRef(initialDraft ? JSON.stringify(initialDraft.payload) : "");
   const blocked = useRef(false);
   const mounted = useRef(false);
@@ -41,25 +41,12 @@ export default function useListingDraft(payload: DraftPayload, initialDraft: Lis
     return work;
   }, []);
 
-  const persist = useCallback(async (snapshot: DraftPayload): Promise<ListingDraftDTO> => {
-    const serialized = JSON.stringify(snapshot);
-    if (saved.current === serialized && meta.current) {
-      if (mounted.current) { setStatus("saved"); setMessage(""); }
-      return { ...meta.current, payload: snapshot, updatedAt: "", publishedListingId: null };
-    }
-    const previous = retry.current?.serialized === serialized ? retry.current : null;
-    const saveKey = previous?.saveKey ?? crypto.randomUUID();
-    if (mounted.current) { setStatus("saving"); setMessage(""); }
-    try {
-      let draft: ListingDraftDTO;
-      if (meta.current) {
-        draft = (await axios.patch<ListingDraftDTO>(`/api/listing-drafts/${meta.current.id}`, { payload: snapshot, revision: meta.current.revision, saveKey })).data;
-      } else {
-        creatingId.current ??= newDraftId();
-        draft = (await axios.post<ListingDraftDTO>("/api/listing-drafts", { id: creatingId.current, payload: snapshot, saveKey })).data;
-      }
+  /** Applies the outcome of a Draft save of `serialized`, and throws unless it was saved. */
+  const settleSave = useCallback((outcome: WriteState<ListingDraftDTO>, serialized: string): ListingDraftDTO => {
+    if (outcome.status === "settled") {
+      const draft = outcome.result;
       meta.current = { id: draft.id, revision: draft.revision };
-      saved.current = serialized; retry.current = null;
+      saved.current = serialized;
       if (mounted.current) {
         setSavedPayload(serialized); setStatus("saved");
         // Native history keeps refresh/resume pointed at this draft without
@@ -71,82 +58,81 @@ export default function useListingDraft(payload: DraftPayload, initialDraft: Lis
         }
       }
       return draft;
-    } catch (error) {
-      const code = axios.isAxiosError(error) ? error.response?.status : undefined;
-      const conflict = code === 409;
-      retry.current = isUncertainWrite(code) || (previous && code === 401)
-        ? { serialized, saveKey }
-        : null;
-      if (conflict) blocked.current = true;
-      if (mounted.current) {
-        setStatus(conflict ? "conflict" : "error");
-        setMessage(getApiErrorMessage(error, "Draft not saved. Your changes are still here. Try saving again before leaving."));
-      }
-      throw error;
     }
+    if (outcome.status !== "rejected" && outcome.status !== "uncertain") throw new Error(saveFailure);
+    const conflict = outcome.status === "rejected" && outcome.code === 409;
+    if (conflict) blocked.current = true;
+    if (mounted.current) { setStatus(conflict ? "conflict" : "error"); setMessage(outcome.message); }
+    throw new Error(outcome.message);
   }, []);
 
-  const saveSnapshot = useCallback(async (next: DraftPayload) => {
+  const saveSnapshot = useCallback(async (next: DraftPayload): Promise<ListingDraftDTO> => {
     if (blocked.current) throw new Error("Reload this draft before saving again.");
-    // Resolve the previous write with its original key before applying newer edits.
-    if (retry.current && retry.current.serialized !== JSON.stringify(next)) {
-      await persist(JSON.parse(retry.current.serialized) as DraftPayload);
+    // Settle an uncertain save with its original key before applying newer edits.
+    if (draftWrite.state.status === "uncertain") {
+      if (mounted.current) { setStatus("saving"); setMessage(""); }
+      settleSave(await draftWrite.settle(), attempted.current);
     }
-    return persist(next);
-  }, [persist]);
+    const serialized = JSON.stringify(next);
+    if (saved.current === serialized && meta.current) {
+      if (mounted.current) { setStatus("saved"); setMessage(""); }
+      return { ...meta.current, payload: next, updatedAt: "", publishedListingId: null };
+    }
+    if (mounted.current) { setStatus("saving"); setMessage(""); }
+    attempted.current = serialized;
+    creatingId.current ??= newDraftId();
+    const outcome = await draftWrite.send(meta.current
+      ? { method: "patch", url: `/api/listing-drafts/${meta.current.id}`, body: { payload: next, revision: meta.current.revision }, key: { field: "saveKey" } }
+      : { method: "post", url: "/api/listing-drafts", body: { id: creatingId.current, payload: next }, key: { field: "saveKey" } });
+    return settleSave(outcome, serialized);
+  }, [draftWrite, settleSave]);
 
   const save = useCallback((next: DraftPayload) => enqueue(() => {
-    if (submissionAttempt.current || submittedListingId.current) {
+    if (submission.state.status === "uncertain" || submittedListingId.current) {
       throw new Error("Resolve Submission before saving more changes.");
     }
     return saveSnapshot(next);
-  }), [enqueue, saveSnapshot]);
+  }), [enqueue, saveSnapshot, submission]);
 
   const submit = useCallback((next: DraftPayload) => enqueue(async () => {
     if (submittedListingId.current) return submittedListingId.current;
     if (blocked.current) throw new Error("Reload this draft before submitting again.");
 
     // On retry, replay the attempted revision before any newer snapshot can be saved.
-    const replaying = submissionAttempt.current !== null;
-    if (!submissionAttempt.current) {
+    let outcome: WriteState<{ id: string }>;
+    if (submission.state.status === "uncertain") {
+      if (mounted.current) setMessage("");
+      outcome = await submission.retry();
+    } else {
       const { id, revision } = await saveSnapshot(next);
-      submissionAttempt.current = { draftId: id, revision };
+      if (mounted.current) setMessage("");
+      outcome = await submission.send({ method: "post", url: "/api/new-listing", body: { draftId: id, revision }, key: null });
     }
-    if (mounted.current) setMessage("");
-    try {
-      const { data } = await axios.post<{ id: string }>("/api/new-listing", submissionAttempt.current);
-      submittedListingId.current = data.id;
-      submissionAttempt.current = null;
+    if (outcome.status === "settled") {
+      submittedListingId.current = outcome.result.id;
       if (mounted.current) setSubmissionUncertain(false);
-      return data.id;
-    } catch (error) {
-      const code = axios.isAxiosError(error) ? error.response?.status : undefined;
-      // An authentication refusal happens before reading the Draft and cannot
-      // resolve the outcome of an earlier attempt.
-      const uncertain = isUncertainWrite(code) || (replaying && code === 401);
-      if (!uncertain) submissionAttempt.current = null;
-      if (code === 409) {
-        blocked.current = true;
-        if (mounted.current) setStatus("conflict");
-      }
-      if (mounted.current) {
-        setMessage(getApiErrorMessage(error, code === 409
-          ? "Reload this draft to see the latest saved version before editing again."
-          : "Unable to submit. Please try again."));
-        setSubmissionUncertain(uncertain);
-      }
-      throw error;
+      return outcome.result.id;
     }
-  }), [enqueue, saveSnapshot]);
+    if (outcome.status !== "rejected" && outcome.status !== "uncertain") throw new Error(submitFailure);
+    const conflict = outcome.status === "rejected" && outcome.code === 409;
+    const message = conflict && outcome.message === submitFailure ? submitConflict : outcome.message;
+    if (conflict) blocked.current = true;
+    if (mounted.current) {
+      if (conflict) setStatus("conflict");
+      setMessage(message);
+      setSubmissionUncertain(outcome.status === "uncertain");
+    }
+    throw new Error(message);
+  }), [enqueue, saveSnapshot, submission]);
 
   useEffect(() => {
     if (paused || submissionUncertain || blocked.current || submittedListingId.current) return;
     const next = JSON.parse(serialized) as DraftPayload;
     const hasContent = Object.values(next.details).some((value) => value.trim()) || next.images.length || next.vehicleRecords.length || next.photoChecklist.length;
-    if ((!hasContent && !meta.current && !creatingId.current) || (serialized === saved.current && !pending.current && !retry.current)) return;
+    if ((!hasContent && !meta.current && !creatingId.current) || (serialized === saved.current && !pending.current && draftWrite.state.status !== "uncertain")) return;
     const timer = window.setTimeout(() => { void save(next).catch(() => undefined); }, 1500);
     return () => window.clearTimeout(timer);
-  }, [serialized, save, paused, submissionUncertain]);
+  }, [serialized, save, paused, submissionUncertain, draftWrite]);
 
   useEffect(() => {
     if (!dirty && status !== "saving") return;
