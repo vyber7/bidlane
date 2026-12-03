@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 
-import type { ReactNode } from "react";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SubmitForm from "./SubmitForm";
@@ -14,22 +13,45 @@ vi.mock("axios", async (importOriginal) => {
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push, refresh: mocks.refresh }) }));
 vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("next-cloudinary", () => ({
-  CldImage: ({ alt }: { alt: string }) => <span role="img" aria-label={alt} />,
+  CldImage: ({ alt, src }: { alt: string; src: string }) => <span role="img" aria-label={alt} data-src={src} />,
 
 }));
 
-vi.mock("@/app/components/AuthorizedUploadButton", () => ({ default: ({ children, onUpload }: { children: ReactNode; onUpload: (url: string) => void }) => <button type="button" onClick={() => onUpload("https://res.cloudinary.com/demo/image/upload/car.jpg")}>{children}</button> }));
+const cloudinary = (name: string) => `https://res.cloudinary.com/demo/image/upload/${name}`;
+type Uploaded = { data: { url: string } };
+/** Upload requests the test holds open, in the order they were sent. */
+let heldUploads: PromiseWithResolvers<Uploaded>[] = [];
+let holdUploads = false;
 
 beforeEach(() => {
   vi.resetAllMocks();
   window.history.replaceState(null, "", "/submit-listing");
-  mocks.post.mockImplementation(async (url, body) => ({ data: url === "/api/listing-drafts" ? { id: body.id, revision: 1, payload: body.payload, updatedAt: new Date().toISOString(), publishedListingId: null } : { id: "new-listing" } }));
+  heldUploads = []; holdUploads = false;
+  mocks.post.mockImplementation(async (url, body) => {
+    if (url === "/api/uploads") {
+      if (!holdUploads) return { data: { url: cloudinary((body.get("file") as File).name) } };
+      const held = Promise.withResolvers<Uploaded>();
+      heldUploads.push(held);
+      return held.promise;
+    }
+    return { data: url === "/api/listing-drafts" ? { id: body.id, revision: 1, payload: body.payload, updatedAt: new Date().toISOString(), publishedListingId: null } : { id: "new-listing" } };
+  });
   mocks.patch.mockImplementation(async (url, body) => ({ data: { id: url.split("/").at(-1), revision: body.revision + 1, payload: body.payload, updatedAt: new Date().toISOString(), publishedListingId: null } }));
 });
 afterEach(cleanup);
 
 async function next(name: string) {
   await act(async () => fireEvent.click(screen.getByRole("button", { name })));
+}
+
+/** Chooses files through the real upload button named `button`. */
+async function upload(button: string, ...names: string[]) {
+  const input = screen.getByRole("button", { name: button }).previousElementSibling as HTMLInputElement;
+  await act(async () => fireEvent.change(input, { target: { files: names.map((name) => new File(["bytes"], name)) } }));
+}
+
+async function finishUpload(name: string) {
+  await act(async () => heldUploads.shift()!.resolve({ data: { url: cloudinary(name) } }));
 }
 
 function fillDetails() {
@@ -146,8 +168,8 @@ describe("guided vehicle submission", () => {
     fireEvent.change(screen.getByLabelText("Modifications"), { target: { value: "None known" } });
     fireEvent.change(screen.getByLabelText("Known flaws"), { target: { value: "Stone chips on hood." } });
     await next("Continue to Photos");
-    await next("Add Photos");
-    await next("Upload Vehicle Record");
+    await upload("Add Photos", "car.jpg");
+    await upload("Upload Vehicle Record", "car.jpg");
     fireEvent.change(screen.getByLabelText("Record 1 name"), { target: { value: "Service receipt" } });
     await next("Preview Listing");
     let preview = screen.getByRole("article");
@@ -241,5 +263,135 @@ describe("draft resume and exit", () => {
       expect(field.getAttribute("autocomplete")).toBe("off");
       expect(field.getAttribute("spellcheck")).toBe("false");
     }
+  });
+});
+
+describe("listing media in the Draft form", () => {
+  const photoStep = (media: Partial<ListingDraftDTO["payload"]>): ListingDraftDTO => ({
+    id: "abcdef0123456789abcdef01", revision: 4, updatedAt: new Date().toISOString(), publishedListingId: null,
+    payload: { ...emptyDraftPayload, step: 2, ...media },
+  });
+  const photoOrder = () => screen.getAllByRole("img", { name: /^Vehicle photo/ }).map((image) => image.dataset.src!.split("/").at(-1));
+  const recordLabels = () => screen.queryAllByLabelText(/^Record \d+ name$/).map((input) => (input as HTMLInputElement).value);
+
+  it("keeps a record label edited while a record upload was in progress", async () => {
+    render(<SubmitForm emailVerified initialDraft={photoStep({ vehicleRecords: [{ label: "Receipt", url: cloudinary("receipt.pdf") }] })} />);
+    holdUploads = true;
+    await upload("Upload Vehicle Record", "inspection.pdf");
+    fireEvent.change(screen.getByLabelText("Record 1 name"), { target: { value: "Service receipt" } });
+    await finishUpload("inspection.pdf");
+    expect(recordLabels()).toEqual(["Service receipt", "Vehicle record 2"]);
+  });
+
+  it("keeps a record removed while a record upload was in progress", async () => {
+    render(<SubmitForm emailVerified initialDraft={photoStep({ vehicleRecords: [{ label: "Receipt", url: cloudinary("receipt.pdf") }, { label: "Title scan", url: cloudinary("title.pdf") }] })} />);
+    holdUploads = true;
+    await upload("Upload Vehicle Record", "inspection.pdf");
+    fireEvent.click(screen.getByRole("button", { name: /^Remove\s*record 1$/ }));
+    await finishUpload("inspection.pdf");
+    expect(recordLabels()).toEqual(["Title scan", "Vehicle record 2"]);
+  });
+
+  it("keeps photos removed or reordered while a photo upload was in progress", async () => {
+    render(<SubmitForm emailVerified initialDraft={photoStep({ images: [cloudinary("a.jpg"), cloudinary("b.jpg"), cloudinary("c.jpg")] })} />);
+    holdUploads = true;
+    await upload("Add More Photos", "d.jpg");
+    fireEvent.click(screen.getByRole("button", { name: "Remove photo 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move Earlier: photo 2" }));
+    await finishUpload("d.jpg");
+    expect(screen.getAllByRole("button", { name: /^Remove photo/ })).toHaveLength(3);
+    expect(photoOrder()).toEqual(["c.jpg", "b.jpg", "d.jpg"]);
+  });
+
+  const threePhotos = [cloudinary("a.jpg"), cloudinary("b.jpg"), cloudinary("c.jpg")];
+  const twoRecords = [{ label: "Receipt", url: cloudinary("receipt.pdf") }, { label: "Title scan", url: cloudinary("title.pdf") }];
+  const undoOffered = () => screen.queryByRole("button", { name: "Undo" }) !== null;
+
+  it.each([
+    ["editing a record label", () => fireEvent.change(screen.getByLabelText("Record 1 name"), { target: { value: "Service receipt" } })],
+    ["reordering photos", () => fireEvent.click(screen.getByRole("button", { name: "Move Earlier: photo 2" }))],
+    ["making a photo the cover", () => fireEvent.click(screen.getByRole("button", { name: "Make Cover: photo 2" }))],
+    ["uploading a photo", () => upload("Add More Photos", "d.jpg")],
+    ["uploading a record", () => upload("Upload Vehicle Record", "inspection.pdf")],
+  ])("cancels a pending undo when %s", async (_, act) => {
+    render(<SubmitForm emailVerified initialDraft={photoStep({ images: threePhotos, vehicleRecords: twoRecords })} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Remove\s*record 2$/ }));
+    expect(undoOffered()).toBe(true);
+    await act();
+    expect(undoOffered()).toBe(false);
+    expect(recordLabels()).not.toContain("Title scan");
+  });
+
+  it("restores exactly the removed photo at its old position", async () => {
+    render(<SubmitForm emailVerified initialDraft={photoStep({ images: threePhotos })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Remove photo 2" }));
+    expect(photoOrder()).toEqual(["a.jpg", "c.jpg"]);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(photoOrder()).toEqual(["a.jpg", "b.jpg", "c.jpg"]);
+    expect(screen.getByText("Cover photo")).toBeDefined();
+  });
+
+  it("restores exactly the removed record at its old position", async () => {
+    render(<SubmitForm emailVerified initialDraft={photoStep({ vehicleRecords: [...twoRecords, { label: "Inspection", url: cloudinary("inspection.pdf") }] })} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Remove\s*record 2$/ }));
+    expect(screen.getByText(/Title scan removed/)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(recordLabels()).toEqual(["Receipt", "Title scan", "Inspection"]);
+  });
+
+  it("restores the first photo as the cover when its removal is undone", async () => {
+    render(<SubmitForm emailVerified initialDraft={photoStep({ images: threePhotos })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Remove photo 1" }));
+    expect(screen.getByRole("button", { name: "Make Cover: photo 2" })).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(photoOrder()).toEqual(["a.jpg", "b.jpg", "c.jpg"]);
+    expect(screen.queryByRole("button", { name: "Make Cover: photo 1" })).toBeNull();
+  });
+
+  it("drops a photo that is already in the gallery", async () => {
+    render(<SubmitForm emailVerified initialDraft={photoStep({ images: threePhotos })} />);
+    await upload("Add More Photos", "b.jpg", "d.jpg");
+    expect(photoOrder()).toEqual(["a.jpg", "b.jpg", "c.jpg", "d.jpg"]);
+  });
+
+  it("refuses a photo past the photo limit", async () => {
+    const full = Array.from({ length: 20 }, (_, i) => cloudinary(`${i}.jpg`));
+    render(<SubmitForm emailVerified initialDraft={photoStep({ images: full })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Remove photo 20" }));
+    holdUploads = true;
+    await upload("Add More Photos", "extra.jpg");
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await finishUpload("extra.jpg");
+    expect(photoOrder()).toHaveLength(20);
+    expect(photoOrder()).not.toContain("extra.jpg");
+    expect(screen.getByRole("alert").textContent).toBe("You can add up to 20 photos.");
+  });
+
+  it("refuses a record past the record limit", async () => {
+    const full = Array.from({ length: 10 }, (_, i) => ({ label: `Record ${i}`, url: cloudinary(`${i}.pdf`) }));
+    render(<SubmitForm emailVerified initialDraft={photoStep({ vehicleRecords: full })} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Remove\s*record 10$/ }));
+    holdUploads = true;
+    await upload("Upload Vehicle Record", "extra.pdf");
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await finishUpload("extra.pdf");
+    expect(recordLabels()).toEqual(full.map(({ label }) => label));
+    expect(screen.getByRole("alert").textContent).toBe("You can add up to 10 vehicle records.");
+  });
+
+  it("keeps the first photo as the cover", async () => {
+    render(<SubmitForm emailVerified initialDraft={photoStep({ images: threePhotos })} />);
+    const coverIsFirst = () => {
+      expect(screen.getByText("Cover photo").closest("div")!.parentElement!.querySelector("[data-src]")!.getAttribute("data-src")).toBe(cloudinary(photoOrder()[0]!));
+      expect(screen.queryByRole("button", { name: "Make Cover: photo 1" })).toBeNull();
+    };
+    fireEvent.click(screen.getByRole("button", { name: "Make Cover: photo 3" }));
+    expect(photoOrder()).toEqual(["c.jpg", "a.jpg", "b.jpg"]);
+    coverIsFirst();
+    fireEvent.click(screen.getByRole("button", { name: "Remove photo 1" }));
+    expect(photoOrder()).toEqual(["a.jpg", "b.jpg"]);
+    coverIsFirst();
+    await next("Preview Listing");
+    expect(screen.getByRole("img", { name: /cover photo$/ }).dataset.src).toBe(cloudinary("a.jpg"));
   });
 });
