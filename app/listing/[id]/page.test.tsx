@@ -47,6 +47,9 @@ describe("the Listing page", () => {
   it("lists the vehicle facts with their labels, in order, without the Reserve", async () => {
     given({ miles: 42000, location: "Austin, TX", vin: "WP0ZZZ99ZTS392124", transmission: "Manual", drivetrain: "Rear-wheel drive", titleStatus: "Clean", reservePrice: 50000 });
     expect(vehicleFactsIn(await html())).toEqual([
+      ["Year", "2020"],
+      ["Make", "Porsche"],
+      ["Model", "911"],
       ["Mileage", "42,000 miles"],
       ["Location", "Austin, TX"],
       ["VIN / chassis", "WP0ZZZ99ZTS392124"],
@@ -58,7 +61,7 @@ describe("the Listing page", () => {
 
   it("reads missing optional facts as not provided", async () => {
     given({ vin: "  ", transmission: null, drivetrain: null, titleStatus: null });
-    expect(vehicleFactsIn(await html()).slice(2)).toEqual([
+    expect(vehicleFactsIn(await html()).slice(5)).toEqual([
       ["VIN / chassis", "Not provided"],
       ["Transmission", "Not provided"],
       ["Drivetrain", "Not provided"],
