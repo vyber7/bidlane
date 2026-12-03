@@ -397,7 +397,7 @@ vitest.config.ts     # Test configuration
 | `/api/place-bid`                | POST      | Place a bid on a live auction (requires `Idempotency-Key`) |
 | `/api/auction-finalize`         | POST      | Finalize an expired auction (client expiry, seller retry)  |
 | `/api/cron/finalize-auctions`   | GET       | Finalize expired auctions in a batch                       |
-| `/api/comments`                 | POST      | Add a listing comment                                      |
+| `/api/comments`                 | POST      | Add a listing comment (requires `Idempotency-Key`)         |
 | `/api/update-watchlist`         | POST      | Update the current user's watchlist                        |
 | `/api/listing-view`             | POST      | Record a listing view                                      |
 | `/api/uploads`                  | GET, POST | Check upload policy or upload one authorized file         |
@@ -420,6 +420,8 @@ Focused checks: `npm test -- app/api/listing/'[id]'/completion app/account/compo
 ### Bid request retries
 
 `POST /api/place-bid` requires an `Idempotency-Key` header containing 16–128 ASCII letters, digits, underscores, or hyphens. Generate a fresh UUID for each confirmed bid; reuse that key with the same listing and amount when retrying an uncertain request. Keys are scoped to the authenticated user. Reusing an accepted key with a different listing or amount returns `409`.
+
+`POST /api/comments` requires an `Idempotency-Key` header of the same shape, scoped to the author. Retrying with the same key, listing, body and image returns the comment already posted (`201`) without notifying anyone again; the same key with different content returns `409`.
 
 The bid, auction updates, notifications, and `BidSubmission` response snapshot commit in one transaction. Successful retries return the original `201` response, including its original auction deadline, even after the auction changes or ends; they create no new bids, notifications, or extensions. A replay confirms historical acceptance, not that the bidder still leads. Rejected requests do not reserve a key. Transaction contention is retried up to three times, then returns `503`; retry with the same key.
 

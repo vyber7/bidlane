@@ -257,7 +257,7 @@ describe("shared auction views", () => {
 
     const body = "Do you have service records?\nThanks!";
     fireEvent.change(input, { target: { value: body } });
-    mocks.post.mockRejectedValueOnce({ isAxiosError: true, response: { data: { error: "Please try again shortly." } } });
+    mocks.post.mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: { error: "Please try again shortly." } } });
     await act(async () => { fireEvent.submit(form); });
     expect(screen.getByRole("alert").textContent).toBe("Please try again shortly.");
     expect(input).toHaveProperty("value", body);
@@ -269,7 +269,7 @@ describe("shared auction views", () => {
     expect(input).toHaveProperty("readOnly", true);
     await act(async () => { fireEvent.submit(form); });
     expect(mocks.post).toHaveBeenCalledTimes(2);
-    expect(mocks.post).toHaveBeenLastCalledWith("/api/comments", { listingId: makeListing().id, comment: body });
+    expect(mocks.post).toHaveBeenLastCalledWith("/api/comments", { listingId: makeListing().id, comment: body }, { headers: { "Idempotency-Key": expect.any(String) } });
     await act(async () => { finish({ data: { comment: makeComment({ body }) } }); });
     expect(screen.getByRole("status").textContent).toBe("Comment posted.");
     expect(screen.getByRole("listitem").textContent).toContain(body);
