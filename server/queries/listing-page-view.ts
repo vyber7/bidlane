@@ -5,11 +5,15 @@ import { listingCapabilities } from "@/domain/listing/listing-capabilities";
 import { isApproved, isPublicListing, reviewLabel, type ReviewLabel } from "@/domain/listing/listing-review-rules";
 import { transactionHref } from "@/domain/listing/transaction-completion";
 import { listingIdSchema } from "@/domain/schemas/common";
-import type { CurrentUser } from "@/domain/types";
+import type { BidWithAuthor, CommentWithAuthor, CurrentUser } from "@/domain/types";
+import { logger } from "@/server/platform/logger";
+import getBids from "./getBids";
+import getComments from "./getComments";
 
 // The Listing page view: everything on the Listing page that depends on who
 // is looking. It reads one Listing snapshot and derives every answer from the
-// Listing capabilities and the Review rules, so the page only renders it.
+// Listing capabilities and the Review rules, then reads the Listing's activity,
+// its seller and a few related live Auctions, so the page only renders it.
 
 export type ListingPageViewer = Pick<CurrentUser, "id" | "role" | "emailVerified"> | null;
 
@@ -31,6 +35,27 @@ export interface ListingPageView {
   review: { label: ReviewLabel; copy: string; note: string | null; reviewHref: string | null } | null;
   /** The one link to the transaction handoff, for a participant who has a checklist to complete. */
   transaction: { role: "buyer" | "seller"; href: string } | null;
+  /** The Listing's Bids, highest first. */
+  bids: BidWithAuthor[];
+  /** The Listing's comments, newest first. */
+  comments: CommentWithAuthor[];
+  /** Who listed it, or null when the seller's account is gone. */
+  seller: { name: string | null; emailVerified: boolean } | null;
+  /** Up to four other live Auctions, ending soonest first. */
+  related: PublicListing[];
+}
+
+/** How many other live Auctions the page offers. */
+const relatedLimit = 4;
+
+async function relatedAuctions(listingId: string) {
+  try {
+    const listings = await getReadRepositories().listings.liveExcept(listingId, relatedLimit);
+    return listings.map((listing) => toPublicListing(listing));
+  } catch (error) {
+    logger.error("auctions.live_fetch_failed", error, { listingId });
+    return [];
+  }
 }
 
 /** One Listing snapshot per request, shared by the page view and the page metadata. */
@@ -49,6 +74,13 @@ export async function getListingPageView(id: string, viewer: ListingPageViewer, 
   const can = listingCapabilities(listing, viewer, now);
   if (!can.view) return null;
 
+  // Only a viewer who may see the Listing gets anything else read for them.
+  const [comments, bids, seller, related] = await Promise.all([
+    getComments(listing.id),
+    getBids(listing.id),
+    getReadRepositories().sellers.identity(listing.userId),
+    relatedAuctions(listing.id),
+  ]);
   const listed = isPublicListing(listing);
   const transaction = can.completeTransaction?.canComplete ? can.completeTransaction : null;
   return {
@@ -68,5 +100,9 @@ export async function getListingPageView(id: string, viewer: ListingPageViewer, 
       reviewHref: viewer?.role === "ADMIN" ? `/admin/listings/${listing.id}` : null,
     } : null,
     transaction: transaction && { role: transaction.role, href: transactionHref(listing.id) },
+    bids,
+    comments,
+    seller,
+    related,
   };
 }
