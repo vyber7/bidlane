@@ -7,6 +7,7 @@ import { getNativeRepositories } from "@/server/platform/native-repositories";
 import { getReadRepositories } from "@/server/platform/read-repositories";
 import { toSellerListing } from "@/domain/listing/listing-codec";
 import { reviewLabel } from "@/domain/listing/listing-review-rules";
+import { listingTitle } from "@/domain/listing/listing-display";
 
 const MyListings = async () => {
   const currentUser = await getAccountUser();
@@ -22,7 +23,7 @@ const MyListings = async () => {
     <div>
       <ListingDrafts drafts={drafts.map((draft) => {
         const saved = serializeDraft(draft);
-        return { id: saved.id, revision: saved.revision, title: [saved.payload.details.year, saved.payload.details.make, saved.payload.details.model].filter(Boolean).join(" ") || "Untitled vehicle", photoCount: saved.payload.images.length, updatedAt: saved.updatedAt };
+        return { id: saved.id, revision: saved.revision, title: listingTitle(saved.payload.details), photoCount: saved.payload.images.length, updatedAt: saved.updatedAt };
       })} />
       <ListingsDashboard
         uploaded={uploaded.map((listing) => ({ ...toSellerListing(listing, currentUser), reviewLabel: reviewLabel(listing) }))}

@@ -1,8 +1,9 @@
 "use client";
 
+import { listingTitle } from "@/domain/listing/listing-display";
 import LocalTime from "@/app/components/LocalTime";
 import Link from "next/link";
-import { capitalize, formatAmount, formatPrice, formatDisplayName } from "@/domain/utils/format";
+import { formatAmount, formatPrice, formatDisplayName } from "@/domain/utils/format";
 import { useAuctionView } from "@/app/context/AuctionContext";
 import BidForm from "./BidForm";
 
@@ -31,7 +32,7 @@ const Bids: React.FC<BidsProps> = ({
       className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8"
     >
       <h2 className="pb-2 md:pb-4 text-lg font-bold">
-        {listing.year} {capitalize(listing.make)} {capitalize(listing.model)}
+        {listingTitle(listing, { capitalized: true })}
       </h2>
       <div className="flex flex-col md:flex-row gap-2 lg:gap-4 md:justify-between pb-2 md:pb-4">
         <div className="md:w-1/2 w-full flex flex-col justify-between bg-slate-200 rounded-md p-2 md:p-4 gap-2 text-sm md:text-base">

@@ -1,5 +1,6 @@
 "use client";
 
+import { DEFAULT_VEHICLE_IMAGE } from "@/domain/listing/listing-display";
 import { CldImage } from "next-cloudinary";
 import Image from "next/image";
 
@@ -25,7 +26,7 @@ const CoverImage: React.FC<CoverImageProps> = ({ url, alt = "Vehicle cover photo
       />
     ) : (
       <Image
-        src="/images/default-vehicle-image.png"
+        src={DEFAULT_VEHICLE_IMAGE}
         alt="Vehicle photo not yet available"
         width={1200}
         height={800}

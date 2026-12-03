@@ -1,3 +1,4 @@
+import { listingTitle } from "@/domain/listing/listing-display";
 import type { Metadata } from "next";
 import { getReadRepositories } from "@/server/platform/read-repositories";
 import getCurrentUser from "@/server/queries/getCurrentUser";
@@ -111,7 +112,7 @@ export default async function Home() {
                     href={`/listing/${comingNext.id}`}
                     className="mt-1 block truncate text-sm font-semibold hover:text-amber-400 focus-visible:outline-amber-400"
                   >
-                    {comingNext.year} {comingNext.make} {comingNext.model}
+                    {listingTitle(comingNext)}
                   </Link>
                 </div>
                 <WatchAuctionButton

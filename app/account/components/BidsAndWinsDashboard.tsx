@@ -14,7 +14,7 @@ import {
 } from "react-icons/fi";
 import { useMemo } from "react";
 import type { AuctionBid, BidStanding } from "@/domain/types/account";
-import { listingTitle } from "@/domain/listing/listing-metadata";
+import { listingTitle, DEFAULT_VEHICLE_IMAGE } from "@/domain/listing/listing-display";
 import { formatAmount, formatPrice, formatCount } from "@/domain/utils/format";
 import AccountTabs, { updateAccountUrl } from "./AccountTabs";
 import { useAuctionViews } from "@/app/hooks/useAuction";
@@ -153,7 +153,7 @@ const BidRow = ({ bid, tab }: { bid: Row; tab: Tab }) => {
             />
           ) : (
             <Image
-              src="/images/default-vehicle-image.png"
+              src={DEFAULT_VEHICLE_IMAGE}
               alt={title}
               fill
               sizes="(min-width: 640px) 176px, calc(100vw - 48px)"
