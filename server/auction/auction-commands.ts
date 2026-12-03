@@ -1,6 +1,7 @@
 import { withNativeTransaction } from "@/server/platform/native-repositories";
 import type { NativeRepositories } from "@/prisma/native/repositories";
-import { auctionTransactionOptions, isDuplicateKey, isTransactionContention } from "@/prisma/native/transaction-errors";
+import { isDuplicateKey, isTransactionContention } from "@/prisma/native/transaction-errors";
+import { commandTransactionLimits } from "@/server/platform/command-transaction";
 import { listingChannel } from "@/server/realtime/catalog";
 import { notificationsChanged, publish } from "@/server/realtime/server";
 import { checkAbuseLimit, type AbuseLimitRejection } from "@/server/quotas/abuse-limits";
@@ -74,7 +75,7 @@ export async function placeBid(request: BidRequest, now: () => Date = () => new 
   for (let attempt = 1; ; attempt++) {
     let outcome: BidAttempt;
     try {
-      outcome = await withNativeTransaction((tx) => attemptBid(tx, request, admit, now()), auctionTransactionOptions);
+      outcome = await withNativeTransaction((tx) => attemptBid(tx, request, admit, now()), commandTransactionLimits);
     } catch (error) {
       if (isTransactionContention(error)) return { ok: false, reason: "busy" };
       if (!isDuplicateKey(error)) throw error;
@@ -193,7 +194,7 @@ export async function startAuction(request: StartRequest, now = new Date()): Pro
       if (updated.count !== 1) return { ok: false, reason: "already-started" } as const;
 
       return { ok: true, notificationUsers: await saveNotifications(tx, auctionLiveNotifications(listing, now)) } as const;
-    }, auctionTransactionOptions);
+    }, commandTransactionLimits);
   } catch (error) {
     if (isTransactionContention(error)) return { ok: false, reason: "busy" };
     throw error;

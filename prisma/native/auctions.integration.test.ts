@@ -17,7 +17,7 @@ import {
 } from "./repositories";
 import { ensureNativeIndexes } from "./indexes.mjs";
 import type { AuthUser } from "./auth";
-import { auctionTransactionOptions } from "./transaction-errors";
+import { commandTransactionLimits } from "@/server/platform/command-transaction";
 import { makeListing } from "@/app/test/auction-fixtures";
 
 const state = vi.hoisted(() => ({
@@ -472,7 +472,7 @@ describe.skipIf(!url)(
               { amount: 1000, userId: buyer.id, auctionEndsAt: stale.auctionEndsAt! },
               bidTime,
             ),
-          auctionTransactionOptions,
+          commandTransactionLimits,
         ),
       ).toEqual({ count: 0 });
       expect(
@@ -710,7 +710,7 @@ describe.skipIf(!url)(
               startingBid: 1000,
               bidIncrement: 100,
             }),
-          auctionTransactionOptions,
+          commandTransactionLimits,
         ),
       ).toEqual({ count: 0 });
       expect(state.trigger).not.toHaveBeenCalled();
@@ -816,7 +816,7 @@ describe.skipIf(!url)(
       expect(
         await withNativeTransaction(
           (tx) => tx.auctions.finish(stale, "RESERVE_NOT_MET", new Date()),
-          auctionTransactionOptions,
+          commandTransactionLimits,
         ),
       ).toEqual({ count: 0 });
       expect(
@@ -835,7 +835,7 @@ describe.skipIf(!url)(
       expect(
         await withNativeTransaction(
           (tx) => tx.auctions.finish(current, "SOLD", new Date()),
-          auctionTransactionOptions,
+          commandTransactionLimits,
         ),
       ).toEqual({ count: 0 });
     });
@@ -946,7 +946,7 @@ describe.skipIf(!url)(
       });
       await withNativeTransaction(
         (tx) => saveNotifications(tx, event),
-        auctionTransactionOptions,
+        commandTransactionLimits,
       );
       const readAt = new Date();
       await connection.database
@@ -964,7 +964,7 @@ describe.skipIf(!url)(
         );
       await withNativeTransaction(
         (tx) => saveNotifications(tx, event),
-        auctionTransactionOptions,
+        commandTransactionLimits,
       );
       expect(
         await connection.database
