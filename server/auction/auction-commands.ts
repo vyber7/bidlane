@@ -1,6 +1,6 @@
 import type { NativeRepositories } from "@/prisma/native/repositories";
 import { isDuplicateKey } from "@/prisma/native/transaction-errors";
-import { runCommandTransaction } from "@/server/platform/command-transaction";
+import { runCommandTransaction, type Busy } from "@/server/platform/command-transaction";
 import { listingChannel } from "@/server/realtime/catalog";
 import { notificationsChanged, publish } from "@/server/realtime/server";
 import { checkAbuseLimit, type AbuseLimitRejection } from "@/server/quotas/abuse-limits";
@@ -72,7 +72,7 @@ export async function placeBid(request: BidRequest, now: () => Date = () => new 
   // Duplicate request-key races need a new transaction to read the winner;
   // the unique index remains the final guard. Never retry an unknown commit.
   for (let attempt = 1; ; attempt++) {
-    let outcome: BidAttempt | { ok: false; reason: "busy" };
+    let outcome: BidAttempt | Busy;
     try {
       outcome = await runCommandTransaction((tx) => attemptBid(tx, request, admit, now()), {
         // Publishing is best effort after commit. Replays never publish again.
