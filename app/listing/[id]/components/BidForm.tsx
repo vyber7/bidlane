@@ -1,20 +1,19 @@
 "use client";
 
 import { listingTitle } from "@/domain/listing/listing-display";
-import axios from "axios";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { toast } from "react-hot-toast";
 import { useAuctionView } from "@/app/context/AuctionContext";
-import { getApiErrorMessage } from "@/server/platform/api-error";
 import { formatPrice } from "@/domain/utils/format";
 import type { AcceptedBidResponse } from "@/domain/types/auction-events";
 import type { BidFormValues } from "@/domain/types/forms";
-import { bidRequestSchema, classifyFailedBidRequest } from "@/domain/schemas/auction";
+import { bidRequestSchema } from "@/domain/schemas/auction";
 import { MAX_INTEGER, validationMessage } from "@/domain/schemas/common";
 import Link from "next/link";
 import { EXTENSION_WINDOW_MS } from "@/domain/auction/auction-lifecycle";
+import { useClientWrite } from "@/app/hooks/client-write";
 
 const extensionMinutes = EXTENSION_WINDOW_MS / 60_000;
 
@@ -26,11 +25,17 @@ export default function BidForm({ emailVerified = false }: { emailVerified?: boo
   const canBid = minimumBid !== null;
   const router = useRouter();
   const [review, setReview] = useState<{ amount: number; minimumBid: number } | null>(null);
-  const [pendingKey, setPendingKey] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
-  const [requestError, setRequestError] = useState<string | null>(null);
+  const [placement, bid] = useClientWrite<AcceptedBidResponse>({
+    failureMessage: "Your bid could not be placed. Check the current price and try again.",
+  });
   const [acceptedAmount, setAcceptedAmount] = useState<number | null>(null);
-  const submitting = useRef(false);
+  const isLoading = placement.status === "sending";
+  // An uncertain bid may have committed. It keeps the exact reviewed amount
+  // and key until a retry settles it, even after the Auction moves to Closing.
+  const uncertain = placement.status === "uncertain" || (placement.status === "sending" && placement.replaying);
+  const requestError = placement.status === "rejected" ? placement.message
+    : placement.status === "uncertain" ? "We couldn’t confirm whether your bid was accepted. Retry the same bid to check its result."
+    : null;
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const restoreFocus = useRef(false);
   const { register, handleSubmit, reset, setFocus, setValue, formState: { errors } } = useForm<BidFormValues>();
@@ -53,48 +58,30 @@ export default function BidForm({ emailVerified = false }: { emailVerified?: boo
   async function confirmBid() {
     // Check again at the moment of confirmation; live events can change the
     // minimum while the bidder is reviewing. Never silently raise their bid.
-    if (!review || submitting.current) return;
-    if (!pendingKey && (!canBid || !emailVerified || minimumChanged || review.amount < (minimumBid ?? Infinity))) return;
-    const key = pendingKey ?? crypto.randomUUID();
-    setPendingKey(key);
-    submitting.current = true;
-    setIsLoading(true);
-    setRequestError(null);
-    try {
-      const response = await axios.post<AcceptedBidResponse>("/api/place-bid", {
-        bidAmount: review.amount,
-        listingId: listing.id,
-      }, { headers: { "Idempotency-Key": key } });
-      setPendingKey(null);
-      acceptBid(response.data);
-      setAcceptedAmount(response.data.bid.amount);
+    if (!review || bid.state.status === "sending") return;
+    const retrying = bid.state.status === "uncertain";
+    if (!retrying && (!canBid || !emailVerified || minimumChanged || review.amount < (minimumBid ?? Infinity))) return;
+    const outcome = retrying ? await bid.retry() : await bid.send({
+      method: "post", url: "/api/place-bid", key: { header: "Idempotency-Key" },
+      body: { bidAmount: review.amount, listingId: listing.id },
+    });
+    if (outcome.status === "settled") {
+      acceptBid(outcome.result);
+      setAcceptedAmount(outcome.result.bid.amount);
       reset();
       closeReview();
       router.refresh();
       toast.success("Bid placed successfully!");
-    } catch (error: unknown) {
-      const message = getApiErrorMessage(error, "Your bid could not be placed. Check the current price and try again.");
-      const status = axios.isAxiosError(error) ? error.response?.status : undefined;
-      // An uncertain outcome may follow a committed bid. Keep the exact reviewed
-      // amount and key until a retry with that key settles it.
-      if (classifyFailedBidRequest(status) === "rejected") {
-        setPendingKey(null);
-        setRequestError(message);
-        closeReview();
-      } else {
-        setRequestError("We couldn’t confirm whether your bid was accepted. Retry the same bid to check its result.");
-      }
+    } else if (outcome.status === "rejected" || outcome.status === "uncertain") {
+      if (outcome.status === "rejected") closeReview();
       // Recover a price change missed by the live connection. The server still
       // validates the exact confirmed amount if it changes during the request.
       router.refresh();
-      toast.error(message);
-    } finally {
-      submitting.current = false;
-      setIsLoading(false);
+      toast.error(outcome.message);
     }
   }
 
-  if (display.bucket !== "live" && !pendingKey && acceptedAmount === null) return null;
+  if (display.bucket !== "live" && !uncertain && acceptedAmount === null) return null;
 
   return (
     <div className="mt-3 space-y-4">
@@ -108,8 +95,9 @@ export default function BidForm({ emailVerified = false }: { emailVerified?: boo
       {!emailVerified && <p className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm">Verify your email before placing a new bid. <Link href="/account/profile" className="font-bold underline">Verify email in your profile</Link>.</p>}
       <form noValidate onSubmit={(event) => {
         void handleSubmit(({ bidAmount }) => {
-          if (!canBid || !emailVerified || minimumBid === null || review || submitting.current) return;
-          setRequestError(null);
+          if (!canBid || !emailVerified || minimumBid === null || review || bid.state.status === "sending" || uncertain) return;
+          // A new review starts a fresh bid, clearing a rejected or settled one.
+          bid.discard();
           setReview({ amount: bidAmount, minimumBid });
         })(event);
       }}>
@@ -143,13 +131,13 @@ export default function BidForm({ emailVerified = false }: { emailVerified?: boo
           <p className="font-semibold text-slate-950">{listingTitle(listing, { capitalized: true })}</p>
           <div><p className="text-sm text-slate-600">Your bid</p><p className="text-3xl font-black tracking-tight tabular-nums text-slate-950">{formatPrice(review.amount)}</p></div>
           <p className="text-sm leading-6 text-slate-700">By confirming, you commit to purchasing this vehicle for your bid amount if you win and the reserve is met. Review the listing and arrange any inspection before bidding.</p>
-          {pendingKey ? null : !canBid ? (
+          {uncertain ? null : !canBid ? (
             <p role="alert" className="text-sm font-semibold text-rose-700">This auction is no longer accepting bids.</p>
           ) : minimumChanged && (
             <p role="alert" className="text-sm font-semibold text-amber-950">The minimum bid changed while you were reviewing. The minimum is now {formatPrice(minimumBid ?? 0)}. Review the updated bid before confirming.</p>
           )}
           <div className="flex flex-col gap-2 sm:flex-row">
-            {pendingKey ? (
+            {uncertain ? (
               <button type="button" disabled={isLoading} className={primaryButton} onClick={confirmBid}>{isLoading ? "Placing Bid…" : "Retry Same Bid"}</button>
             ) : minimumChanged ? (
               <button type="button" disabled={!canBid || isLoading} className={primaryButton} onClick={() => {
@@ -161,7 +149,7 @@ export default function BidForm({ emailVerified = false }: { emailVerified?: boo
             ) : (
               <button type="button" disabled={!canBid || isLoading} className={primaryButton} onClick={confirmBid}>{isLoading ? "Placing Bid…" : `Confirm Bid of ${formatPrice(review.amount)}`}</button>
             )}
-            <button type="button" disabled={isLoading || pendingKey !== null} onClick={closeReview} className="rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 disabled:opacity-50">Edit Bid</button>
+            <button type="button" disabled={isLoading || uncertain} onClick={closeReview} className="rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 disabled:opacity-50">Edit Bid</button>
           </div>
         </section>
       )}
