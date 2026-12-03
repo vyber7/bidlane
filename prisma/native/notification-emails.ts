@@ -9,7 +9,16 @@ import {
 import type { NotificationEmail } from "@/domain/notifications/outbid-email";
 import { isNotificationKind } from "@/domain/types/account";
 import { decodeListing, listingProjection } from "@/domain/listing/listing-codec";
-import { emailedListingFields, type EmailedListing } from "@/domain/notifications/notifications";
+import {
+  emailedListingFields,
+  type EmailedListing,
+  type EmailedNotification,
+} from "@/domain/notifications/notifications";
+import type { EmailOutcome, LeasedEmail } from "@/domain/email/email-outbox";
+
+/** A Notification under an outbox lease: what the outbox and the Notification email kind read. */
+export type LeasedNotificationEmail = LeasedEmail<NotificationEmail> &
+  EmailedNotification & { listingId: string | null };
 
 type EmailStatus = "PENDING" | "SENDING" | "SENT" | "SKIPPED" | "FAILED";
 type EmailDocument = {
@@ -27,13 +36,6 @@ type EmailDocument = {
   emailLockToken?: string | null;
   emailFirstAttemptAt?: Date | null;
   emailPayload?: NotificationEmail | null;
-};
-export type NotificationEmailFinish = {
-  emailStatus: EmailStatus;
-  emailLastError: string | null;
-  emailNextAttemptAt?: Date | null;
-  emailSentAt?: Date;
-  emailProviderId?: string;
 };
 const integer = (value: unknown): number => {
   const result = Long.isLong(value) ? value.toNumber() : value;
@@ -83,6 +85,31 @@ const lease = (id: string, token: string): Filter<EmailDocument> => ({
   emailLockToken: token,
 });
 
+const finished = (outcome: EmailOutcome) => {
+  switch (outcome.status) {
+    case "SENT":
+      return {
+        emailStatus: outcome.status,
+        emailSentAt: outcome.sentAt,
+        emailProviderId: outcome.providerId,
+        emailLastError: null,
+      };
+    case "PENDING":
+      return {
+        emailStatus: outcome.status,
+        emailLastError: outcome.reason,
+        emailNextAttemptAt: outcome.nextAttemptAt,
+      };
+    default:
+      return {
+        emailStatus: outcome.status,
+        emailLastError: outcome.reason,
+        emailNextAttemptAt: null,
+      };
+  }
+};
+
+/** The Notification table's half of the Email outbox: its lease operations, and the Listing an email describes. */
 export function notificationEmailRepository(
   database: Db,
   session?: ClientSession,
@@ -99,7 +126,10 @@ export function notificationEmailRepository(
           .toArray()
       ).map((item) => ({ id: item._id.toHexString() }));
     },
-    async claim(id: string, now: Date, token: string) {
+    async claim(
+      id: string,
+      { now, token, lockedUntil }: { now: Date; token: string; lockedUntil: Date },
+    ) {
       const result = await collection.updateOne(
         { _id: new ObjectId(id), ...eligible(now) },
         [
@@ -107,7 +137,7 @@ export function notificationEmailRepository(
             $set: {
               emailStatus: "SENDING",
               emailLockToken: { $literal: token },
-              emailLockedUntil: new Date(now.getTime() + 120_000),
+              emailLockedUntil: lockedUntil,
               emailAttempts: { $add: ["$emailAttempts", Long.ONE] },
             },
           },
@@ -116,20 +146,21 @@ export function notificationEmailRepository(
       );
       return { count: result.modifiedCount };
     },
-    async find(id: string) {
+    async findLeased(
+      id: string,
+      token: string,
+    ): Promise<LeasedNotificationEmail | null> {
       const [document] = await collection
         .aggregate(
           [
-            { $match: { _id: new ObjectId(id) } },
+            { $match: lease(id, token) },
             {
               $project: {
                 userId: 1,
-                eventKey: 1,
                 kind: 1,
                 readAt: 1,
                 emailListingId: 1,
                 emailAttempts: 1,
-                emailLockToken: 1,
                 emailFirstAttemptAt: 1,
                 emailPayload: 1,
               },
@@ -160,21 +191,16 @@ export function notificationEmailRepository(
       const user = document.recipient[0];
       return {
         id: document._id.toHexString(),
-        userId: document.userId.toHexString(),
-        eventKey: text(document.eventKey),
-        kind: isNotificationKind(document.kind) ? document.kind : null,
-        readAt: date(document.readAt),
-        emailListingId: document.emailListingId?.toHexString() ?? null,
-        emailAttempts:
+        attempts:
           document.emailAttempts == null ? 0 : integer(document.emailAttempts),
-        emailLockToken:
-          document.emailLockToken == null
-            ? null
-            : text(document.emailLockToken),
-        emailFirstAttemptAt: date(document.emailFirstAttemptAt),
-        emailPayload: (document.emailPayload ??
+        firstAttemptAt: date(document.emailFirstAttemptAt),
+        savedEmail: (document.emailPayload ??
           null) as NotificationEmail | null,
-        user: user
+        userId: document.userId.toHexString(),
+        kind: isNotificationKind(document.kind) ? document.kind : null,
+        read: date(document.readAt) !== null,
+        listingId: document.emailListingId?.toHexString() ?? null,
+        recipient: user
           ? {
               email: user.email == null ? null : text(user.email),
               outbidEmailsEnabled: preference(user.outbidEmailsEnabled),
@@ -196,24 +222,19 @@ export function notificationEmailRepository(
       );
       return { count: result.matchedCount };
     },
-    async finish(id: string, token: string, data: NotificationEmailFinish) {
+    async finish(id: string, token: string, outcome: EmailOutcome) {
       const result = await collection.updateOne(
         lease(id, token),
-        { $set: { ...data, emailLockToken: null, emailLockedUntil: null } },
+        {
+          $set: {
+            ...finished(outcome),
+            emailLockToken: null,
+            emailLockedUntil: null,
+          },
+        },
         options,
       );
       return { count: result.modifiedCount };
-    },
-    async attempts(id: string) {
-      const document = await collection.findOne(
-        { _id: new ObjectId(id) },
-        { ...options, projection: { emailAttempts: 1 } },
-      );
-      return document
-        ? document.emailAttempts == null
-          ? 0
-          : integer(document.emailAttempts)
-        : null;
     },
     async listing(id: string): Promise<EmailedListing | null> {
       const document: Document | null = await database

@@ -94,6 +94,10 @@ _Avoid_: Favourites, saved listings
 A message saved to a user's account about an Auction they bid on, sell or watch, such as being outbid, an ending-soon reminder or a Result.
 _Avoid_: Alert; notification (when you mean a Real-time update)
 
+**Email outbox**:
+Where emails queued in the database, such as Notification emails, are delivered from by scheduled jobs, so each is sent at most once and retried safely.
+_Avoid_: Mailer, email queue (when you mean delivery)
+
 **Real-time update**:
 A change shown to people viewing a Listing, or to one signed-in user, without reloading. It can be missed, so it is never the record of what happened.
 _Avoid_: Live update, push, broadcast
