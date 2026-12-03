@@ -221,6 +221,8 @@ describe.skipIf(!url)(
         edit(
           request({
             revision,
+            // Each call is a new Correction, so it carries a fresh key.
+            correctionKey: crypto.randomUUID(),
             data: {
               year: 2021,
               make: "Porsche",
