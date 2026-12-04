@@ -1,6 +1,6 @@
 "use client";
 
-import axios from "axios";
+import { api, getApiErrorMessage } from "./api-client";
 import { toast } from "react-hot-toast";
 import type { PublicListing } from "@/domain/listing/listing-codec";
 import { auctionPhase, auctionStatusOrder } from "@/domain/auction/auction-lifecycle";
@@ -9,7 +9,6 @@ import type { AcceptedBidResponse } from "@/domain/types/auction-events";
 import { listingChannel } from "@/server/realtime/catalog";
 import { listenRealtime, listenRealtimeReady } from "@/server/realtime/client";
 import { logger } from "@/server/platform/logger";
-import { getApiErrorMessage } from "@/server/platform/api-error";
 import { subscribeClock } from "./auction-clock";
 
 /** The fields of a Listing that its Auction changes while the page is open. */
@@ -295,7 +294,7 @@ export class AuctionView {
     const pending = this.finalizations.get(deadline);
     if (pending) return pending;
 
-    const request = axios.post("/api/auction-finalize", { listingId: this.listingId }).finally(() => {
+    const request = api.post("/api/auction-finalize", { listingId: this.listingId }).finally(() => {
       this.finalizations.delete(deadline);
       this.notify();
       // Even an earlier deadline's refusal can reveal an Extension we missed.

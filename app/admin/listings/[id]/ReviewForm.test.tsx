@@ -2,12 +2,13 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ post: vi.fn(), refresh: vi.fn() }));
-vi.mock("axios", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("axios")>();
-  return { ...actual, default: { ...actual.default, post: mocks.post } };
+vi.mock("@/app/hooks/api-client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/app/hooks/api-client")>();
+  return { ...actual, api: { ...actual.api, post: mocks.post } };
 });
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
 import ReviewForm from "./ReviewForm";
+import { ApiRequestError } from "@/app/hooks/api-client";
 afterEach(cleanup);
 beforeEach(() => { vi.clearAllMocks(); mocks.post.mockResolvedValue({ data: {} }); });
 
@@ -32,7 +33,7 @@ describe("Review decisions", () => {
     expect(approve.closest("fieldset")?.disabled).toBe(true);
   });
   it("keeps feedback visible after a stale-version rejection", async () => {
-    mocks.post.mockRejectedValue({ isAxiosError: true, response: { data: { error: "This listing changed." } } });
+    mocks.post.mockRejectedValue(new ApiRequestError("Request failed", { status: 400, data: { error: "This listing changed." } }));
     render(<ReviewForm id="listing" revision={3} disabled={false} />);
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Explain the title." } });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Request Changes" })); });

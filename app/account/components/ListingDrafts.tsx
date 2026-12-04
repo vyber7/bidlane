@@ -1,11 +1,10 @@
 "use client";
 
 import LocalTime from "@/app/components/LocalTime";
-import axios from "axios";
+import { api, getApiErrorMessage } from "@/app/hooks/api-client";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { FiLoader } from "react-icons/fi";
-import { getApiErrorMessage } from "@/server/platform/api-error";
 import { formatAmount, formatCount } from "@/domain/utils/format";
 
 export type DraftSummary = { id: string; revision: number; title: string; photoCount: number; updatedAt: string };
@@ -56,7 +55,7 @@ export default function ListingDrafts({ drafts: initialDrafts }: { drafts: Draft
     setDeleting(true);
     setError("");
     try {
-      await axios.delete(`/api/listing-drafts/${selected.id}`, { data: { revision: selected.revision } });
+      await api.delete(`/api/listing-drafts/${selected.id}`, { revision: selected.revision });
       setRemoved((current) => new Set(current).add(selected.id));
       closeConfirmation(true);
       setNotice("Draft deleted.");

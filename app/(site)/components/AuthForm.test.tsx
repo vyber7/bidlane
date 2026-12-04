@@ -4,9 +4,9 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ post: vi.fn(), signIn: vi.fn(), useSession: vi.fn(), push: vi.fn(), error: vi.fn(), success: vi.fn() }));
-vi.mock("axios", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("axios")>();
-  return { ...actual, default: { ...actual.default, post: mocks.post } };
+vi.mock("@/app/hooks/api-client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/app/hooks/api-client")>();
+  return { ...actual, api: { ...actual.api, post: mocks.post } };
 });
 vi.mock("next-auth/react", () => ({ signIn: mocks.signIn, useSession: mocks.useSession }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));

@@ -8,7 +8,7 @@ import { auctionNow, makePublicListing as makeListing } from "@/app/test/auction
 import type { PublicListing } from "@/domain/listing/listing-codec";
 
 const mocks = vi.hoisted(() => ({ post: vi.fn(), refresh: vi.fn() }));
-vi.mock("axios", () => ({ default: { post: mocks.post } }));
+vi.mock("@/app/hooks/api-client", async (importOriginal) => ({ ...await importOriginal<typeof import("@/app/hooks/api-client")>(), api: { post: mocks.post } }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
 import { installFakeRealtime } from "@/server/realtime/testing";
 

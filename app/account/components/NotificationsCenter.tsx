@@ -4,9 +4,8 @@ import LocalTime from "@/app/components/LocalTime";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import axios from "axios";
+import { api, getApiErrorMessage } from "@/app/hooks/api-client";
 import { useNotifications } from "@/app/context/NotificationContext";
-import { getApiErrorMessage } from "@/server/platform/api-error";
 import {
   FiArrowUpRight,
   FiBell,
@@ -54,7 +53,7 @@ const NotificationsCenter = ({ initialFeed, initialView, userId }: {
     const request = ++requestNumber.current;
     setIsLoading(true);
     try {
-      const response = await axios.get<NotificationFeed>(`/api/notifications?view=${targetView}`);
+      const response = await api.get<NotificationFeed>(`/api/notifications?view=${targetView}`);
       if (request !== requestNumber.current || readInFlight.current) return;
       const focused = document.activeElement;
       if (focused && list.current?.contains(focused)) {
@@ -87,7 +86,7 @@ const NotificationsCenter = ({ initialFeed, initialView, userId }: {
     const request = ++requestNumber.current;
     setIsLoading(true);
     try {
-      const response = await axios.get<NotificationFeed>(`/api/notifications?view=${view}&cursor=${feed.nextCursor}`);
+      const response = await api.get<NotificationFeed>(`/api/notifications?view=${view}&cursor=${feed.nextCursor}`);
       if (request !== requestNumber.current) return;
       setFeed((previous) => ({
         view,
@@ -113,7 +112,7 @@ const NotificationsCenter = ({ initialFeed, initialView, userId }: {
     setIsLoading(false);
     let saved = false;
     try {
-      const response = await axios.patch<{ updated: number }>("/api/notifications", id ? { ids: [id] } : { all: true, before });
+      const response = await api.patch<{ updated: number }>("/api/notifications", id ? { ids: [id] } : { all: true, before });
       requestNumber.current += 1;
       setIsLoading(false);
       const updated = response.data.updated;

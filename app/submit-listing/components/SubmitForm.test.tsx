@@ -5,11 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SubmitForm from "./SubmitForm";
 import { emptyDraftPayload, type ListingDraftDTO } from "@/domain/schemas/listing-draft";
 import { expectDescribedVehicleFields } from "@/app/test/vehicle-field-limits";
+import { ApiRequestError } from "@/app/hooks/api-client";
 
 const mocks = vi.hoisted(() => ({ post: vi.fn(), patch: vi.fn(), push: vi.fn(), refresh: vi.fn() }));
-vi.mock("axios", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("axios")>();
-  return { ...actual, default: { ...actual.default, post: mocks.post, patch: mocks.patch } };
+vi.mock("@/app/hooks/api-client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/app/hooks/api-client")>();
+  return { ...actual, api: { ...actual.api, post: mocks.post, patch: mocks.patch } };
 });
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push, refresh: mocks.refresh }) }));
 vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
@@ -109,7 +110,7 @@ describe("guided vehicle submission", () => {
   it("preserves unsaved edits and offers reload when Submission retry encounters a genuine revision conflict", async () => {
     const guidance = "This draft changed in another tab or device. Reload to see the latest saved version before editing again.";
     mocks.post.mockRejectedValueOnce(new Error("Connection lost"));
-    mocks.post.mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: { error: guidance } } });
+    mocks.post.mockRejectedValueOnce(new ApiRequestError("Request failed", { status: 409, data: { error: guidance } }));
     render(<SubmitForm emailVerified initialDraft={reviewedDraft} />);
     await next("Submit Listing");
     await next("Edit Details");

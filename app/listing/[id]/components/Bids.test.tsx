@@ -7,15 +7,16 @@ import { auctionNow, makeBid, makePublicListing as makeListing } from "@/app/tes
 import Bids from "./Bids";
 
 const mocks = vi.hoisted(() => ({ post: vi.fn(), recordView: vi.fn<(...args: unknown[]) => Promise<unknown>>(() => Promise.resolve({ data: {} })), refresh: vi.fn() }));
-vi.mock("axios", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("axios")>();
+vi.mock("@/app/hooks/api-client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/app/hooks/api-client")>();
   // The listing page records a view on mount; keep it out of the requests under test.
   const post = (url: string, ...rest: unknown[]) => url === "/api/listing-view" ? mocks.recordView(url, ...rest) : mocks.post(url, ...rest);
-  return { ...actual, default: { ...actual.default, post } };
+  return { ...actual, api: { ...actual.api, post } };
 });
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
 vi.mock("react-hot-toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 import { installFakeRealtime } from "@/server/realtime/testing";
+import { ApiRequestError } from "@/app/hooks/api-client";
 
 let uninstallRealtime = () => {};
 beforeEach(() => { uninstallRealtime = installFakeRealtime().uninstall; });
@@ -157,7 +158,7 @@ describe("bid review", () => {
     { status: 401, error: "Please sign in", why: "sign-in" },
     { status: 409, error: "This auction is not open for bidding", why: "Auction not open" },
   ])("shows a rejected bid's error and lets the bidder change the amount ($why)", async ({ status, error }) => {
-    mocks.post.mockRejectedValueOnce({ isAxiosError: true, response: { status, data: { error } } });
+    mocks.post.mockRejectedValueOnce(new ApiRequestError("Request failed", { status, data: { error } }));
     render(view());
     const input = await reviewBid();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirm Bid of $12,000" })); });
@@ -170,7 +171,7 @@ describe("bid review", () => {
   });
 
   it("uses a new key for a new confirmation after a definitive rejection", async () => {
-    mocks.post.mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: { error: "Auction changed" } } });
+    mocks.post.mockRejectedValueOnce(new ApiRequestError("Request failed", { status: 409, data: { error: "Auction changed" } }));
     render(view());
     await reviewBid();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirm Bid of $12,000" })); });
@@ -273,7 +274,7 @@ describe("bid review", () => {
   });
 
   it("recovers a rejected confirmation with the amount preserved and a fresh auction request", async () => {
-    mocks.post.mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: { error: "The auction changed; please try again" } } });
+    mocks.post.mockRejectedValueOnce(new ApiRequestError("Request failed", { status: 409, data: { error: "The auction changed; please try again" } }));
     render(view());
     const input = await reviewBid();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirm Bid of $12,000" })); });

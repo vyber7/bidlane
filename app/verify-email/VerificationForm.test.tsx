@@ -3,8 +3,9 @@ import { StrictMode } from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ post: vi.fn() }));
-vi.mock("axios", async (importOriginal) => { const actual = await importOriginal<typeof import("axios")>(); return { ...actual, default: { ...actual.default, post: mocks.post } }; });
+vi.mock("@/app/hooks/api-client", async (importOriginal) => { const actual = await importOriginal<typeof import("@/app/hooks/api-client")>(); return { ...actual, api: { ...actual.api, post: mocks.post } }; });
 import VerificationForm from "./VerificationForm";
+import { ApiRequestError } from "@/app/hooks/api-client";
 beforeEach(() => { vi.clearAllMocks(); window.history.replaceState(null, "", `/verify-email#token=${"a".repeat(64)}`); });
 afterEach(cleanup);
 describe("verification link", () => {
@@ -17,7 +18,7 @@ describe("verification link", () => {
     expect(screen.getByRole("status").textContent).toContain("confirmed access");
   });
   it("preserves the token for retry if the server fails", async () => {
-    mocks.post.mockRejectedValueOnce({ isAxiosError: true, response: { data: { error: "Expired link" } } });
+    mocks.post.mockRejectedValueOnce(new ApiRequestError("Request failed", { status: 400, data: { error: "Expired link" } }));
     render(<VerificationForm />);
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Verify Email Address" })); });
     expect(screen.getByRole("alert").textContent).toBe("Expired link");

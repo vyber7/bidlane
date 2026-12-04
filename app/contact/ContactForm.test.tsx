@@ -2,11 +2,12 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ post: vi.fn() }));
-vi.mock("axios", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("axios")>();
-  return { ...actual, default: { ...actual.default, post: mocks.post } };
+vi.mock("@/app/hooks/api-client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/app/hooks/api-client")>();
+  return { ...actual, api: { ...actual.api, post: mocks.post } };
 });
 import ContactForm from "./ContactForm";
+import { ApiRequestError } from "@/app/hooks/api-client";
 function fill() {
   fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Alex" } });
   fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "alex@example.com" } });
@@ -34,7 +35,7 @@ describe("contact form", () => {
     expect(screen.getByLabelText("Message")).toHaveProperty("value", "");
   });
   it("preserves all fields after a failed request and retries with the same submission ID", async () => {
-    mocks.post.mockRejectedValueOnce({ isAxiosError: true, response: { data: { error: "Please wait before trying again." } } });
+    mocks.post.mockRejectedValueOnce(new ApiRequestError("Request failed", { status: 400, data: { error: "Please wait before trying again." } }));
     const { container } = render(<ContactForm />); fill();
     await act(async () => { fireEvent.submit(container.querySelector("form")!); });
     expect(screen.getByRole("alert").textContent).toContain("Please wait");

@@ -7,14 +7,15 @@ import { makeComment, makePublicListing as makeListing } from "@/app/test/auctio
 import Comments from "./Comments";
 
 const mocks = vi.hoisted(() => ({ post: vi.fn(), refresh: vi.fn() }));
-vi.mock("axios", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("axios")>();
+vi.mock("@/app/hooks/api-client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/app/hooks/api-client")>();
   // The Auction view sends its own requests, such as Finalization; keep them out of the requests under test.
   const post = (url: string, ...rest: unknown[]) => url === "/api/comments" ? mocks.post(url, ...rest) : Promise.resolve({ data: {} });
-  return { ...actual, default: { ...actual.default, post } };
+  return { ...actual, api: { ...actual.api, post } };
 });
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
 import { installFakeRealtime, type FakeRealtime } from "@/server/realtime/testing";
+import { ApiRequestError } from "@/app/hooks/api-client";
 
 const listing = makeListing();
 const posted = makeComment({ id: "comment-9", listingId: listing.id, body: "Any rust underneath?" });
@@ -38,8 +39,8 @@ async function postComment(text = "Any rust underneath?") {
   await act(async () => { fireEvent.submit(field().closest("form")!); });
 }
 const shownComments = () => screen.queryAllByText("Any rust underneath?").filter((node) => node.tagName !== "TEXTAREA");
-const timeout = () => ({ isAxiosError: true, code: "ECONNABORTED", message: "timeout of 0ms exceeded" });
-const refusal = (status: number, error: string) => ({ isAxiosError: true, response: { status, data: { error } } });
+const timeout = () => new ApiRequestError("The request did not complete.");
+const refusal = (status: number, error: string) => new ApiRequestError("Request failed", { status, data: { error } });
 
 describe("posting a comment", () => {
   it("posts the comment under an Idempotency-Key, clears the field and confirms it", async () => {

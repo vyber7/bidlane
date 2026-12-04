@@ -160,6 +160,8 @@ export default defineConfig([
     "next-env.d.ts",
     "prisma/v8/contract.d.ts",
     // Agent skills are copied in from installed packages by `prisma skills sync`.
+    // .agents/skills holds the only copy; the other agents' skills folders are
+    // symlinks to it, so sync writes through them to the same files.
     ".agents/skills/**",
     ".claude/skills/**",
     ".cursor/skills/**",

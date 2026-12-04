@@ -1,9 +1,8 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
-import axios from "axios";
+import { api, getApiErrorMessage } from "@/app/hooks/api-client";
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_SIZE_LABEL, uploadAccept, type UploadKind } from "@/domain/uploads/upload-policy";
-import { getApiErrorMessage } from "@/server/platform/api-error";
 
 export default function AuthorizedUploadButton({ kind, listingId, maxFiles = 1, disabled, className, children, onUpload, onUploadingChange }: {
   kind: UploadKind;
@@ -33,7 +32,7 @@ export default function AuthorizedUploadButton({ kind, listingId, maxFiles = 1, 
           const body = new FormData();
           body.set("file", file); body.set("kind", kind);
           if (listingId) body.set("listingId", listingId);
-          const { data } = await axios.post<{ url: string }>("/api/uploads", body);
+          const { data } = await api.post<{ url: string }>("/api/uploads", body);
           await onUpload(data.url);
         }
       } catch (error) { setError(getApiErrorMessage(error, "Couldn’t upload the file. Check your connection and try again.")); }

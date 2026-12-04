@@ -6,12 +6,13 @@ import { makePublicListing as makeListing } from "@/app/test/auction-fixtures";
 import WatchAuctionButton from "./WatchAuctionButton";
 
 const mocks = vi.hoisted(() => ({ post: vi.fn(), error: vi.fn() }));
-vi.mock("axios", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("axios")>();
-  return { ...actual, default: { ...actual.default, post: mocks.post } };
+vi.mock("@/app/hooks/api-client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/app/hooks/api-client")>();
+  return { ...actual, api: { ...actual.api, post: mocks.post } };
 });
 vi.mock("react-hot-toast", () => ({ default: { error: mocks.error } }));
 import { installFakeRealtime, type FakeRealtime } from "@/server/realtime/testing";
+import { ApiRequestError } from "@/app/hooks/api-client";
 
 let realtime: FakeRealtime;
 beforeEach(() => { vi.clearAllMocks(); realtime = installFakeRealtime(); });
@@ -26,7 +27,7 @@ describe("homepage watch action", () => {
     expect(mocks.post).toHaveBeenCalledWith("/api/update-watchlist", { listingId: listing.id, watching: true });
     expect(screen.getByRole("button", { name: "Watching" }).getAttribute("aria-pressed")).toBe("true");
 
-    mocks.post.mockRejectedValueOnce({ isAxiosError: true, response: { data: { error: "Please try again" } } });
+    mocks.post.mockRejectedValueOnce(new ApiRequestError("Request failed", { status: 400, data: { error: "Please try again" } }));
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Watching" })));
     expect(screen.getByRole("button", { name: "Watching" }).getAttribute("aria-pressed")).toBe("true");
     expect(mocks.error).toHaveBeenCalledWith("Please try again");

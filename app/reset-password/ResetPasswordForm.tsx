@@ -1,5 +1,5 @@
 "use client";
-import axios from "axios";
+import { api, getApiErrorMessage } from "@/app/hooks/api-client";
 import Link from "next/link";
 import { signOut } from "next-auth/react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -18,7 +18,6 @@ function passwordErrors(password: string, confirmPassword: string): FieldErrors 
 }
 
 const inputClass = "mt-2 block w-full rounded-xl border border-slate-300 px-4 py-3 hover:border-slate-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-500 aria-[invalid=true]:border-rose-600";
-import { getApiErrorMessage } from "@/server/platform/api-error";
 
 export default function ResetPasswordForm() {
   const [token, setToken] = useState<string | null>(null);
@@ -62,7 +61,7 @@ export default function ResetPasswordForm() {
         if (!parsed.success) { setError(parsed.error.issues[0].message); return; }
         busy.current = true; setSending(true);
         try {
-          await axios.post("/api/reset-password", parsed.data);
+          await api.post("/api/reset-password", parsed.data);
           setDone(true); setToken(null); setPassword(""); setConfirmPassword("");
           // Clear this browser’s cookie/session cache too; all other cookies
           // are rejected server-side by their revoked session version.

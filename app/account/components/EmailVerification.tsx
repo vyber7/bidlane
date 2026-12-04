@@ -1,9 +1,8 @@
 "use client";
 
-import axios from "axios";
+import { api, getApiErrorMessage } from "@/app/hooks/api-client";
 import { useEffect, useRef, useState } from "react";
 import { FiLoader } from "react-icons/fi";
-import { getApiErrorMessage } from "@/server/platform/api-error";
 
 export default function EmailVerification({ verified }: { verified: boolean }) {
   const [confirmed, setConfirmed] = useState(false);
@@ -30,7 +29,7 @@ export default function EmailVerification({ verified }: { verified: boolean }) {
     setMessage("");
     setError("");
     try {
-      const response = await axios.post("/api/account/verify-email");
+      const response = await api.post<{ verified?: true; sent?: true }>("/api/account/verify-email");
       if (response.data.verified) {
         focusHeading.current = document.activeElement === sendButton.current;
         setConfirmed(true);

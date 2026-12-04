@@ -1,9 +1,8 @@
 "use client";
 
 import LocalTime from "@/app/components/LocalTime";
-import { getApiErrorMessage } from "@/server/platform/api-error";
 
-import axios from "axios";
+import { api, getApiErrorMessage } from "@/app/hooks/api-client";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useRef, useState } from "react";
@@ -104,7 +103,7 @@ const ProfileEditor = ({ user }: { user: ProfileUser }) => {
     setSaving(true);
     setFieldError(null);
     try {
-      await axios.patch("/api/account/profile", { name: cleanName, image: cleanImage });
+      await api.patch("/api/account/profile", { name: cleanName, image: cleanImage });
       setSaved({ name: cleanName, image: cleanImage });
       setName(cleanName);
       setEditing(false);

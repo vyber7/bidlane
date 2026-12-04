@@ -2,8 +2,9 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ remove: vi.fn() }));
-vi.mock("axios", async (importOriginal) => { const actual = await importOriginal<typeof import("axios")>(); return { ...actual, default: { ...actual.default, delete: mocks.remove } }; });
+vi.mock("@/app/hooks/api-client", async (importOriginal) => { const actual = await importOriginal<typeof import("@/app/hooks/api-client")>(); return { ...actual, api: { ...actual.api, delete: mocks.remove } }; });
 import ListingDrafts from "./ListingDrafts";
+import { ApiRequestError } from "@/app/hooks/api-client";
 const draft = { id: "draft-one", revision: 3, title: "2020 Porsche 911", photoCount: 4, updatedAt: "2026-11-03T12:00:00Z" };
 beforeEach(() => { vi.clearAllMocks(); }); afterEach(cleanup);
 
@@ -29,7 +30,7 @@ describe("saved draft management", () => {
     const { dialog } = openDeleteDialog();
     expect(mocks.remove).not.toHaveBeenCalled();
     await act(async () => { fireEvent.click(dialog.getByRole("button", { name: "Delete Draft" })); });
-    expect(mocks.remove).toHaveBeenCalledWith("/api/listing-drafts/draft-one", { data: { revision: 3 } }); expect(screen.queryByText(draft.title)).toBeNull();
+    expect(mocks.remove).toHaveBeenCalledWith("/api/listing-drafts/draft-one", { revision: 3 }); expect(screen.queryByText(draft.title)).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole("link", { name: "Start a New Draft" }));
     expect(screen.getByRole("status").textContent).toBe("Draft deleted.");
   });
@@ -43,7 +44,7 @@ describe("saved draft management", () => {
     expect(mocks.remove).not.toHaveBeenCalled();
   });
   it("keeps a draft visible when deletion conflicts with another device’s save", async () => {
-    mocks.remove.mockRejectedValueOnce({ isAxiosError: true, response: { data: { error: "Draft changed" } } }); render(<ListingDrafts drafts={[draft]} />);
+    mocks.remove.mockRejectedValueOnce(new ApiRequestError("Request failed", { status: 400, data: { error: "Draft changed" } })); render(<ListingDrafts drafts={[draft]} />);
     const { dialog } = openDeleteDialog();
     await act(async () => { fireEvent.click(dialog.getByRole("button", { name: "Delete Draft" })); });
     expect(screen.getByRole("heading", { name: draft.title })).toBeDefined();
