@@ -84,6 +84,22 @@ function comment(document: Document) {
       : null,
   };
 }
+const commentProjection = {
+  body: 1,
+  image: 1,
+  createdAt: 1,
+  listingId: 1,
+  userId: 1,
+};
+const authorLookup = {
+  $lookup: {
+    from: "User",
+    localField: "userId",
+    foreignField: "_id",
+    pipeline: [{ $project: { _id: 0, name: 1 } }],
+    as: "author",
+  },
+};
 export function engagementRepositories(database: Db, session?: ClientSession) {
   const listings = database.collection<ListingDocument>("Listing");
   const users = database.collection<UserDocument>("User");
@@ -97,6 +113,8 @@ export function engagementRepositories(database: Db, session?: ClientSession) {
           userId: string;
           body: string;
           image?: string | null;
+          /** The author's write key, which makes a retried post idempotent. */
+          key?: string;
         },
         now: Date,
       ) {
@@ -113,11 +131,29 @@ export function engagementRepositories(database: Db, session?: ClientSession) {
           body: data.body,
           image: data.image ?? null,
           createdAt: now,
+          // Only keyed comments carry the field, so the unique (author, key)
+          // index, which covers documents that have a key, ignores the rest.
+          ...(data.key === undefined ? {} : { key: data.key }),
         };
         await comments.insertOne(document, options);
         // This is a foreign-key relation; the unrelated commentsIds and
         // commenterIds arrays were never changed by Prisma's comments.connect.
         return comment({ ...document, author: [author] });
+      },
+      /** The author's comment posted under a write key, or null. */
+      async findByKey(userId: string, key: string) {
+        const [document] = await comments
+          .aggregate(
+            [
+              { $match: { userId: new ObjectId(userId), key } },
+              { $limit: 1 },
+              { $project: commentProjection },
+              authorLookup,
+            ],
+            options,
+          )
+          .toArray();
+        return document ? comment(document) : null;
       },
       async list(listingId: string) {
         if (!ObjectId.isValid(listingId)) return [];
@@ -127,24 +163,8 @@ export function engagementRepositories(database: Db, session?: ClientSession) {
               [
                 { $match: { listingId: new ObjectId(listingId) } },
                 { $sort: { createdAt: -1 } },
-                {
-                  $project: {
-                    body: 1,
-                    image: 1,
-                    createdAt: 1,
-                    listingId: 1,
-                    userId: 1,
-                  },
-                },
-                {
-                  $lookup: {
-                    from: "User",
-                    localField: "userId",
-                    foreignField: "_id",
-                    pipeline: [{ $project: { _id: 0, name: 1 } }],
-                    as: "author",
-                  },
-                },
+                { $project: commentProjection },
+                authorLookup,
               ],
               options,
             )

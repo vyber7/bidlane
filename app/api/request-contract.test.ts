@@ -56,7 +56,7 @@ const endpoints: Record<string, Endpoint> = {
   "POST auction-finalize": write("none", { listingId }),
   "POST auction-start": write("user", { listingId, startingBid: 0, bidIncrement: 10, endTime: "2099-01-01T00:00:00.000Z" }),
   "GET cloudinary-images": read("none", `?folder=listing-${listingId}`),
-  "POST comments": write("user", { listingId, comment: "Great car" }),
+  "POST comments": write("user", { listingId, comment: "Great car" }, { "Idempotency-Key": "contract-test-key-0002" }),
   "POST contact": {
     ...write("none", { name: "Driver", email: "driver@example.com", topic: "General question", message: "Hello", submissionId: saveKey }),
     private: true,

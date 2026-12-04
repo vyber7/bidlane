@@ -1,5 +1,7 @@
 import { getNativeRepositories } from "@/server/platform/native-repositories";
+import type { NativeRepositories } from "@/prisma/native/repositories";
 import { runCommandTransaction } from "@/server/platform/command-transaction";
+import { runKeyedWrite } from "@/server/platform/keyed-write";
 import { type AbuseLimitRejection, checkAbuseLimit } from "@/server/quotas/abuse-limits";
 import { type AssetRejection, checkOwnedAssets } from "@/server/uploads/uploaded-assets";
 import { canViewListing } from "@/domain/listing/listing-capabilities";
@@ -29,9 +31,13 @@ export interface CommentRequest {
   body: string;
   /** An uploaded image, which must belong to the author for this Listing. */
   image?: string;
+  /** The client's Idempotency-Key, scoped to the author. */
+  key: string;
 }
 
 export type CommentRejection =
+  /** The author already posted a different comment under this key. */
+  | "key-reused"
   | "not-found"
   /** The Listing isn't public, or left public view before the comment committed. */
   | "not-public"
@@ -39,43 +45,60 @@ export type CommentRejection =
   | "busy";
 
 export type CommentOutcome =
-  | { ok: true; comment: CommentEvent }
+  /** `replayed` when the key names a comment that already committed, which is returned as stored. */
+  | { ok: true; replayed: boolean; comment: CommentEvent }
   | { ok: false; reason: CommentRejection }
   | ({ ok: false } & AbuseLimitRejection);
 
+type StoredComment = { createdAt: Date } & Omit<CommentEvent, "createdAt">;
+
+type CommentRefusal = { reason: CommentRejection } | AbuseLimitRejection;
+
 export async function postComment(request: CommentRequest, now: () => Date = () => new Date()): Promise<CommentOutcome> {
-  const { author, listingId, body, image } = request;
-  const quota = await checkAbuseLimit("comment", author.id);
-  if (!quota.ok) return quota;
-
-  const outcome = await runCommandTransaction(async (tx) => {
-    const listing = await tx.engagement.find(listingId);
-    if (!listing) return { ok: false, reason: "not-found" } as const;
-    if (!isPublicListing(listing)) return { ok: false, reason: "not-public" } as const;
-    if (image) {
-      const assets = await checkOwnedAssets({ userId: author.id, kind: "PHOTO", urls: [image], listingId });
-      if (!assets.ok) return assets;
-    }
-
-    const createdAt = now();
-    // Touch first: it only matches a public Listing, so approval changing
-    // while this transaction runs rejects the comment before it is written.
-    const touched = await tx.engagement.touchComment(listingId, createdAt);
-    if (touched.count !== 1) return { ok: false, reason: "not-public" } as const;
-    const comment = await tx.comments.create({ listingId, userId: author.id, body, image }, createdAt);
-    const notificationUsers = await saveNotifications(tx, commentNotifications(listing, comment, author.id));
-    return { ok: true, comment, notificationUsers } as const;
-  }, {
+  const { author, listingId, body, image, key } = request;
+  const outcome = await runKeyedWrite<StoredComment, { comment: StoredComment }, { comment: StoredComment; notificationUsers: string[] }, CommentRefusal>({
+    findPrevious: (tx) => tx.comments.findByKey(author.id, key),
+    // A committed comment is confirmed as stored, even if the Listing has
+    // since left public view.
+    compare: (previous) => previous.listingId !== listingId || previous.body !== body || previous.image !== (image ?? null)
+      ? { ok: false, reason: "key-reused" }
+      : { ok: true, comment: previous },
+    // The comment quota is charged once per request and never for a replay.
+    admit: () => checkAbuseLimit("comment", author.id).then((quota) => quota.ok ? null : quota),
+    write: (tx) => writeComment(tx, request, now),
     afterCommit: ({ comment, notificationUsers }) => publish("comment.realtime_update_failed", [
       { channel: listingChannel(listingId), event: "new-comment", payload: serializeComment(comment) },
       ...notificationsChanged(notificationUsers),
     ], { listingId }),
   });
   if (!outcome.ok) return outcome;
-  return { ok: true, comment: serializeComment(outcome.comment) };
+  return { ok: true, replayed: outcome.replayed, comment: serializeComment(outcome.comment) };
 }
 
-const serializeComment = (comment: { createdAt: Date } & Omit<CommentEvent, "createdAt">): CommentEvent => ({ ...comment, createdAt: comment.createdAt.toISOString() });
+async function writeComment(
+  tx: NativeRepositories,
+  { author, listingId, body, image, key }: CommentRequest,
+  now: () => Date,
+) {
+  const listing = await tx.engagement.find(listingId);
+  if (!listing) return { ok: false, reason: "not-found" } as const;
+  if (!isPublicListing(listing)) return { ok: false, reason: "not-public" } as const;
+  if (image) {
+    const assets = await checkOwnedAssets({ userId: author.id, kind: "PHOTO", urls: [image], listingId });
+    if (!assets.ok) return assets;
+  }
+
+  const createdAt = now();
+  // Touch first: it only matches a public Listing, so approval changing
+  // while this transaction runs rejects the comment before it is written.
+  const touched = await tx.engagement.touchComment(listingId, createdAt);
+  if (touched.count !== 1) return { ok: false, reason: "not-public" } as const;
+  const comment = await tx.comments.create({ listingId, userId: author.id, body, image, key }, createdAt);
+  const notificationUsers = await saveNotifications(tx, commentNotifications(listing, comment, author.id));
+  return { ok: true, comment, notificationUsers } as const;
+}
+
+const serializeComment = (comment: StoredComment): CommentEvent => ({ ...comment, createdAt: comment.createdAt.toISOString() });
 
 // ---------------------------------------------------------------------------
 // Watch or unwatch a Listing
