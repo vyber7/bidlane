@@ -88,6 +88,16 @@ describe("following Real-time updates", () => {
     expect(tab(/Past Bids 1/)).toBeDefined();
   });
 
+  it("keeps an Auction past its deadline under Active Bids until its Result is recorded", () => {
+    const closing = buildBidSummaries([{
+      id: "bid", listingId: "closing", userId: "buyer", amount: 12000, createdAt: new Date(now - 60_000),
+      listing: makeListing({ id: "closing", currentBid: 12000, highestBidderId: "buyer", auctionEndsAt: new Date(now - 1000) }),
+    }], "buyer");
+    render(<BidsAndWinsDashboard bids={closing} currentUserId="buyer" />);
+    expect(tab(/Active Bids 1/)).toBeDefined();
+    expect(tab(/Past Bids 0/)).toBeDefined();
+  });
+
   it("keeps an Auction under Active Bids when someone outbids me, and shows me as outbid", () => {
     render(<BidsAndWinsDashboard bids={leading()} currentUserId="buyer" />);
     act(() => realtime.deliver("listing:active", "new-bid", {

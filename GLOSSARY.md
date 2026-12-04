@@ -35,6 +35,10 @@ The phase of an ended Auction whose highest bid met any Reserve.
 The phase of an ended Auction that received no bids or whose highest bid did not meet the Reserve.
 _Avoid_: Failed, reserve not met (that is only one of the two reasons)
 
+**Auction group**:
+Where a list files an Auction: Upcoming, Live (Open or Closing) or Results (Sold or Unsold). Worked out from the stored Auction alone; it never depends on the clock.
+_Avoid_: Bucket, tab (the homepage's tabs include No Reserve, which is not an Auction group)
+
 **Result**:
 The recorded outcome of Finalization: sold or reserve not met.
 

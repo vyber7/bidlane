@@ -1,8 +1,7 @@
 "use client";
 
 import type { PublicListing } from "@/domain/listing/listing-codec";
-import { auctionPhase, type AuctionPhase } from "@/domain/auction/auction-lifecycle";
-import { auctionGroup, type AuctionGroup } from "@/domain/listing/listing-capabilities";
+import { auctionGroup, auctionPhase, type AuctionGroup, type AuctionPhase } from "@/domain/auction/auction-lifecycle";
 import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import type { BidWithAuthor, CommentWithAuthor } from "@/domain/types";
@@ -37,7 +36,7 @@ export default function useAuction<T extends PublicListing>(
   const showsActivity = bids !== emptyBids || comments !== emptyComments;
 
   const subscribe = useCallback(
-    (onChange: () => void) => view.subscribe(onChange, { refresh, showsActivity }),
+    (onChange: () => void) => view.subscribe(onChange, { refresh, showsActivity, requestsFinalization: true }),
     [view, refresh, showsActivity],
   );
   // Hydration must render what the server did, even if the shared view has
@@ -89,8 +88,14 @@ export interface FiledAuction<T extends PublicListing> {
  * files each Listing by its Auction group. It follows every Listing in the
  * list, including those a filter hides, so a Listing can move into view as
  * well as out of it. The rows read the same views.
+ *
+ * Pass `requestsFinalization: false` to follow the Listings without asking
+ * for Finalization, when cards that show them ask for it themselves.
  */
-export function useAuctionViews<T extends PublicListing>(listings: readonly T[]) {
+export function useAuctionViews<T extends PublicListing>(
+  listings: readonly T[],
+  { requestsFinalization = true }: { requestsFinalization?: boolean } = {},
+) {
   const { refresh } = useRouter();
   const ids = listings.map((listing) => listing.id).join("\n");
   // The views change only when the Listings in the list do, not on every new array.
@@ -98,9 +103,9 @@ export function useAuctionViews<T extends PublicListing>(listings: readonly T[])
   const views = useMemo(() => listings.map(auctionView), [ids]);
 
   const subscribe = useCallback((onChange: () => void) => {
-    const stops = views.map((view) => view.subscribe(onChange, { refresh, showsActivity: false }));
+    const stops = views.map((view) => view.subscribe(onChange, { refresh, showsActivity: false, requestsFinalization }));
     return () => stops.forEach((stop) => stop());
-  }, [views, refresh]);
+  }, [views, refresh, requestsFinalization]);
   const cache = useRef<AuctionViewSnapshot[]>([]);
   const getSnapshot = useCallback(() => {
     const next = views.map((view) => view.getSnapshot());
@@ -114,12 +119,14 @@ export function useAuctionViews<T extends PublicListing>(listings: readonly T[])
     listings.forEach((listing) => auctionView(listing).receive(listing));
   }, [listings]);
 
-  const byId = new Map(views.map((view, index) => [view.listingId, snapshots[index]?.auction]));
-  /** A Listing in `listings` with its shared Auction view applied, and the group it is filed under. */
-  return (listing: T): FiledAuction<T> => {
-    const auction = byId.get(listing.id);
-    const current = auction ? { ...listing, ...auction } : listing;
-    // Auction groups do not depend on the clock: a Closing Auction is filed under Live.
-    return { listing: current, group: auctionGroup(auctionPhase(current, Date.now())) };
-  };
+  // Changes only when a view does, so callers can memoise what they derive from it.
+  return useMemo(() => {
+    const byId = new Map(views.map((view, index) => [view.listingId, snapshots[index]?.auction]));
+    /** A Listing with its shared Auction view applied, if it is in `listings`, and the group it is filed under. */
+    return (listing: T): FiledAuction<T> => {
+      const auction = byId.get(listing.id);
+      const current = auction ? { ...listing, ...auction } : listing;
+      return { listing: current, group: auctionGroup(current) };
+    };
+  }, [views, snapshots]);
 }

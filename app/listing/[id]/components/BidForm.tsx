@@ -82,7 +82,7 @@ export default function BidForm({ emailVerified = false }: { emailVerified?: boo
     }
   }
 
-  if (display.bucket !== "live" && !uncertain && acceptedAmount === null) return null;
+  if (display.group !== "live" && !uncertain && acceptedAmount === null) return null;
 
   return (
     <div className="mt-3 space-y-4">

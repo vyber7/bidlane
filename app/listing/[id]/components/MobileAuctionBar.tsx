@@ -8,7 +8,7 @@ import { formatPrice } from "@/domain/utils/format";
 export default function MobileAuctionBar() {
   const { listing, timeLeft, display } = useAuctionView();
   const bar = useRef<HTMLElement>(null);
-  const shown = display.bucket === "live";
+  const shown = display.group === "live";
 
   // Keep focused elements and anchor targets clear of the sticky bar: the
   // document's bottom scroll padding reads its measured height.

@@ -36,6 +36,12 @@ export interface AuctionViewConsumer {
   refresh: () => void;
   /** Whether this consumer shows bids and comments, so new comments matter to it. */
   showsActivity: boolean;
+  /**
+   * Whether this consumer asks for Finalization once the Auction is Closing.
+   * A consumer that only files the Auction follows it without asking: the
+   * cron finalizes it anyway, and asking only speeds up what a viewer sees.
+   */
+  requestsFinalization: boolean;
 }
 
 const auctionKeys = [
@@ -117,9 +123,9 @@ function cancelRefresh(view: AuctionView) {
 /**
  * One Listing's Auction as this page knows it: the latest data merged from
  * server snapshots, Real-time updates and bid responses. It holds the
- * Listing's one Real-time subscription and asks for Finalization once per
- * deadline while the Auction is Closing. Every component showing the Listing
- * reads the same view.
+ * Listing's one Real-time subscription and, while a consumer requests it,
+ * asks for Finalization once per deadline while the Auction is Closing.
+ * Every component showing the Listing reads the same view.
  */
 export class AuctionView {
   private snapshot: AuctionViewSnapshot;
@@ -150,6 +156,7 @@ export class AuctionView {
     return () => {
       this.consumers.delete(listener);
       if (!this.consumers.size) this.release();
+      else this.followClock();
     };
   }
 
@@ -256,10 +263,15 @@ export class AuctionView {
     return auction.auctionEndsAt ? new Date(auction.auctionEndsAt).toISOString() : "";
   }
 
-  /** Watches the page clock while the Auction can reach its deadline. */
+  /** Whether any consumer asks for Finalization. */
+  private requestsFinalization() {
+    return [...this.consumers.values()].some((consumer) => consumer.requestsFinalization);
+  }
+
+  /** Watches the page clock while a consumer requests Finalization and the Auction can reach its deadline. */
   private followClock() {
     const { status, auctionEndsAt } = this.snapshot.auction;
-    const ticking = this.consumers.size > 0 && status === "LIVE" && auctionEndsAt !== null;
+    const ticking = this.requestsFinalization() && status === "LIVE" && auctionEndsAt !== null;
     if (ticking) this.stopClock ??= subscribeClock(() => this.checkFinalization());
     else {
       this.stopClock?.();
@@ -268,7 +280,7 @@ export class AuctionView {
   }
 
   private checkFinalization() {
-    if (!this.consumers.size || auctionPhase(this.snapshot.auction, Date.now()).phase !== "closing") return;
+    if (!this.requestsFinalization() || auctionPhase(this.snapshot.auction, Date.now()).phase !== "closing") return;
     const deadline = this.deadlineId();
     if (this.requested === deadline || this.failed === deadline) return;
     this.requested = deadline;

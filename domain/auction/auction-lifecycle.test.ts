@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MAX_INTEGER } from "@/domain/schemas/common";
 import { auctionNow, makeListing } from "@/app/test/auction-fixtures";
 import {
+  auctionGroup,
   auctionPhase,
   auctionPrice,
   EXTENSION_WINDOW_MS,
@@ -11,6 +12,24 @@ import {
 } from "./auction-lifecycle";
 
 const now = auctionNow.getTime();
+
+describe("auctionGroup", () => {
+  it.each([
+    [{ status: "UPCOMING" }, "upcoming"],
+    [{ status: "LIVE" }, "live"],
+    [{ status: "LIVE", auctionEndsAt: new Date(now - 60000) }, "live"],
+    [{ status: "LIVE", auctionStartsAt: null, auctionEndsAt: null }, "live"],
+    [{ status: "ENDED", result: "SOLD", currentBid: 12000 }, "results"],
+    [{ status: "ENDED", result: "RESERVE_NOT_MET", currentBid: 9000 }, "results"],
+    [{ status: "ENDED", result: "RESERVE_NOT_MET", currentBid: null }, "results"],
+  ] as const)("files %j under %s", (overrides, group) => {
+    expect(auctionGroup(makeListing(overrides))).toBe(group);
+  });
+
+  it("files a Live Auction whose deadline has passed (Closing) under Live", () => {
+    expect(auctionGroup(makeListing({ auctionEndsAt: new Date(0) }))).toBe("live");
+  });
+});
 
 describe("auctionPhase", () => {
   it.each([

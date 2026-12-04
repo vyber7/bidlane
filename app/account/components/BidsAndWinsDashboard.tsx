@@ -12,8 +12,9 @@ import {
   FiClock,
   FiTrendingUp,
 } from "react-icons/fi";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { AuctionBid, BidStanding } from "@/domain/types/account";
+import type { AuctionGroup } from "@/domain/auction/auction-lifecycle";
 import { listingTitle, DEFAULT_VEHICLE_IMAGE } from "@/domain/listing/listing-display";
 import { formatAmount, formatPrice, formatCount } from "@/domain/utils/format";
 import AccountTabs, { updateAccountUrl } from "./AccountTabs";
@@ -22,8 +23,8 @@ import { bidStanding } from "@/domain/account/bid-summaries";
 
 type Tab = "active" | "wins" | "past";
 
-/** A row as shown: the bidder's history, the Auction view and the standing derived from it. */
-type Row = AuctionBid & BidStanding;
+/** A row as shown: the bidder's history, the Auction view, its Auction group and the standing derived from it. */
+type Row = AuctionBid & BidStanding & { group: AuctionGroup };
 
 const BidsAndWinsDashboard = ({ bids: loaded, currentUserId }: { bids: AuctionBid[]; currentUserId: string }) => {
   // Each row follows its Auction's Real-time updates, so an Auction that is
@@ -32,12 +33,9 @@ const BidsAndWinsDashboard = ({ bids: loaded, currentUserId }: { bids: AuctionBi
   // after every update alike.
   const auctions = useMemo(() => loaded.map((bid) => bid.auction), [loaded]);
   const fileAuction = useAuctionViews(auctions);
-  // Read once at mount: a row's group does not depend on the clock (an open
-  // and a Closing Auction are both filed under Live), so this need not tick.
-  const [now] = useState(() => Date.now());
   const bids = loaded.map((bid): Row => {
-    const { listing } = fileAuction(bid.auction);
-    return { ...bid, auction: listing, ...bidStanding(listing, currentUserId, now) };
+    const { listing, group } = fileAuction(bid.auction);
+    return { ...bid, auction: listing, group, ...bidStanding(listing, currentUserId) };
   });
   const active = bids.filter((bid) => bid.group === "live");
   const wins = bids.filter((bid) => bid.completionHref !== null);

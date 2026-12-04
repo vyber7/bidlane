@@ -15,7 +15,7 @@ describe("describeAuction", () => {
     expect(describeAt({ status: "UPCOMING", reservePrice: 20000 }, viewerId)).toEqual({
       headline: "Coming soon",
       tone: "upcoming",
-      bucket: "upcoming",
+      group: "upcoming",
       price: { label: "Starting bid", amount: 10000 },
       timer: "none",
       action: "watch",
@@ -37,7 +37,7 @@ describe("describeAuction", () => {
     expect(describeAt({ currentBid: 12000, reservePrice: 20000 }, viewerId)).toEqual({
       headline: "Live auction",
       tone: "live",
-      bucket: "live",
+      group: "live",
       price: { label: "Current bid", amount: 12000 },
       timer: "countdown",
       action: "place-bid",
@@ -56,7 +56,7 @@ describe("describeAuction", () => {
   ] as const)("explains to buyers and visitors why bidding is blocked (%s)", (_reason, overrides, message) => {
     for (const viewerId of ["buyer", null]) expect(describeAt(overrides, viewerId)).toMatchObject({
       headline: "Live auction",
-      bucket: "live",
+      group: "live",
       timer: "countdown",
       action: null,
       message,
@@ -67,7 +67,7 @@ describe("describeAuction", () => {
     expect(describeAt({ currentBid: 12000, auctionEndsAt: auctionNow, reservePrice: 20000 }, "buyer")).toEqual({
       headline: "Closing",
       tone: "live",
-      bucket: "live",
+      group: "live",
       price: { label: "Current bid", amount: 12000 },
       timer: "closing",
       action: null,
@@ -90,7 +90,7 @@ describe("describeAuction", () => {
     expect(describeAt({ status: "ENDED", result: "SOLD", currentBid: 25000, highestBidderId: "buyer", reservePrice: 20000 }, viewerId)).toEqual({
       headline: "Sold",
       tone: "sold",
-      bucket: "results",
+      group: "results",
       price: { label: "Sold for", amount: 25000 },
       timer: "none",
       action: null,
@@ -108,7 +108,7 @@ describe("describeAuction", () => {
     for (const viewerId of ["seller", "buyer", null]) expect(describeAt({ status: "ENDED", result: "RESERVE_NOT_MET", reservePrice: 20000, ...overrides }, viewerId)).toEqual({
       headline: "Ended",
       tone: "neutral",
-      bucket: "results",
+      group: "results",
       price,
       timer: "none",
       action: null,
@@ -123,7 +123,7 @@ describe("describeAuction", () => {
     expect(describeAuction(makePublicListing({ currentBid: 12000, reservePrice: 20000 }), null, "buyer")).toEqual({
       headline: "Live auction",
       tone: "live",
-      bucket: "live",
+      group: "live",
       price: { label: "Current bid", amount: 12000 },
       timer: "countdown",
       action: null,
