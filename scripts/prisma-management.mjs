@@ -45,17 +45,71 @@ export async function auditDatabase(database) {
   };
 }
 
-export function checkPlan(plan) {
+/**
+ * The operations in a plan that the guard refuses. It permits, on declared
+ * managed collections only: a new collection, a validator on a collection that
+ * has none, and an update to an existing validator that only adds optional
+ * properties (see isOptionalPropertyWidening). Nothing is dropped, converted,
+ * replaced or narrowed, and no index is touched.
+ *
+ * `liveValidators` maps a collection name to the validator the database holds
+ * now ({ jsonSchema, validationLevel, validationAction }). An update is judged
+ * against it, never against the plan's own classification: the planner calls
+ * every validator change "widening", even one that adds a required field.
+ */
+export function checkPlan(plan, liveValidators = {}) {
   if (!Array.isArray(plan?.operations)) throw new Error("Missing migration operations");
   return plan.operations.filter((operation) => {
-    // Permit only additive operations on declared managed collections. No
-    // drop, conversion, replacement, or changes to an existing validator/index.
-    const match = /^(validator|collection)\.([A-Za-z]+)\.(add|create)$/.exec(operation.id ?? "");
-    return !match || managed[match[2]]?.control !== "managed" ||
-      (match[1] === "validator"
-        ? match[3] !== "add" || operation.operationClass !== "widening"
-        : match[3] !== "create" || operation.operationClass !== "additive");
+    const match = /^(validator|collection)\.([A-Za-z]+)\.(add|update|create)$/.exec(operation.id ?? "");
+    if (!match) return true;
+    const [, kind, collection, change] = match;
+    const definition = Object.hasOwn(managed, collection) ? managed[collection] : undefined;
+    if (definition?.control !== "managed") return true;
+    if (kind === "collection") return change !== "create" || operation.operationClass !== "additive";
+    if (operation.operationClass !== "widening") return true;
+    if (change === "add") return false;
+    if (change !== "update") return true;
+    const live = Object.hasOwn(liveValidators, collection) ? liveValidators[collection] : undefined;
+    return !isOptionalPropertyWidening(live, definition.validator);
   }).map((operation) => ({ id: operation.id, operationClass: operation.operationClass }));
+}
+
+/**
+ * True when `next` is `current` plus one or more new optional top-level
+ * properties and nothing else: the same enforcement level and action, the same
+ * required fields, and every existing property and every other schema keyword
+ * unchanged. Such a validator accepts every document the current one does.
+ */
+export function isOptionalPropertyWidening(current, next) {
+  if (!isRecord(current?.jsonSchema) || !isRecord(next?.jsonSchema)) return false;
+  if (current.validationLevel !== next.validationLevel || current.validationAction !== next.validationAction) return false;
+  const { properties: before = {}, required: requiredBefore = [], ...restBefore } = current.jsonSchema;
+  const { properties: after = {}, required: requiredAfter = [], ...restAfter } = next.jsonSchema;
+  if (!isRecord(before) || !isRecord(after) || !Array.isArray(requiredBefore) || !Array.isArray(requiredAfter)) return false;
+  if (!sameJson(restBefore, restAfter) || !sameJson([...requiredBefore].sort(), [...requiredAfter].sort())) return false;
+  if (Object.keys(before).some((name) => !Object.hasOwn(after, name) || !sameJson(before[name], after[name]))) return false;
+  const added = Object.keys(after).filter((name) => !Object.hasOwn(before, name));
+  return added.length > 0 && added.every((name) => !requiredAfter.includes(name));
+}
+
+/** The validator each collection holds now, for checkPlan. Collections without one, or with other operators, are left out. */
+export async function readLiveValidators(database) {
+  const entries = await database.listCollections({}, { nameOnly: false }).toArray();
+  return Object.fromEntries(entries.flatMap(({ name, options }) => {
+    const validator = options?.validator;
+    if (!isRecord(validator) || Object.keys(validator).join() !== "$jsonSchema") return [];
+    return [[name, { jsonSchema: validator.$jsonSchema, validationLevel: options.validationLevel, validationAction: options.validationAction }]];
+  }));
+}
+
+const isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** Deep equality that ignores object key order but not array order. */
+function sameJson(a, b) {
+  const canonical = (value) => Array.isArray(value) ? value.map(canonical)
+    : isRecord(value) ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key])]))
+    : value;
+  return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
 }
 
 // Inspect only the current connection's effective privileges. Do not return
@@ -63,7 +117,7 @@ export function checkPlan(plan) {
 export function checkManagementPermissions(authInfo, databaseName, operations) {
   if (!authInfo?.authenticatedUsers?.length || !Array.isArray(authInfo.authenticatedUserPrivileges)) return { checked: false, missing: [] };
   const required = operations.flatMap(({ id }) => {
-    const match = /^(validator|collection)\.([A-Za-z]+)\.(add|create)$/.exec(id ?? "");
+    const match = /^(validator|collection)\.([A-Za-z]+)\.(add|update|create)$/.exec(id ?? "");
     return match ? [{ collection: match[2], action: match[1] === "validator" ? "collMod" : "createCollection" }] : [];
   });
   const missing = required.filter(({ collection, action }) => !authInfo.authenticatedUserPrivileges.some(({ resource, actions }) =>
@@ -100,7 +154,7 @@ export async function manageDatabase(action, database, url) {
   const audit = await auditDatabase(database);
   const result = await runPrisma(["db", "update", "--dry-run"], url);
   if (result.plan?.destination?.storageHash !== contract.storage.storageHash) throw new Error("Planned contract does not match the audit");
-  const blockedOperations = checkPlan(result.plan);
+  const blockedOperations = checkPlan(result.plan, await readLiveValidators(database));
   let permissions = { checked: false, missing: [] };
   try {
     const status = await database.command({ connectionStatus: 1, showPrivileges: true });

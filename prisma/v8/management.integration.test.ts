@@ -23,6 +23,7 @@ import {
   seedRehearsal,
 } from "../../scripts/prisma-rehearsal.mjs";
 import { listingSchema } from "@/domain/schemas/listing";
+import contract from "./contract.json" with { type: "json" };
 
 const suppliedUrl = process.env.MIGRATION_TEST_DATABASE_URL;
 describe.skipIf(!suppliedUrl)(
@@ -183,6 +184,49 @@ describe.skipIf(!suppliedUrl)(
         ),
       ).toBe(true);
     }, 60_000);
+
+    describe("an existing validator", () => {
+      const contractValidator = (name: string) => {
+        const entries = (contract as { storage: { namespaces: { __unbound__: { entries: { collection: Record<string, { validator: { jsonSchema: { properties: Record<string, unknown> } & Record<string, unknown>; validationLevel: string; validationAction: string } }> } } } } }).storage.namespaces.__unbound__.entries.collection;
+        return structuredClone(entries[name].validator);
+      };
+      const liveValidator = async (name: string) => {
+        const [info] = await connection.database.listCollections({ name }).toArray();
+        return info && "options" in info ? info.options?.validator : undefined;
+      };
+      const installValidator = async (name: string, jsonSchema: Record<string, unknown>) => {
+        await connection.database.command({ collMod: name, validator: { $jsonSchema: jsonSchema }, validationLevel: "strict", validationAction: "error" });
+      };
+
+      it("is widened when the contract only adds optional properties", async () => {
+        expect((await manageDatabase("apply", connection.database, url)).applied).toBe(true);
+        const older = contractValidator("Comment");
+        delete older.jsonSchema.properties.image;
+        await installValidator("Comment", older.jsonSchema);
+
+        const plan = await manageDatabase("plan", connection.database, url);
+        expect(plan.operations.map((operation: { id: string }) => operation.id)).toEqual(["validator.Comment.update"]);
+        expect(plan.blockedOperations).toEqual([]);
+        expect(plan.ready).toBe(true);
+
+        const report = await manageDatabase("apply", connection.database, url);
+        expect(report.applied).toBe(true);
+        expect(await liveValidator("Comment")).toEqual({ $jsonSchema: contractValidator("Comment").jsonSchema });
+        expect((await manageDatabase("plan", connection.database, url)).operations).toEqual([]);
+      }, 120_000);
+
+      it("is not narrowed: an update that removes a property is blocked before DDL", async () => {
+        expect((await manageDatabase("apply", connection.database, url)).applied).toBe(true);
+        const wider = contractValidator("Comment");
+        wider.jsonSchema.properties.legacyNote = { bsonType: "string" };
+        await installValidator("Comment", wider.jsonSchema);
+
+        const report = await manageDatabase("apply", connection.database, url);
+        expect(report.applied).toBe(false);
+        expect(report.blockedOperations).toContainEqual({ id: "validator.Comment.update", operationClass: "widening" });
+        expect(await liveValidator("Comment")).toEqual({ $jsonSchema: wider.jsonSchema });
+      }, 120_000);
+    });
 
     it("updates, signs and verifies without modifying documents or native indexes, then accepts application writes", async () => {
       const names = (await connection.database.listCollections().toArray()).map(
