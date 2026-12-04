@@ -40,6 +40,12 @@ export const watchlistRequestSchema = z.object({
 
 export const MAX_COMMENT_LENGTH = 4000;
 
+/** The Idempotency-Key a comment is retried with, validated like a bid's. */
+export const commentIdempotencyKeySchema = writeKeySchema({
+  missing: "A valid Idempotency-Key header is required to post a comment",
+  malformed: "The comment's Idempotency-Key must contain 16–128 letters, digits, underscores, or hyphens",
+});
+
 export const commentRequestSchema = z.object({
   listingId: listingIdSchema,
   comment: requiredTextSchema("Comment is required").max(MAX_COMMENT_LENGTH, "Comments must be 4,000 characters or fewer"),

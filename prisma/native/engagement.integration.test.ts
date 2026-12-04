@@ -49,6 +49,7 @@ import { listingSchema } from "@/domain/schemas/listing";
 import { toPublicListing } from "@/domain/listing/listing-codec";
 import { TransactionRetryLimitError } from "./transaction-errors";
 import { installServerTransport } from "@/server/realtime/server";
+import { postComment as postCommentCommand } from "@/server/engagement/engagement-commands";
 
 // Real-time updates reach the spy through the event channel's transport,
 // with the same wire arguments Pusher receives.
@@ -58,10 +59,11 @@ installServerTransport({
 });
 
 const image = "https://res.cloudinary.com/demo/image/upload/comment.jpg";
-const request = (body: unknown) =>
+const request = (body: unknown, headers: Record<string, string> = {}) =>
   new Request("http://localhost/api/engagement", {
     method: "POST",
     body: JSON.stringify(body),
+    headers,
   });
 const asUser = <T>(user: AuthUser | null, operation: () => T): T =>
   sessions.run(user ? { user: { email: user.email! } } : null, operation);
@@ -206,7 +208,12 @@ describe.skipIf(!url)(
       });
     const postComment = (actor = buyer, extra = {}) =>
       asUser(actor, () =>
-        comment(request({ listingId, comment: " Great car ", ...extra })),
+        comment(
+          request(
+            { listingId, comment: " Great car ", ...extra },
+            { "Idempotency-Key": crypto.randomUUID() },
+          ),
+        ),
       );
     const postView = (actor: AuthUser | null = buyer) =>
       asUser(actor, () => view(request({ listingId, userId: seller.id })));
@@ -301,6 +308,78 @@ describe.skipIf(!url)(
         "notifications-changed",
         {},
       );
+    });
+
+    describe("posting a comment with a write key", () => {
+      const key = "comment-write-key-0001";
+      const post = (author = buyer, extra: { body?: string; image?: string } = {}) =>
+        postCommentCommand({ author, listingId, body: "Great car", key, ...extra });
+      const count = (collection: string) =>
+        connection.database.collection(collection).countDocuments();
+      const quotaCounts = async () =>
+        (await connection.database.collection("AbuseQuota").find({}).sort({ _id: 1 }).toArray())
+          .map((bucket) => Number(bucket.count));
+
+      it("stores the key on the comment and replays it without writing, notifying, broadcasting or charging again", async () => {
+        const first = await post();
+        expect(first).toMatchObject({ ok: true, replayed: false });
+        if (!first.ok) throw new Error("expected a comment");
+        expect(
+          await connection.database.collection("Comment").findOne({ _id: new ObjectId(first.comment.id) }),
+        ).toMatchObject({ userId: new ObjectId(buyer.id), key });
+        expect(await count("Notification")).toBe(1);
+        const quota = await quotaCounts();
+        const broadcasts = state.trigger.mock.calls.length;
+
+        const replay = await post();
+        expect(replay).toEqual({ ok: true, replayed: true, comment: first.comment });
+        expect(await count("Comment")).toBe(1);
+        expect(await count("Notification")).toBe(1);
+        expect(state.trigger).toHaveBeenCalledTimes(broadcasts);
+        expect(await quotaCounts()).toEqual(quota);
+      });
+
+      it("refuses the same key with a different body or image as key-reused", async () => {
+        expect(await post()).toMatchObject({ ok: true, replayed: false });
+        const ownImage = image.replace("comment.jpg", "buyer.jpg");
+        await repositories.assets.register({
+          id: "photo:buyer", userId: buyer.id, kind: "PHOTO", listingId, url: ownImage, bytes: 100, format: "jpg",
+        });
+        expect(await post(buyer, { body: "Great truck" })).toEqual({ ok: false, reason: "key-reused" });
+        expect(await post(buyer, { image: ownImage })).toEqual({ ok: false, reason: "key-reused" });
+        expect(await count("Comment")).toBe(1);
+      });
+
+      it("keeps the same key from a different author as a separate comment", async () => {
+        const first = await post(buyer);
+        const second = await post(other);
+        expect(second).toMatchObject({ ok: true, replayed: false });
+        if (!first.ok || !second.ok) throw new Error("expected comments");
+        expect(second.comment.id).not.toBe(first.comment.id);
+        expect(await count("Comment")).toBe(2);
+      });
+
+      it("confirms a committed comment on replay after the Listing leaves public view", async () => {
+        const first = await post();
+        await setListing({ status: "UPCOMING", reviewStatus: "PENDING" });
+        expect(await post()).toEqual({ ok: true, replayed: true, comment: first.ok && first.comment });
+      });
+
+      it("ends two racing posts with the same key with one comment, and both succeed", async () => {
+        const outcomes = await Promise.all([post(), post()]);
+        expect(outcomes.map((outcome) => outcome.ok && outcome.replayed).sort()).toEqual([false, true]);
+        expect(outcomes[0]).toMatchObject({ comment: outcomes[0].ok ? outcomes[1].ok && outcomes[1].comment : null });
+        expect(await count("Comment")).toBe(1);
+        expect(await count("Notification")).toBe(1);
+        expect(state.trigger.mock.calls.filter(([, event]) => event === "new-comment")).toHaveLength(1);
+      });
+
+      it("leaves comments without a key unaffected by the key index", async () => {
+        const base = { listingId: new ObjectId(listingId), userId: new ObjectId(buyer.id), body: "Old", image: null, createdAt: new Date("2025-01-01") };
+        await connection.database.collection("Comment").insertMany([{ ...base }, { ...base }]);
+        expect(await post()).toMatchObject({ ok: true, replayed: false });
+        expect(await count("Comment")).toBe(3);
+      });
     });
 
     it("does not alert a seller about their own comment", async () => {

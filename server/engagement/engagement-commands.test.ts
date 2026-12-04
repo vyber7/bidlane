@@ -9,6 +9,7 @@ import { auctionNow, makeListing } from "@/app/test/auction-fixtures";
 const mocks = vi.hoisted(() => ({
   find: vi.fn(),
   createComment: vi.fn(),
+  findComment: vi.fn(),
   touchComment: vi.fn(),
   setWatch: vi.fn(),
   claimView: vi.fn(),
@@ -50,13 +51,14 @@ beforeEach(() => {
   realtime = installFakeRealtime();
   mocks.transaction.mockImplementation(async (work: (tx: unknown) => unknown) => work({
     engagement: { find: mocks.find, touchComment: mocks.touchComment, setWatch: mocks.setWatch, claimView: mocks.claimView, recordSeen: mocks.recordSeen },
-    comments: { create: mocks.createComment },
+    comments: { create: mocks.createComment, findByKey: mocks.findComment },
     notifications: { insertOnce: mocks.insertOnce },
   }));
   mocks.limit.mockResolvedValue({ ok: true });
   mocks.ownedAssets.mockResolvedValue({ ok: true });
   mocks.find.mockResolvedValue(listing);
   mocks.createComment.mockResolvedValue(savedComment);
+  mocks.findComment.mockResolvedValue(null);
   mocks.touchComment.mockResolvedValue({ count: 1 });
   mocks.setWatch.mockResolvedValue({ count: 1 });
   mocks.watchSnapshot.mockResolvedValue({
@@ -66,14 +68,15 @@ beforeEach(() => {
 });
 afterEach(() => realtime.uninstall());
 
-const comment = { author, listingId: listing.id, body: "Great car" };
+const comment = { author, listingId: listing.id, body: "Great car", key: "comment-write-key-0001" };
 
 describe("posting a comment", () => {
   it("saves the comment, notifies the seller and publishes both real-time updates", async () => {
-    await expect(postComment(comment, () => auctionNow)).resolves.toEqual({ ok: true, comment: publicComment });
+    await expect(postComment(comment, () => auctionNow)).resolves.toEqual({ ok: true, replayed: false, comment: publicComment });
 
     expect(mocks.limit).toHaveBeenCalledWith("comment", "buyer");
-    expect(mocks.createComment).toHaveBeenCalledWith({ listingId: listing.id, userId: "buyer", body: "Great car", image: undefined }, auctionNow);
+    expect(mocks.findComment).toHaveBeenCalledWith("buyer", "comment-write-key-0001");
+    expect(mocks.createComment).toHaveBeenCalledWith({ listingId: listing.id, userId: "buyer", body: "Great car", image: undefined, key: "comment-write-key-0001" }, auctionNow);
     expect(mocks.insertOnce).toHaveBeenCalledWith(expect.objectContaining({ userId: "seller", eventKey: "comment:comment-1" }));
     expect(realtime.published).toEqual([
       { channel: `listing:${listing.id}`, event: "new-comment", payload: publicComment },
@@ -86,12 +89,31 @@ describe("posting a comment", () => {
     expect(mocks.ownedAssets).toHaveBeenCalledWith({ userId: "buyer", kind: "PHOTO", urls: ["https://res.cloudinary.com/x/photo.jpg"], listingId: listing.id });
   });
 
-  it("enforces the comment quota before any transaction work", async () => {
+  it("enforces the comment quota before reading the Listing", async () => {
     const limited = { ok: false, reason: "rate-limited", retryAfter: 23 };
     mocks.limit.mockResolvedValueOnce(limited);
     await expect(postComment(comment)).resolves.toEqual(limited);
-    expect(mocks.transaction).not.toHaveBeenCalled();
+    expect(mocks.find).not.toHaveBeenCalled();
     expect(realtime.published).toEqual([]);
+  });
+
+  it("replays a comment already posted under the key without charging, saving or publishing", async () => {
+    mocks.findComment.mockResolvedValue(savedComment);
+    await expect(postComment(comment)).resolves.toEqual({ ok: true, replayed: true, comment: publicComment });
+    expect(mocks.limit).not.toHaveBeenCalled();
+    expect(mocks.createComment).not.toHaveBeenCalled();
+    expect(mocks.insertOnce).not.toHaveBeenCalled();
+    expect(realtime.published).toEqual([]);
+  });
+
+  it.each([
+    ["listing", { listingId: "another-listing" }],
+    ["body", { body: "Great truck" }],
+    ["image", { image: "https://res.cloudinary.com/x/photo.jpg" }],
+  ])("refuses a key already used for a comment with a different %s", async (_case, change) => {
+    mocks.findComment.mockResolvedValue(savedComment);
+    await expect(postComment({ ...comment, ...change })).resolves.toEqual({ ok: false, reason: "key-reused" });
+    expect(mocks.createComment).not.toHaveBeenCalled();
   });
 
   it("saves and sends nothing when the attached image isn't the commenter's", async () => {
@@ -142,7 +164,7 @@ describe("posting a comment", () => {
 
   it("returns the saved comment even if its real-time updates fail", async () => {
     realtime.failSends();
-    await expect(postComment(comment, () => auctionNow)).resolves.toEqual({ ok: true, comment: publicComment });
+    await expect(postComment(comment, () => auctionNow)).resolves.toEqual({ ok: true, replayed: false, comment: publicComment });
     expect(mocks.warn).toHaveBeenCalledExactlyOnceWith("comment.realtime_update_failed", expect.objectContaining({ listingId: listing.id }));
   });
 });

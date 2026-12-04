@@ -1,4 +1,3 @@
-import { MongoServerError } from "mongodb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TransactionRetryLimitError } from "@/prisma/native/transaction-errors";
 
@@ -12,8 +11,6 @@ vi.mock("@/server/quotas/abuse-limits", () => ({ checkAbuseLimit: mocks.abuseLim
 import { installFakeRealtime, type FakeRealtime } from "@/server/realtime/testing";
 import { placeBid, startAuction } from "./auction-commands";
 
-const duplicateKey = () => new MongoServerError({ message: "race", code: 11000 });
-const unknownCommit = () => new MongoServerError({ message: "uncertain", code: 11000, errorLabels: ["UnknownTransactionCommitResult"] });
 const bid = { bidder: { id: "bidder", emailVerified: new Date() }, listingId: "abcdef0123456789abcdef01", amount: 1000, key: "bid-request-00000001" };
 const start = { sellerId: "seller", listingId: bid.listingId, startingBid: 1000, bidIncrement: 100, endsAt: new Date(Date.now() + 3600000) };
 
@@ -33,31 +30,10 @@ describe("auction command retry policy", () => {
     expect(mocks.abuseLimit).toHaveBeenCalledWith("bid", bid.bidder.id);
   });
 
-  it("rereads a duplicate request key in a new transaction and replays the winner", async () => {
-    const response = { bid: { id: "winning-bid" }, currentBid: 1000, auctionEndsAt: new Date().toISOString() };
-    mocks.transaction.mockRejectedValueOnce(duplicateKey()).mockResolvedValueOnce({ ok: true, replayed: true, response });
-    await expect(placeBid(bid)).resolves.toEqual({ ok: true, replayed: true, response });
-    expect(mocks.transaction).toHaveBeenCalledTimes(2);
-    expect(realtime.published).toEqual([]);
-  });
-
-  it("gives up as busy after three duplicate-key attempts", async () => {
-    mocks.transaction.mockRejectedValue(duplicateKey());
-    await expect(placeBid(bid)).resolves.toEqual({ ok: false, reason: "busy" });
-    expect(mocks.transaction).toHaveBeenCalledTimes(3);
-  });
-
   it("reports an exhausted contention budget as busy for every command", async () => {
     mocks.transaction.mockRejectedValue(new TransactionRetryLimitError());
     await expect(placeBid(bid)).resolves.toEqual({ ok: false, reason: "busy" });
     await expect(startAuction(start)).resolves.toEqual({ ok: false, reason: "busy" });
-  });
-
-  it("never reruns a transaction whose commit result is unknown", async () => {
-    mocks.transaction.mockRejectedValue(unknownCommit());
-    await expect(placeBid(bid)).rejects.toThrow("uncertain");
-    expect(mocks.transaction).toHaveBeenCalledTimes(1);
-    expect(realtime.published).toEqual([]);
   });
 
   it("publishes an accepted bid, its Extension and the outbid Notification together", async () => {

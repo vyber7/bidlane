@@ -17,7 +17,7 @@ import type {
 } from '@prisma/orm-mongo/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'f03bafe49b223932a205abd2ad22799f60e28b379c9c855b86c7476bf1fea781'>;
+  StorageHashBase<'dd2f97f5d1027215bd001e2e8d59262d83a8a5f2bd30fea69885558c4260fd2c'>;
 export type ExecutionHash =
   ExecutionHashBase<'cae9bf47fa46800937a10e07ab2b7ad0c63254bebba7fc85b4557c02a75d1df4'>;
 export type ProfileHash =
@@ -123,6 +123,7 @@ export namespace Models {
     createdAt: FieldOutputTypes['__unbound__']['Comment']['createdAt'];
     id: FieldOutputTypes['__unbound__']['Comment']['id'];
     image: FieldOutputTypes['__unbound__']['Comment']['image'];
+    key: FieldOutputTypes['__unbound__']['Comment']['key'];
     listingId: FieldOutputTypes['__unbound__']['Comment']['listingId'];
     userId: FieldOutputTypes['__unbound__']['Comment']['userId'];
     listing: unbound_Listing;
@@ -433,6 +434,18 @@ type ContractBase = Omit<
             };
             readonly Comment: {
               readonly control: 'managed';
+              readonly indexes: readonly [
+                {
+                  readonly keys: readonly [
+                    { readonly direction: 1; readonly field: 'userId' },
+                    { readonly direction: 1; readonly field: 'key' },
+                  ];
+                  readonly kind: 'mongo-index';
+                  readonly name: 'Comment_userId_key_key';
+                  readonly partialFilterExpression: { readonly key: { readonly $exists: true } };
+                  readonly unique: true;
+                },
+              ];
               readonly kind: 'mongo-collection';
               readonly validator: {
                 readonly jsonSchema: {
@@ -443,6 +456,7 @@ type ContractBase = Omit<
                     readonly body: { readonly bsonType: readonly ['null', 'string'] };
                     readonly createdAt: { readonly bsonType: 'date' };
                     readonly image: { readonly bsonType: readonly ['null', 'string'] };
+                    readonly key: { readonly bsonType: readonly ['null', 'string'] };
                     readonly listingId: { readonly bsonType: 'objectId' };
                     readonly userId: { readonly bsonType: readonly ['null', 'objectId'] };
                   };
@@ -1208,6 +1222,10 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/string@1' };
               };
+              readonly key: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/string@1' };
+              };
               readonly listingId: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/objectId@1' };
@@ -1250,6 +1268,7 @@ type ContractBase = Omit<
                 readonly createdAt: { readonly field: 'createdAt' };
                 readonly id: { readonly field: '_id' };
                 readonly image: { readonly field: 'image' };
+                readonly key: { readonly field: 'key' };
                 readonly listingId: { readonly field: 'listingId' };
                 readonly userId: { readonly field: 'userId' };
               };

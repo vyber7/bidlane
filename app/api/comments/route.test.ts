@@ -19,21 +19,36 @@ const publicComment = {
   user: { name: "Driver" },
 };
 
-function request(body: unknown) {
+const key = "test-comment-key-0001";
+
+function request(body: unknown, idempotencyKey: string | null = key) {
   return new Request("http://localhost/api/comments", {
     method: "POST",
     body: JSON.stringify(body),
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...(idempotencyKey === null ? {} : { "Idempotency-Key": idempotencyKey }) },
   });
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getCurrentUser.mockResolvedValue({ id: "user-1", email: "driver@example.com" });
-  mocks.postComment.mockResolvedValue({ ok: true, comment: publicComment });
+  mocks.postComment.mockResolvedValue({ ok: true, replayed: false, comment: publicComment });
 });
 
 describe("POST /api/comments", () => {
+  it.each([null, "", "short", "x".repeat(129), "invalid key with spaces"])("rejects invalid idempotency key %j before posting", async (idempotencyKey) => {
+    const response = await POST(request({ listingId, comment: "Great car" }, idempotencyKey));
+    expect(response.status).toBe(400);
+    expect(mocks.postComment).not.toHaveBeenCalled();
+  });
+
+  it("answers a replayed comment like a new one", async () => {
+    mocks.postComment.mockResolvedValue({ ok: true, replayed: true, comment: publicComment });
+    const response = await POST(request({ listingId, comment: "Great car" }));
+    expect(response.status).toBe(201);
+    await expect(response.json()).resolves.toEqual({ comment: publicComment });
+  });
+
   it("posts the trimmed comment as the signed-in user and returns the public comment", async () => {
     const response = await POST(request({ listingId, comment: " Great car " }));
     expect(response.status).toBe(201);
@@ -43,6 +58,7 @@ describe("POST /api/comments", () => {
       listingId,
       body: "Great car",
       image: undefined,
+      key,
     });
   });
 
@@ -61,6 +77,7 @@ describe("POST /api/comments", () => {
   });
 
   it.each([
+    ["key-reused", 409, "A different comment was already sent with this request. Post your comment again."],
     ["not-found", 404, "Listing not found"],
     ["not-public", 409, "Comments open after the listing is approved."],
     ["busy", 503, "The listing is busy. Please try again."],
