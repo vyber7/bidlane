@@ -21,8 +21,8 @@ const AuctionStatusBar: React.FC = () => {
 
   const owner = viewerId === listing.userId;
   const { headline, price, result } = display;
-  const live = display.bucket === "live";
-  const ended = display.bucket === "results";
+  const live = display.group === "live";
+  const ended = display.group === "results";
   const amountLabel = price.amount !== null ? formatPrice(price.amount) : null;
   const announcedPrice = amountLabel ? ` ${price.label} ${amountLabel}.` : ended ? "" : " Bid amount to be announced.";
 
@@ -68,7 +68,7 @@ const AuctionStatusBar: React.FC = () => {
           <p className="text-sm leading-6 text-slate-400">{display.message}</p>
         ) : null}
         <div className="flex flex-wrap gap-5 text-sm text-slate-400">
-          {display.bucket !== "upcoming" && <Link href="#bids" className="flex items-center gap-2 tabular-nums hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"><FaHashtag aria-hidden="true" />{formatCount(bids.length, "bid")}</Link>}
+          {display.group !== "upcoming" && <Link href="#bids" className="flex items-center gap-2 tabular-nums hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"><FaHashtag aria-hidden="true" />{formatCount(bids.length, "bid")}</Link>}
           <Link href="#comments" className="flex items-center gap-2 tabular-nums hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"><FaRegCommentAlt aria-hidden="true" />{formatCount(comments.length, "comment")}</Link>
         </div>
       </div>

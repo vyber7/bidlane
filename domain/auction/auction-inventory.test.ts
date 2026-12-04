@@ -2,17 +2,18 @@ import { describe, expect, it } from "vitest";
 import { auctionNow, makePublicListing as makeListing } from "@/app/test/auction-fixtures";
 import {
   countInventoryTabs,
-  filterAndSortAuctions,
+  filterAuctions,
   homeSpotlight,
   inventoryHref,
   inventoryPage,
   readAuctionInventory,
+  sortAuctions,
   updateInventoryParams,
   type AuctionSort,
 } from "./auction-inventory";
 
 const liveDefaults = { q: "", status: "LIVE", sort: "newest", page: 1 } as const;
-const defaults = { q: "", status: "NO_RESERVE", sort: "newest" } as const;
+const defaults = { q: "", status: "NO_RESERVE" } as const;
 
 describe("auction URL filters", () => {
   it("reads shared links and safely falls back for unsupported values", () => {
@@ -45,10 +46,10 @@ describe("auction URL filters", () => {
     const other = makeListing({ id: "other", make: "BMW", model: "M3", location: "Miami" });
     const listings = [live, ended, other];
     for (const q of [" PORSCHE ", "911", "2020", "bOsToN", "test vehicle"]) {
-      expect(filterAndSortAuctions(listings, { ...defaults, q, status: "LIVE" }, +auctionNow).map((listing) => listing.id))
-        .toEqual(q.trim().toLowerCase() === "2020" || q === "test vehicle" ? [live.id, other.id].sort() : [live.id]);
+      expect(filterAuctions(listings, { q, status: "LIVE" }).map((listing) => listing.id))
+        .toEqual(q.trim().toLowerCase() === "2020" || q === "test vehicle" ? [live.id, other.id] : [live.id]);
     }
-    expect(filterAndSortAuctions(listings, { ...liveDefaults, q: "no match" }, +auctionNow)).toEqual([]);
+    expect(filterAuctions(listings, { ...liveDefaults, q: "no match" })).toEqual([]);
   });
 
   it.each<[AuctionSort, string[]]>([
@@ -63,28 +64,34 @@ describe("auction URL filters", () => {
       makeListing({ id: "new", currentBid: 15000, createdAt: new Date("2026-03-01"), auctionEndsAt: new Date("2026-10-22"), miles: 20000 }),
       makeListing({ id: "old", currentBid: null, startingBid: 0, createdAt: new Date("2026-02-01"), auctionEndsAt: new Date("2026-10-21"), miles: 10000 }),
     ];
-    expect(filterAndSortAuctions(listings, { ...defaults, sort }, +auctionNow).map((listing) => listing.id)).toEqual(expected);
+    expect(sortAuctions(listings, sort, +auctionNow).map((listing) => listing.id)).toEqual(expected);
     expect(listings.map((listing) => listing.id)).toEqual(["missing", "new", "old"]);
   });
 
   it("places live auctions ahead of ended auctions when sorting by ending soon", () => {
     const ended = makeListing({ id: "ended", status: "ENDED", auctionEndsAt: new Date("2026-01-01") });
     const live = makeListing({ id: "live" });
-    expect(filterAndSortAuctions([ended, live], { ...defaults, sort: "ending-soon" }, +auctionNow).map((listing) => listing.id))
+    expect(sortAuctions([ended, live], "ending-soon", +auctionNow).map((listing) => listing.id))
       .toEqual(["live", "ended"]);
   });
 
   it.each(["bid-low", "bid-high"] as const)("keeps ended auctions without bids last for %s", (sort) => {
     const noBids = makeListing({ id: "no-bids", status: "ENDED", currentBid: null, startingBid: 0 });
     const sold = makeListing({ id: "sold", status: "ENDED", currentBid: 10000 });
-    expect(filterAndSortAuctions([noBids, sold], { ...defaults, sort }, +auctionNow).map((listing) => listing.id))
+    expect(sortAuctions([noBids, sold], sort, +auctionNow).map((listing) => listing.id))
       .toEqual(["sold", "no-bids"]);
   });
 
   it("uses a consistent order for tied values and serialized dates", () => {
     const listings = [makeListing({ id: "b" }), makeListing({ id: "a" })];
     const serialized = JSON.parse(JSON.stringify(listings));
-    expect(filterAndSortAuctions(serialized, defaults, +auctionNow).map((listing) => listing.id)).toEqual(["a", "b"]);
+    expect(sortAuctions(serialized, "newest", +auctionNow).map((listing) => listing.id)).toEqual(["a", "b"]);
+  });
+
+  it("files a Live Auction under Live whatever the time, even past its deadline", () => {
+    const pastDeadline = makeListing({ id: "closing", auctionEndsAt: new Date(0) });
+    expect(countInventoryTabs([pastDeadline])).toEqual({ LIVE: 1, NO_RESERVE: 1, UPCOMING: 0, ENDED: 0 });
+    expect(filterAuctions([pastDeadline], { q: "", status: "LIVE" })).toEqual([pastDeadline]);
   });
 
   it("counts no-reserve inventory across statuses before applying a search", () => {
@@ -92,8 +99,8 @@ describe("auction URL filters", () => {
     const live = makeListing({ id: "live" });
     const ended = makeListing({ id: "ended", status: "ENDED", make: "BMW" });
     const listings = [reserved, live, ended];
-    expect(countInventoryTabs(listings, +auctionNow)).toEqual({ LIVE: 2, NO_RESERVE: 2, UPCOMING: 0, ENDED: 1 });
-    expect(filterAndSortAuctions(listings, { ...defaults, q: "BMW" }, +auctionNow)).toEqual([ended]);
+    expect(countInventoryTabs(listings)).toEqual({ LIVE: 2, NO_RESERVE: 2, UPCOMING: 0, ENDED: 1 });
+    expect(filterAuctions(listings, { ...defaults, q: "BMW" })).toEqual([ended]);
   });
 
   it("clamps a shared page to the available results", () => {
@@ -180,7 +187,7 @@ describe("ending soon", () => {
     const sooner = makeListing({ id: "sooner", auctionEndsAt: new Date(now + 60000) });
     const closingCar = makeListing({ id: "closing", auctionEndsAt: new Date(now - 1000), createdAt: new Date(now) });
     const ended = makeListing({ id: "ended", status: "ENDED", auctionEndsAt: new Date(now - 5000), createdAt: new Date(now - 1) });
-    expect(filterAndSortAuctions([ended, closingCar, later, sooner], { q: "", status: "NO_RESERVE", sort: "ending-soon" }, now)
+    expect(sortAuctions([ended, closingCar, later, sooner], "ending-soon", now)
       .map((listing) => listing.id)).toEqual(["sooner", "later", "closing", "ended"]);
   });
 });

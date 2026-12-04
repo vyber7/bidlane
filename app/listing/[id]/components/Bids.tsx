@@ -24,7 +24,7 @@ const Bids: React.FC<BidsProps> = ({
   );
 
   // Before bidding opens there is nothing to show; the panel appears as soon as the Auction starts.
-  if (display.bucket === "upcoming") return null;
+  if (display.group === "upcoming") return null;
 
   return (
     <div
@@ -83,7 +83,7 @@ const Bids: React.FC<BidsProps> = ({
           </div>
         </dl>
       </div>
-      {display.bucket === "live" && (display.action === null || display.timer === "closing") && display.message && (
+      {display.group === "live" && (display.action === null || display.timer === "closing") && display.message && (
         <p className="mt-2 text-sm text-slate-500">{display.message}</p>
       )}
       {viewerId && listing.userId !== viewerId ? (

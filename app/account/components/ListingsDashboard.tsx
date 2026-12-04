@@ -13,7 +13,7 @@ import {
   FiSearch,
   FiZap,
 } from "react-icons/fi";
-import type { AuctionGroup } from "@/domain/listing/listing-capabilities";
+import type { AuctionGroup } from "@/domain/auction/auction-lifecycle";
 import { useAuctionViews, type FiledAuction } from "@/app/hooks/useAuction";
 import AccountListingBox, { type AccountListing } from "./AccountListingBox";
 import AccountTabs, { updateAccountUrl } from "./AccountTabs";

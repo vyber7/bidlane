@@ -1,6 +1,5 @@
 import type { PublicListing } from "@/domain/listing/listing-codec";
-import { auctionPhase } from "./auction-lifecycle";
-import { describeAuction, type AuctionDisplay } from "./auction-display";
+import { auctionGroup, auctionPhase, auctionPrice, type AuctionGroup } from "./auction-lifecycle";
 
 export const inventoryTabs = ["LIVE", "NO_RESERVE", "UPCOMING", "ENDED"] as const;
 export type InventoryTab = (typeof inventoryTabs)[number];
@@ -61,22 +60,16 @@ export function inventoryHref(status: InventoryTab) {
   return `/?${params}#auctions`;
 }
 
-const bucketTabs = { live: "LIVE", upcoming: "UPCOMING", results: "ENDED" } as const satisfies
-  Record<AuctionDisplay["bucket"], InventoryTab>;
+const groupTabs = { live: "LIVE", upcoming: "UPCOMING", results: "ENDED" } as const satisfies
+  Record<AuctionGroup, InventoryTab>;
 
-/** How the homepage sees one Listing at `now`, as any anonymous visitor would. */
-function describeForInventory(listing: PublicListing, now: number) {
-  return describeAuction(listing, auctionPhase(listing, now), null);
+/** Whether a Listing shows under a tab. Needs no clock: the tabs file by Auction group or Reserve. */
+function matchesTab(listing: PublicListing, status: InventoryTab) {
+  return status === "NO_RESERVE" ? listing.isNoReserve : groupTabs[auctionGroup(listing)] === status;
 }
 
-function matchesTab(listing: PublicListing, status: InventoryTab, now: number) {
-  return status === "NO_RESERVE"
-    ? listing.isNoReserve
-    : bucketTabs[describeForInventory(listing, now).bucket] === status;
-}
-
-export function countInventoryTabs(listings: PublicListing[], now: number) {
-  const count = (tab: InventoryTab) => listings.filter((listing) => matchesTab(listing, tab, now)).length;
+export function countInventoryTabs(listings: readonly PublicListing[]) {
+  const count = (tab: InventoryTab) => listings.filter((listing) => matchesTab(listing, tab)).length;
   return {
     LIVE: count("LIVE"),
     NO_RESERVE: count("NO_RESERVE"),
@@ -85,11 +78,14 @@ export function countInventoryTabs(listings: PublicListing[], now: number) {
   } satisfies Record<InventoryTab, number>;
 }
 
+/** Featured priority after Auctions accepting bids, by Auction group. */
+const featuredGroupRank = { live: 1, upcoming: 2, results: 3 } as const satisfies Record<AuctionGroup, number>;
+
 /** Featured priority: accepting bids, then other Live (Closing or blocked), then Upcoming, then Results. */
 function featuredRank(listing: PublicListing, now: number) {
-  const display = describeForInventory(listing, now);
-  if (display.action === "place-bid") return 0;
-  return { live: 1, upcoming: 2, results: 3 }[display.bucket];
+  const phase = auctionPhase(listing, now);
+  if (phase.phase === "open" && phase.bidding.accepting) return 0;
+  return featuredGroupRank[auctionGroup(listing)];
 }
 
 /**
@@ -107,12 +103,12 @@ export function homeSpotlight(listings: PublicListing[], now: number) {
     new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() ||
     a.id.localeCompare(b.id)
   )[0] ?? null;
-  const upcoming = listings.find((listing) => matchesTab(listing, "UPCOMING", now)) ?? null;
-  const counts = countInventoryTabs(listings, now);
+  const upcoming = listings.find((listing) => matchesTab(listing, "UPCOMING")) ?? null;
+  const counts = countInventoryTabs(listings);
 
   return {
     featured,
-    comingNext: featured && matchesTab(featured, "UPCOMING", now) ? null : upcoming,
+    comingNext: featured && matchesTab(featured, "UPCOMING") ? null : upcoming,
     counts,
     browse: (["LIVE", "UPCOMING", "ENDED"] as const).find((tab) => counts[tab] > 0) ?? null,
   };
@@ -137,28 +133,31 @@ function compareOptionalNumbers(a: number | null, b: number | null, descending =
   return descending ? b - a : a - b;
 }
 
-function bidAmount(listing: PublicListing, now: number) {
-  return describeForInventory(listing, now).price.amount;
-}
-
-/** Open Auctions by deadline first, then Closing ones, then everything else. */
+/** Open Auctions by deadline first, then Closing ones, then everything else. The only key that reads the clock. */
 function endingSoonKey(listing: PublicListing, now: number): [number, number] {
-  const { timer } = describeForInventory(listing, now);
-  if (timer === "countdown" && listing.auctionEndsAt) return [0, new Date(listing.auctionEndsAt).getTime()];
-  return [timer === "closing" ? 1 : 2, 0];
+  const { phase } = auctionPhase(listing, now);
+  if (phase === "open" && listing.auctionEndsAt) return [0, new Date(listing.auctionEndsAt).getTime()];
+  return [phase === "closing" ? 1 : 2, 0];
 }
 
-export function filterAndSortAuctions(listings: PublicListing[], filters: InventoryFilters, now: number) {
+/** The Listings under a tab that match a search, in their given order. Needs no clock. */
+export function filterAuctions(listings: readonly PublicListing[], filters: Pick<InventoryFilters, "q" | "status">) {
   const query = filters.q.trim().toLowerCase();
-  const visible = listings.filter((listing) => {
-    if (!matchesTab(listing, filters.status, now)) return false;
+  return listings.filter((listing) => {
+    if (!matchesTab(listing, filters.status)) return false;
     return !query || [listing.year, listing.make, listing.model, listing.location, listing.description]
       .join(" ").toLowerCase().includes(query);
   });
+}
 
-  return visible.sort((a, b) => {
+/**
+ * Listings in a sort order, as a new array. Only "ending soon" reads `now`,
+ * because the order of Open Auctions by deadline depends on the clock.
+ */
+export function sortAuctions<T extends PublicListing>(listings: readonly T[], sort: AuctionSort, now: number): T[] {
+  return [...listings].sort((a, b) => {
     let order = 0;
-    switch (filters.sort) {
+    switch (sort) {
       case "ending-soon": {
         const [groupA, deadlineA] = endingSoonKey(a, now);
         const [groupB, deadlineB] = endingSoonKey(b, now);
@@ -167,11 +166,7 @@ export function filterAndSortAuctions(listings: PublicListing[], filters: Invent
       }
       case "bid-low":
       case "bid-high":
-        order = compareOptionalNumbers(
-          bidAmount(a, now),
-          bidAmount(b, now),
-          filters.sort === "bid-high",
-        );
+        order = compareOptionalNumbers(auctionPrice(a).amount, auctionPrice(b).amount, sort === "bid-high");
         break;
       case "mileage-low":
         order = a.miles - b.miles;

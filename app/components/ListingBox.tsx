@@ -98,9 +98,9 @@ const ListingBox: React.FC<ListingBoxProps> = ({ listing: initialListing, curren
           )}
         </div>
         <div className="flex min-h-10 items-center justify-between bg-slate-950 px-3 py-2 text-xs font-medium text-white">
-          {display.bucket === "upcoming" ? (
+          {display.group === "upcoming" ? (
             <div>{display.headline}</div>
-          ) : display.bucket === "results" ? (
+          ) : display.group === "results" ? (
             <div>
               {price.label}{price.amount !== null && <> <b className="tabular-nums">{formatPrice(price.amount)}</b></>}
             </div>
