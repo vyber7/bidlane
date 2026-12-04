@@ -517,6 +517,13 @@
                   "kind": "scalar"
                 }
               },
+              "key": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/string@1",
+                  "kind": "scalar"
+                }
+              },
               "listingId": {
                 "nullable": false,
                 "type": {
@@ -580,6 +587,9 @@
                 },
                 "image": {
                   "field": "image"
+                },
+                "key": {
+                  "field": "key"
                 },
                 "listingId": {
                   "field": "listingId"
@@ -2300,6 +2310,28 @@
             },
             "Comment": {
               "control": "managed",
+              "indexes": [
+                {
+                  "keys": [
+                    {
+                      "direction": 1,
+                      "field": "userId"
+                    },
+                    {
+                      "direction": 1,
+                      "field": "key"
+                    }
+                  ],
+                  "kind": "mongo-index",
+                  "name": "Comment_userId_key_key",
+                  "partialFilterExpression": {
+                    "key": {
+                      "$exists": true
+                    }
+                  },
+                  "unique": true
+                }
+              ],
               "kind": "mongo-collection",
               "validator": {
                 "jsonSchema": {
@@ -2319,6 +2351,12 @@
                       "bsonType": "date"
                     },
                     "image": {
+                      "bsonType": [
+                        "null",
+                        "string"
+                      ]
+                    },
+                    "key": {
                       "bsonType": [
                         "null",
                         "string"
@@ -3311,7 +3349,7 @@
         "kind": "mongo-database"
       }
     },
-    "storageHash": "f03bafe49b223932a205abd2ad22799f60e28b379c9c855b86c7476bf1fea781"
+    "storageHash": "dd2f97f5d1027215bd001e2e8d59262d83a8a5f2bd30fea69885558c4260fd2c"
   },
   "execution": {
     "executionHash": "cae9bf47fa46800937a10e07ab2b7ad0c63254bebba7fc85b4557c02a75d1df4",

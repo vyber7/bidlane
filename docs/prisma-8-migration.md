@@ -362,13 +362,15 @@ migration; all test imports resolve on a clean v8-only install.
 
 ## Native indexes
 
-`prisma/native/indexes.mjs` defines the existing twenty-four named secondary indexes
-on fifteen collections, including user emails, provider subjects, bid request
-keys, notification event keys, asset URLs, reset-token hashes, and lifecycle
+`prisma/native/indexes.mjs` defines the existing twenty-five named secondary indexes
+on sixteen collections, including user emails, provider subjects, bid request
+keys, comment write keys, notification event keys, asset URLs, reset-token hashes, and lifecycle
 query indexes, plus `EmailVerification_tokenHash_key` for verification proof
 uniqueness. The notification pagination index preserves its existing
 `Notification_userId_createdAt__id_idx` name, including the stored `_id` field.
-The `_id` index continues
+`Comment_userId_key_key` is the only partial index: it covers only comments
+that carry a write key, so comments posted before keys existed are unaffected,
+and the check compares its filter. The `_id` index continues
 to enforce string-key uniqueness. Expiry indexes are regular indexes rather
 than TTL indexes; cleanup retains the existing application-driven windows.
 

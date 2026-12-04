@@ -75,7 +75,7 @@ const storedFields = {
   Comment: {
     objectId: "id listingId",
     "objectId?": "userId",
-    "string?": "body image",
+    "string?": "body image key",
     date: "createdAt",
   },
   Bid: {
@@ -210,6 +210,17 @@ describe("Prisma 8 storage compatibility", () => {
       kind: "mongo-index",
       name: "BidSubmission_userId_key_key",
       unique: true,
+      keys: [
+        { field: "userId", direction: 1 },
+        { field: "key", direction: 1 },
+      ],
+    });
+    // Only keyed comments are covered, so comments posted before keys existed are unaffected.
+    expect(collections.Comment.indexes).toContainEqual({
+      kind: "mongo-index",
+      name: "Comment_userId_key_key",
+      unique: true,
+      partialFilterExpression: { key: { $exists: true } },
       keys: [
         { field: "userId", direction: 1 },
         { field: "key", direction: 1 },
