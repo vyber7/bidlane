@@ -412,10 +412,18 @@ The tool never backfills or deletes records.
 
 `db:push` first checks source/artifact consistency and requires the plan's
 destination hash to match the audited contract. It proceeds only when both the
-audit and operation guard pass. The guard
-accepts only additive validator/collection creation on declared managed
-collections. Drops, conversions, existing-validator/index changes, unknown
-operations, and DDL on native collections are refused. After applying, it verifies
+audit and operation guard pass. On declared managed collections, the guard
+accepts three operations: creating a collection, adding a validator to a
+collection that has none, and widening an existing validator. A widening may
+only add optional top-level properties. The level, action, required fields,
+every existing property and every other schema keyword must stay the same. The
+guard judges a widening by comparing the validator the database holds now with
+the contract's, because Prisma labels every validator update "widening", even
+one that adds a required field. Drops, conversions, narrowed or otherwise
+changed validators, index changes, unknown operations, and DDL on native
+collections are refused. Adding a field to an existing model is therefore an
+ordinary `db:push`: back up, plan, push, then plan again and expect zero
+operations. After applying, it verifies
 the managed schema, signs without advancing a repository ref, and verifies the
 marker and schema. CLI `--strict` verification is intentionally not used: that
 flag rejects unclaimed native collections even when their policy is tolerated.
@@ -424,7 +432,7 @@ index check and guarded plan cover the deliberately external collections.
 
 Plan/apply also inspect the current connection's effective privileges with
 `connectionStatus`. The `permissions` report lists missing `collMod` actions
-for validator additions and `createCollection` actions for collection creation,
+for validator additions and widenings, and `createCollection` actions for collection creation,
 respecting database/collection scopes. Known missing privileges make the plan
 not ready and prevent DDL. Identities are never included. When an inventory is
 unavailable or the connection is unauthenticated (as on the local fixture

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { checkManagementPermissions, checkPlan } from "./prisma-management.mjs";
+import contract from "../prisma/v8/contract.json" with { type: "json" };
+import { checkManagementPermissions, checkPlan, isOptionalPropertyWidening } from "./prisma-management.mjs";
 
 describe("reviewed database-management operations", () => {
   it("allows additive validators/collections on explicitly managed models", () => {
@@ -11,6 +12,79 @@ describe("reviewed database-management operations", () => {
   it("fails closed without an operation inventory", () => { expect(() => checkPlan({})).toThrow("Missing migration operations"); });
   it("refuses a changed risk classification for an otherwise recognized operation", () => {
     expect(checkPlan({ operations: [{ id: "validator.User.add", operationClass: "destructive" }] })).toHaveLength(1);
+  });
+});
+
+describe("updates to an existing validator", () => {
+  type Validator = { jsonSchema: { properties: Record<string, unknown>; required: string[] } & Record<string, unknown>; validationLevel: string; validationAction: string };
+  const contractComment = contract.storage.namespaces.__unbound__.entries.collection.Comment.validator as unknown as Validator;
+  const clone = (validator: Validator): Validator => structuredClone(validator);
+  /** An optional Comment property the contract declares. */
+  const optional = "image", existing = "createdAt";
+  /** The Comment validator a database held before that property existed. */
+  const withoutOptional = () => {
+    const validator = clone(contractComment);
+    delete validator.jsonSchema.properties[optional];
+    return validator;
+  };
+  const update = [{ id: "validator.Comment.update", operationClass: "widening" }];
+
+  it("starts from a contract where the fixture properties are as assumed", () => {
+    expect(contractComment.jsonSchema.properties).toHaveProperty(optional);
+    expect(contractComment.jsonSchema.required).not.toContain(optional);
+    expect(contractComment.jsonSchema.properties).toHaveProperty(existing);
+  });
+  it("allows an update that only adds optional properties", () => {
+    expect(isOptionalPropertyWidening(withoutOptional(), contractComment)).toBe(true);
+    expect(checkPlan({ operations: update }, { Comment: withoutOptional() })).toEqual([]);
+  });
+  it("judges the update against the live validator, ignoring key order", () => {
+    const live = withoutOptional();
+    live.jsonSchema = Object.fromEntries(Object.entries(live.jsonSchema).reverse()) as Validator["jsonSchema"];
+    expect(checkPlan({ operations: update }, { Comment: live })).toEqual([]);
+  });
+  it("refuses an update when the live validator is unknown", () => {
+    expect(checkPlan({ operations: update }, {})).toHaveLength(1);
+    expect(checkPlan({ operations: update })).toHaveLength(1);
+  });
+  it("refuses an update to a validator that is already current", () => {
+    expect(checkPlan({ operations: update }, { Comment: clone(contractComment) })).toHaveLength(1);
+  });
+  it("refuses an update whose new property is required", () => {
+    const next = clone(contractComment);
+    next.jsonSchema.required = [...next.jsonSchema.required, optional];
+    expect(isOptionalPropertyWidening(withoutOptional(), next)).toBe(false);
+  });
+  it("refuses an update that newly requires an existing property", () => {
+    const current = clone(contractComment);
+    const next = clone(contractComment);
+    next.jsonSchema.properties.fixtureNote = { bsonType: "string" };
+    next.jsonSchema.required = [...next.jsonSchema.required, optional];
+    expect(isOptionalPropertyWidening(current, next)).toBe(false);
+  });
+  it("refuses an update that changes or removes an existing property", () => {
+    const changed = clone(contractComment);
+    changed.jsonSchema.properties[existing] = { bsonType: "string" };
+    expect(isOptionalPropertyWidening(withoutOptional(), changed)).toBe(false);
+    const removed = clone(contractComment);
+    delete removed.jsonSchema.properties[existing];
+    expect(isOptionalPropertyWidening(withoutOptional(), removed)).toBe(false);
+  });
+  it("refuses an update that changes another schema keyword", () => {
+    const next = clone(contractComment);
+    next.jsonSchema.additionalProperties = true;
+    expect(isOptionalPropertyWidening(withoutOptional(), next)).toBe(false);
+  });
+  it("refuses an update that changes enforcement", () => {
+    expect(isOptionalPropertyWidening(withoutOptional(), { ...clone(contractComment), validationAction: "warn" })).toBe(false);
+    expect(isOptionalPropertyWidening(withoutOptional(), { ...clone(contractComment), validationLevel: "moderate" })).toBe(false);
+  });
+  it("refuses an update classified as anything but widening", () => {
+    expect(checkPlan({ operations: [{ id: "validator.Comment.update", operationClass: "destructive" }] }, { Comment: withoutOptional() })).toHaveLength(1);
+  });
+  it("refuses an update on a native or undeclared collection", () => {
+    expect(checkPlan({ operations: [{ id: "validator.UploadedAsset.update", operationClass: "widening" }] }, { UploadedAsset: withoutOptional() })).toHaveLength(1);
+    expect(checkPlan({ operations: [{ id: "validator.toString.update", operationClass: "widening" }] }, { toString: withoutOptional() })).toHaveLength(1);
   });
 });
 
