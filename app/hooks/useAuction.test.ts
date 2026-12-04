@@ -11,9 +11,9 @@ import { auctionNow, makeBid, makeComment, makePublicListing as makeListing } fr
 const mocks = vi.hoisted(() => ({ refresh: vi.fn(), post: vi.fn(), toastError: vi.fn() }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
-vi.mock("axios", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("axios")>();
-  return { ...actual, default: { ...actual.default, post: mocks.post } };
+vi.mock("@/app/hooks/api-client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/app/hooks/api-client")>();
+  return { ...actual, api: { ...actual.api, post: mocks.post } };
 });
 vi.mock("react-hot-toast", () => ({ toast: { error: mocks.toastError } }));
 
@@ -21,6 +21,7 @@ import { installFakeRealtime, type FakeRealtime } from "@/server/realtime/testin
 import type { RealtimeCatalog } from "@/server/realtime/catalog";
 import useAuction from "./useAuction";
 import { describeAuction } from "@/domain/auction/auction-display";
+import { ApiRequestError } from "@/app/hooks/api-client";
 
 let realtime: FakeRealtime;
 
@@ -429,10 +430,9 @@ describe("Finalization", () => {
     act(() => vi.advanceTimersByTime(1000));
     expect(finalizeCalls()).toHaveLength(2);
     await act(async () => {
-      retryRequest.reject({
-        isAxiosError: true,
-        response: { status: 409, data: { error: "Auction cannot end before its scheduled time" } },
-      });
+      retryRequest.reject(new ApiRequestError("Request failed", {
+        status: 409, data: { error: "Auction cannot end before its scheduled time" },
+      }));
       await retry;
     });
     expect(card.result.current.finalization.finalizing).toBe(true);
@@ -473,7 +473,7 @@ describe("Finalization", () => {
     await act(async () => { settle({ data: {} }); await retry; });
     expect(result.current.finalization.finalizing).toBe(false);
 
-    mocks.post.mockRejectedValueOnce({ isAxiosError: true, response: { status: 500, data: { error: "Try later" } } });
+    mocks.post.mockRejectedValueOnce(new ApiRequestError("Request failed", { status: 500, data: { error: "Try later" } }));
     await act(async () => result.current.finalization.retry());
     expect(mocks.toastError).toHaveBeenCalledWith("Try later");
   });

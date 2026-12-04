@@ -1,10 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
-import axios from "axios";
+import { api, getApiErrorMessage } from "@/app/hooks/api-client";
 import { FiLoader } from "react-icons/fi";
 import useUnsavedChangesWarning from "@/app/hooks/useUnsavedChangesWarning";
-import { getApiErrorMessage } from "@/server/platform/api-error";
 
 export default function EmailNotificationSettings({
   initialEnabled,
@@ -49,7 +48,7 @@ export default function EmailNotificationSettings({
           setError(null);
           setConfirmation(null);
           try {
-            const response = await axios.patch<Record<typeof preference, boolean>>("/api/account/notification-preferences", {
+            const response = await api.patch<Record<typeof preference, boolean>>("/api/account/notification-preferences", {
               [preference]: enabled,
             });
             setSaved(response.data[preference]);

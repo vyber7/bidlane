@@ -5,9 +5,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import ProfileEditor from "./ProfileEditor";
 
 const mocks = vi.hoisted(() => ({ patch: vi.fn(), refresh: vi.fn() }));
-vi.mock("axios", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("axios")>();
-  return { ...actual, default: { ...actual.default, patch: mocks.patch } };
+vi.mock("@/app/hooks/api-client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/app/hooks/api-client")>();
+  return { ...actual, api: { ...actual.api, patch: mocks.patch } };
 });
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
 

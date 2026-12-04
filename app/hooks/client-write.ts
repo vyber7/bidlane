@@ -1,9 +1,8 @@
 "use client";
 
-import axios from "axios";
+import { api, ApiRequestError, getApiErrorMessage } from "./api-client";
 import { useState, useSyncExternalStore } from "react";
 import { classifyFailedWrite } from "./failed-write";
-import { getApiErrorMessage } from "@/server/platform/api-error";
 
 /** One user-initiated write that changes state. */
 export interface WriteRequest {
@@ -118,13 +117,13 @@ export class ClientWrite<T> {
     const body = structuredClone(request.body);
     let next: WriteState<T>;
     try {
-      const response = request.key === null ? await axios[request.method]<T>(request.url, body)
-        : "header" in request.key ? await axios[request.method]<T>(request.url, body, { headers: { [request.key.header]: key } })
-        : await axios[request.method]<T>(request.url, { ...body, [request.key.field]: key });
+      const response = request.key === null ? await api[request.method]<T>(request.url, body)
+        : "header" in request.key ? await api[request.method]<T>(request.url, body, { headers: { [request.key.header]: key } })
+        : await api[request.method]<T>(request.url, { ...body, [request.key.field]: key });
       this.pending = null;
       next = { status: "settled", result: response.data };
     } catch (error) {
-      const code = axios.isAxiosError(error) ? error.response?.status : undefined;
+      const code = error instanceof ApiRequestError ? error.response?.status : undefined;
       const message = getApiErrorMessage(error, this.options.failureMessage);
       if (code !== undefined && classifyFailedWrite(code, { replaying }) === "rejected") {
         this.pending = null;

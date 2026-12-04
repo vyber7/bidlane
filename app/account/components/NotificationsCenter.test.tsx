@@ -5,9 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountNotification, NotificationFeed } from "@/domain/types/account";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), refresh: vi.fn(), version: 0 }));
-vi.mock("axios", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("axios")>();
-  return { ...actual, default: { ...actual.default, get: mocks.get, patch: mocks.patch } };
+vi.mock("@/app/hooks/api-client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/app/hooks/api-client")>();
+  return { ...actual, api: { ...actual.api, get: mocks.get, patch: mocks.patch } };
 });
 vi.mock("@/app/context/NotificationContext", () => ({ useNotifications: () => ({ version: mocks.version, summary: { userId: "buyer", unreadCount: 1 }, refresh: mocks.refresh }) }));
 vi.mock("next/navigation", () => ({
@@ -20,6 +20,7 @@ function subscribe(notify: () => void) {
 }
 
 import NotificationsCenter from "./NotificationsCenter";
+import { ApiRequestError } from "@/app/hooks/api-client";
 const item: AccountNotification = { id: "abcdef0123456789abcdef01", title: "You’ve been outbid", message: "Another buyer is leading.", kind: "bid", tone: "warning", createdAt: "2026-10-14T12:00:00.000Z", readAt: null, href: "/listing/car", actionLabel: "Bid again" };
 const feed: NotificationFeed = { items: [item], total: 1, unreadCount: 1, nextCursor: null };
 const view = (initialFeed = feed, initialView: "all" | "unread" = "all") => (
@@ -58,7 +59,7 @@ describe("persistent notification inbox", () => {
   });
 
   it("does not show a successful read if the server write fails", async () => {
-    mocks.patch.mockRejectedValueOnce({ isAxiosError: true, response: { data: { error: "Unable to save read status" } } });
+    mocks.patch.mockRejectedValueOnce(new ApiRequestError("Request failed", { status: 400, data: { error: "Unable to save read status" } }));
     await act(async () => { render(view()); });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Mark as Read" })); });
     expect(screen.getByRole("alert").textContent).toContain("Unable to save read status");

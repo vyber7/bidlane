@@ -2,9 +2,10 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ post: vi.fn(), patch: vi.fn() }));
-vi.mock("axios", async (importOriginal) => { const actual = await importOriginal<typeof import("axios")>(); return { ...actual, default: { ...actual.default, post: mocks.post, patch: mocks.patch } }; });
+vi.mock("@/app/hooks/api-client", async (importOriginal) => { const actual = await importOriginal<typeof import("@/app/hooks/api-client")>(); return { ...actual, api: { ...actual.api, post: mocks.post, patch: mocks.patch } }; });
 import useListingDraft from "./useListingDraft";
 import { emptyDraftPayload, type DraftPayload, type ListingDraftDTO } from "@/domain/schemas/listing-draft";
+import { ApiRequestError } from "@/app/hooks/api-client";
 const id = "abcdef0123456789abcdef01";
 const payload = (make: string): DraftPayload => ({ ...emptyDraftPayload, details: { ...emptyDraftPayload.details, make } });
 const dto = (payload: DraftPayload, revision = 1): ListingDraftDTO => ({ id, revision, payload, updatedAt: new Date().toISOString(), publishedListingId: null });
@@ -44,7 +45,7 @@ describe("listing draft autosave", () => {
   });
   it("replays a rate-limited autosave with the same save key before saving newer edits", async () => {
     const saved = dto(payload("Original"));
-    mocks.patch.mockRejectedValueOnce({ isAxiosError: true, response: { status: 429, data: { error: "Too many requests" } } });
+    mocks.patch.mockRejectedValueOnce(new ApiRequestError("Request failed", { status: 429, data: { error: "Too many requests" } }));
     const { result, rerender } = renderHook(({ data }) => useListingDraft(data, saved, false), { initialProps: { data: payload("Limited") } });
     await tick();
     expect(result.current.status).toBe("error");
@@ -64,7 +65,7 @@ describe("listing draft autosave", () => {
   });
   it("saves corrected input after a definitive validation refusal", async () => {
     const saved = dto(payload("Original"));
-    mocks.patch.mockRejectedValueOnce({ isAxiosError: true, response: { status: 400 } });
+    mocks.patch.mockRejectedValueOnce(new ApiRequestError("Request failed", { status: 400, data: "" }));
     const { result, rerender } = renderHook(({ data }) => useListingDraft(data, saved, false), {
       initialProps: { data: payload("Rejected") },
     });
@@ -83,7 +84,7 @@ describe("listing draft autosave", () => {
     const saved = dto(payload("Reviewed"));
     mocks.post
       .mockRejectedValueOnce(new Error("Connection lost"))
-      .mockRejectedValueOnce({ isAxiosError: true, response: { status: 401 } })
+      .mockRejectedValueOnce(new ApiRequestError("Request failed", { status: 401, data: "" }))
       .mockResolvedValueOnce({ data: { id: "listing" } });
     const { result, rerender } = renderHook(({ data }) => useListingDraft(data, saved, false), {
       initialProps: { data: saved.payload },
@@ -105,7 +106,7 @@ describe("listing draft autosave", () => {
   it("replays a rate-limited Submission for the same Draft revision, so one Draft never makes two Listings", async () => {
     const saved = dto(payload("Reviewed"));
     mocks.post
-      .mockRejectedValueOnce({ isAxiosError: true, response: { status: 429, data: { error: "Too many requests" } } })
+      .mockRejectedValueOnce(new ApiRequestError("Request failed", { status: 429, data: { error: "Too many requests" } }))
       .mockResolvedValueOnce({ data: { id: "listing" } });
     const { result } = renderHook(() => useListingDraft(saved.payload, saved, false));
     await act(async () => { await expect(result.current.submit(saved.payload)).rejects.toThrow("Too many requests"); });
@@ -120,7 +121,7 @@ describe("listing draft autosave", () => {
   });
   it("stops on a revision conflict and leaves unsaved inputs untouched", async () => {
     const saved = dto(payload("Porsche"));
-    mocks.patch.mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: { error: "Changed in another tab" } } });
+    mocks.patch.mockRejectedValueOnce(new ApiRequestError("Request failed", { status: 409, data: { error: "Changed in another tab" } }));
     const { result, rerender } = renderHook(({ data }) => useListingDraft(data, saved, false), { initialProps: { data: saved.payload } });
     rerender({ data: payload("Edited") }); await tick();
     expect(result.current.status).toBe("conflict"); expect(result.current.dirty).toBe(true);

@@ -1,11 +1,10 @@
 "use client";
 
-import axios from "axios";
+import { api, getApiErrorMessage } from "./api-client";
 import toast from "react-hot-toast";
 import type { PublicListing } from "@/domain/listing/listing-codec";
 import type { WatchlistResponse, WatchlistUpdateEvent } from "@/domain/types/auction-events";
 import { deserializeListing } from "@/domain/utils/listing-serialization";
-import { getApiErrorMessage } from "@/server/platform/api-error";
 import { userChannel } from "@/server/realtime/catalog";
 import { listenRealtime } from "@/server/realtime/client";
 
@@ -137,7 +136,7 @@ export class WatchlistStore {
         entry.request = echo;
         entry.echoes.push(echo);
         try {
-          const response = await axios.post<WatchlistResponse>("/api/update-watchlist", { listingId, watching: desired });
+          const response = await api.post<WatchlistResponse>("/api/update-watchlist", { listingId, watching: desired });
           if (entry.request === echo) {
             entry.confirmed = response.data.watching;
             if (entry.watching === desired) {

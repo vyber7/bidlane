@@ -2,8 +2,9 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ post: vi.fn() }));
-vi.mock("axios", async (importOriginal) => { const actual = await importOriginal<typeof import("axios")>(); return { ...actual, default: { ...actual.default, post: mocks.post } }; });
+vi.mock("@/app/hooks/api-client", async (importOriginal) => { const actual = await importOriginal<typeof import("@/app/hooks/api-client")>(); return { ...actual, api: { ...actual.api, post: mocks.post } }; });
 import ForgotPasswordForm from "./ForgotPasswordForm";
+import { ApiRequestError } from "@/app/hooks/api-client";
 beforeEach(() => { vi.clearAllMocks(); }); afterEach(cleanup);
 
 function expectFieldError(field: HTMLElement, message: string) {
@@ -22,7 +23,7 @@ describe("forgot password", () => {
     expect(screen.getByRole("link", { name: "Back to Sign In" }).getAttribute("href")).toBe("/signin");
   });
   it("preserves the email for retry after failure", async () => {
-    mocks.post.mockRejectedValueOnce({ isAxiosError: true, response: { data: { error: "Recovery unavailable" } } });
+    mocks.post.mockRejectedValueOnce(new ApiRequestError("Request failed", { status: 400, data: { error: "Recovery unavailable" } }));
     const { container } = render(<ForgotPasswordForm />);
     fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "user@example.com" } });
     await act(async () => { fireEvent.submit(container.querySelector("form")!); });

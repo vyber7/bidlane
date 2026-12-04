@@ -2,15 +2,16 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ patch: vi.fn(), post: vi.fn(), refresh: vi.fn() }));
-vi.mock("axios", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("axios")>();
-  return { ...actual, default: { ...actual.default, patch: mocks.patch, post: mocks.post } };
+vi.mock("@/app/hooks/api-client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/app/hooks/api-client")>();
+  return { ...actual, api: { ...actual.api, patch: mocks.patch, post: mocks.post } };
 });
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
 vi.mock("next-cloudinary", () => ({ CldImage: () => <span>Photo</span> }));
 import ListingEditor from "./ListingEditor";
 import { makeSellerListing as makeListing } from "@/app/test/auction-fixtures";
 import { expectDescribedVehicleFields } from "@/app/test/vehicle-field-limits";
+import { ApiRequestError } from "@/app/hooks/api-client";
 const listing = makeListing({ status: "UPCOMING", reviewStatus: "CHANGES_REQUESTED", reviewRevision: 3, images: ["https://res.cloudinary.com/demo/image/upload/car.jpg"], transmission: "Manual", drivetrain: "Rear-wheel drive", titleStatus: "Clean", serviceHistory: "History unknown", modifications: "None known", knownFlaws: "Rust on fenders" });
 const cloudinary = (name: string) => `https://res.cloudinary.com/demo/image/upload/${name}`;
 type Uploaded = { data: { url: string } };
@@ -95,7 +96,7 @@ describe("seller corrections", () => {
     expect(mocks.refresh).toHaveBeenCalledOnce();
   });
   it("keeps unsaved corrections after an API conflict", async () => {
-    mocks.patch.mockRejectedValue({ isAxiosError: true, response: { status: 409, data: { error: "This listing changed. Reload before editing again." } } });
+    mocks.patch.mockRejectedValue(new ApiRequestError("Request failed", { status: 409, data: { error: "This listing changed. Reload before editing again." } }));
     const { container } = render(<ListingEditor listing={listing} />);
     fireEvent.change(screen.getByLabelText("Description"), { target: { value: "My correction" } });
     await act(async () => { fireEvent.submit(container.querySelector("form")!); });
@@ -123,7 +124,7 @@ describe("Correction outcomes", () => {
     "Listings cannot be edited after bidding opens.",
     "This listing changed. Reload before editing again.",
   ])("shows the refusal %s", async (error) => {
-    mocks.patch.mockRejectedValue({ isAxiosError: true, response: { status: 409, data: { error } } });
+    mocks.patch.mockRejectedValue(new ApiRequestError("Request failed", { status: 409, data: { error } }));
     const { container } = render(<ListingEditor listing={listing} />);
     await submit(container);
     expect(screen.getByRole("alert").textContent).toBe(error);

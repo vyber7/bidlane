@@ -2,8 +2,9 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ patch: vi.fn() }));
-vi.mock("axios", async (importOriginal) => { const actual = await importOriginal<typeof import("axios")>(); return { ...actual, default: { ...actual.default, patch: mocks.patch } }; });
+vi.mock("@/app/hooks/api-client", async (importOriginal) => { const actual = await importOriginal<typeof import("@/app/hooks/api-client")>(); return { ...actual, api: { ...actual.api, patch: mocks.patch } }; });
 import EmailNotificationSettings from "./EmailNotificationSettings";
+import { ApiRequestError } from "@/app/hooks/api-client";
 beforeEach(() => { vi.clearAllMocks(); mocks.patch.mockResolvedValue({ data: { outbidEmailsEnabled: false } }); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 describe("email notification settings", () => {
@@ -25,7 +26,7 @@ describe("email notification settings", () => {
     expect(screen.getByRole("checkbox")).toHaveProperty("checked", false);
   });
   it("retains an unsaved change for retry after failure", async () => {
-    mocks.patch.mockRejectedValueOnce({ isAxiosError: true, response: { data: { error: "Could not save" } } });
+    mocks.patch.mockRejectedValueOnce(new ApiRequestError("Request failed", { status: 400, data: { error: "Could not save" } }));
     render(<EmailNotificationSettings initialEnabled={true} />);
     fireEvent.click(screen.getByRole("checkbox"));
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save Email Preferences" })); });

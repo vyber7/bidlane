@@ -1,9 +1,8 @@
 "use client";
-import axios from "axios";
+import { api, getApiErrorMessage } from "@/app/hooks/api-client";
 import Link from "next/link";
 import { useId, useRef, useState } from "react";
 import { passwordResetRequestSchema } from "@/domain/schemas/password-reset";
-import { getApiErrorMessage } from "@/server/platform/api-error";
 
 export default function ForgotPasswordForm() {
   const [email, setEmail] = useState("");
@@ -29,7 +28,7 @@ export default function ForgotPasswordForm() {
       }
       busy.current = true; setSending(true);
       try {
-        const response = await axios.post<{ message: string }>("/api/forgot-password", parsed.data);
+        const response = await api.post<{ message: string }>("/api/forgot-password", parsed.data);
         setMessage(response.data.message);
       } catch (error) { setError(getApiErrorMessage(error, "Could not request a reset link. Please try again.")); }
       finally { busy.current = false; setSending(false); }

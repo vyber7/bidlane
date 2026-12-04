@@ -1,8 +1,7 @@
 "use client";
 
 import { FormEvent, useRef, useState } from "react";
-import axios from "axios";
-import { getApiErrorMessage } from "@/server/platform/api-error";
+import { api, getApiErrorMessage } from "@/app/hooks/api-client";
 import { contactLimits, contactTopics } from "@/domain/schemas/contact";
 import { FiArrowUpRight, FiSend } from "react-icons/fi";
 import useUnsavedChangesWarning from "@/app/hooks/useUnsavedChangesWarning";
@@ -30,7 +29,7 @@ export default function ContactForm() {
     setSent(false);
     try {
       submissionId.current ??= crypto.randomUUID();
-      await axios.post("/api/contact", {
+      await api.post("/api/contact", {
         ...Object.fromEntries(data),
         submissionId: submissionId.current,
       });

@@ -1,8 +1,7 @@
 "use client";
 
-import { getApiErrorMessage } from "@/server/platform/api-error";
 
-import axios from "axios";
+import { api, getApiErrorMessage } from "@/app/hooks/api-client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { SubmitHandler, useForm } from "react-hook-form";
@@ -81,7 +80,7 @@ const AuthForm = ({ callbackUrl }: { callbackUrl?: string }) => {
         return;
       }
       setIsLoading(true);
-      axios
+      api
         .post("/api/register", result.data)
         .then(() => signIn("credentials", { ...result.data, ...returnOptions }))
         .catch((error: unknown) => toast.error(getApiErrorMessage(error, "Unable to create account. Please try again.")))

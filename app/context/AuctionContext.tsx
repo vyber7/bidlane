@@ -1,7 +1,7 @@
 "use client";
 
 import type { PublicListing } from "@/domain/listing/listing-codec";
-import axios from "axios";
+import { api } from "@/app/hooks/api-client";
 import { createContext, useContext, useEffect } from "react";
 import useAuction from "@/app/hooks/useAuction";
 import { logger } from "@/server/platform/logger";
@@ -23,7 +23,7 @@ export function AuctionProvider({ listing, viewerId, bids, comments, children }:
   const auction = useAuction(listing, { viewerId, bids, comments });
 
   useEffect(() => {
-    axios
+    api
       .post("/api/listing-view", { listingId: listing.id })
       .catch((error: unknown) => {
         logger.warn("listing.view.client_failed", { listingId: listing.id, error: String(error) });

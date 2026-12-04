@@ -9,9 +9,9 @@ import BidsAndWinsDashboard from "./BidsAndWinsDashboard";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
 const post = vi.hoisted(() => vi.fn());
-vi.mock("axios", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("axios")>();
-  return { ...actual, default: { ...actual.default, post } };
+vi.mock("@/app/hooks/api-client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/app/hooks/api-client")>();
+  return { ...actual, api: { ...actual.api, post } };
 });
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),

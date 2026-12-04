@@ -7,9 +7,9 @@ import { serializeListing } from "@/domain/utils/listing-serialization";
 import type { PublicListing } from "@/domain/listing/listing-codec";
 
 const mocks = vi.hoisted(() => ({ post: vi.fn(), toastError: vi.fn() }));
-vi.mock("axios", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("axios")>();
-  return { ...actual, default: { ...actual.default, post: mocks.post } };
+vi.mock("@/app/hooks/api-client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/app/hooks/api-client")>();
+  return { ...actual, api: { ...actual.api, post: mocks.post } };
 });
 vi.mock("react-hot-toast", () => ({ default: { error: mocks.toastError } }));
 vi.mock("next/navigation", () => ({

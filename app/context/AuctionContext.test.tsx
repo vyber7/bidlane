@@ -17,11 +17,11 @@ import { auctionNow, makeBid, makeComment, makePublicListing as makeListing } fr
 import { describeAuction } from "@/domain/auction/auction-display";
 
 const mocks = vi.hoisted(() => ({ post: vi.fn(), recordView: vi.fn<(...args: unknown[]) => Promise<unknown>>(() => Promise.resolve({ data: {} })), refresh: vi.fn(), search: "" }));
-vi.mock("axios", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("axios")>();
+vi.mock("@/app/hooks/api-client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/app/hooks/api-client")>();
   // The listing page records a view on mount; keep it out of the requests under test.
   const post = (url: string, ...rest: unknown[]) => url === "/api/listing-view" ? mocks.recordView(url, ...rest) : mocks.post(url, ...rest);
-  return { ...actual, default: { ...actual.default, post } };
+  return { ...actual, api: { ...actual.api, post } };
 });
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: mocks.refresh }),
@@ -29,6 +29,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() }, toast: { success: vi.fn(), error: vi.fn() } }));
 import { installFakeRealtime } from "@/server/realtime/testing";
+import { ApiRequestError } from "@/app/hooks/api-client";
 
 let uninstallRealtime = () => {};
 beforeEach(() => { uninstallRealtime = installFakeRealtime().uninstall; });
@@ -96,10 +97,9 @@ describe("shared auction views", () => {
   });
 
   it("shows a rejected bid's API message while preserving the bid input", async () => {
-    mocks.post.mockRejectedValueOnce({
-      isAxiosError: true,
-      response: { status: 409, data: { error: "The auction changed; please try again" } },
-    });
+    mocks.post.mockRejectedValueOnce(new ApiRequestError("Request failed", {
+      status: 409, data: { error: "The auction changed; please try again" },
+    }));
     render(
       <AuctionProvider listing={makeListing()} bids={[]} comments={[]} viewerId="buyer">
         <Bids emailVerified />
@@ -257,7 +257,7 @@ describe("shared auction views", () => {
 
     const body = "Do you have service records?\nThanks!";
     fireEvent.change(input, { target: { value: body } });
-    mocks.post.mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: { error: "Please try again shortly." } } });
+    mocks.post.mockRejectedValueOnce(new ApiRequestError("Request failed", { status: 409, data: { error: "Please try again shortly." } }));
     await act(async () => { fireEvent.submit(form); });
     expect(screen.getByRole("alert").textContent).toBe("Please try again shortly.");
     expect(input).toHaveProperty("value", body);

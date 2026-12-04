@@ -1,20 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ request: vi.fn() }));
-vi.mock("axios", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("axios")>();
+vi.mock("@/app/hooks/api-client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/app/hooks/api-client")>();
   const as = (method: string) => (url: string, data: unknown, config?: { headers?: unknown }) =>
     mocks.request({ method, url, data, ...config });
-  return { ...actual, default: { ...actual.default, post: as("post"), patch: as("patch") } };
+  return { ...actual, api: { ...actual.api, post: as("post"), patch: as("patch") } };
 });
+import { ApiRequestError } from "./api-client";
 import { ClientWrite, type WriteRequest } from "./client-write";
 
 const bid = (bidAmount = 12000): WriteRequest => ({
   method: "post", url: "/api/place-bid", body: { listingId: "listing-1", bidAmount }, key: { header: "Idempotency-Key" },
 });
 const failure = (status?: number, error?: string) => status === undefined
-  ? new Error("Network Error")
-  : { isAxiosError: true, response: { status, data: error ? { error } : {} } };
+  ? new ApiRequestError("The request did not complete.")
+  : new ApiRequestError("Request failed", { status, data: error ? { error } : {} });
 
 /** What went over the wire on each attempt. */
 const sent = () => mocks.request.mock.calls.map(([config]) => config);

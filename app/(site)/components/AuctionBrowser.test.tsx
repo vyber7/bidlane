@@ -13,9 +13,9 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/",
 }));
 const post = vi.hoisted(() => vi.fn(async () => ({ data: {} })));
-vi.mock("axios", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("axios")>();
-  return { ...actual, default: { ...actual.default, post } };
+vi.mock("@/app/hooks/api-client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/app/hooks/api-client")>();
+  return { ...actual, api: { ...actual.api, post } };
 });
 vi.mock("next-cloudinary", () => ({
   // eslint-disable-next-line @next/next/no-img-element -- Render a plain image without Cloudinary requests.

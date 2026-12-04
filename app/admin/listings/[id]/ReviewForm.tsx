@@ -2,8 +2,7 @@
 
 import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import axios from "axios";
-import { getApiErrorMessage } from "@/server/platform/api-error";
+import { api, getApiErrorMessage } from "@/app/hooks/api-client";
 import useUnsavedChangesWarning from "@/app/hooks/useUnsavedChangesWarning";
 
 export default function ReviewForm({ id, revision, disabled }: { id: string; revision: number; disabled: boolean }) {
@@ -28,7 +27,7 @@ export default function ReviewForm({ id, revision, disabled }: { id: string; rev
     }
     busy.current = true; setSaving(true);
     try {
-      await axios.post(`/api/admin/listings/${id}/review`, { revision, decision, reason });
+      await api.post(`/api/admin/listings/${id}/review`, { revision, decision, reason });
       setMessage(decision === "APPROVED" ? "Listing approved. The seller can now start the auction." : "Changes requested. The seller can see your feedback.");
       router.refresh();
       // Keep actions disabled until refreshed props provide the new revision.

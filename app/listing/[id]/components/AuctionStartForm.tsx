@@ -1,10 +1,9 @@
 "use client";
 
-import { getApiErrorMessage } from "@/server/platform/api-error";
 
 import { SubmitHandler, useForm } from "react-hook-form";
 import AuctionStartInput from "./AuctionStartInput";
-import axios from "axios";
+import { api, getApiErrorMessage } from "@/app/hooks/api-client";
 import { toast } from "react-hot-toast";
 import { useState, useSyncExternalStore } from "react";
 import Button from "@/app/components/Button";
@@ -45,7 +44,7 @@ const AuctionStartForm: React.FC<AuctionStartFormProps> = ({ listingId }) => {
       return;
     }
     setIsLoading(true);
-    axios
+    api
       .post("/api/auction-start", { ...data, endTime: closingTime.toISOString(), listingId })
       .then(() => toast.success("Auction started. Bidding is now open."))
       .catch((error: unknown) => {

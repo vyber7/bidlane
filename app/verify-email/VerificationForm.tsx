@@ -1,8 +1,7 @@
 "use client";
-import axios from "axios";
+import { api, getApiErrorMessage } from "@/app/hooks/api-client";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { getApiErrorMessage } from "@/server/platform/api-error";
 
 const tokenHistoryKey = "bidlaneEmailVerificationToken";
 
@@ -56,7 +55,7 @@ export default function VerificationForm() {
               setState("sending");
               setError("");
               try {
-                await axios.post("/api/verify-email", { token });
+                await api.post("/api/verify-email", { token });
                 window.history.replaceState(
                   { ...window.history.state, [tokenHistoryKey]: null },
                   "",
