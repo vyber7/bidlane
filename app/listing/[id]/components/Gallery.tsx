@@ -20,6 +20,9 @@ const previewOptions = {
   sizes: "(min-width: 1024px) 992px, calc(100vw - 64px)",
 } as const;
 
+/** How far a horizontal swipe must travel, in CSS pixels, to change photos. */
+const minSwipeDistance = 50;
+
 const dialogButtonClass = "rounded-lg px-4 py-2 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 aria-disabled:cursor-default aria-disabled:opacity-30 aria-disabled:hover:bg-transparent";
 
 const Gallery: React.FC<GalleryProps> = ({
@@ -57,6 +60,7 @@ const Gallery: React.FC<GalleryProps> = ({
 
   const showPrevious = () => setSelectedImage((i) => Math.max(0, i - 1));
   const showNext = () => setSelectedImage((i) => (i < images.length - 1 ? i + 1 : i));
+  const swipeStart = useRef<{ x: number; y: number } | null>(null);
 
   return (
     <section id="photos" className="rounded-2xl">
@@ -137,7 +141,29 @@ const Gallery: React.FC<GalleryProps> = ({
             Close <span aria-hidden="true">×</span>
           </button>
         </div>
-        <div>
+        <div
+          data-swipe-area
+          onTouchStart={(event) => {
+            const touch = event.touches[0];
+            swipeStart.current = event.touches.length === 1 && touch ? { x: touch.clientX, y: touch.clientY } : null;
+          }}
+          onTouchEnd={(event) => {
+            const start = swipeStart.current;
+            const touch = event.changedTouches[0];
+            swipeStart.current = null;
+            if (!start || !touch) return;
+            const dx = touch.clientX - start.x;
+            const dy = touch.clientY - start.y;
+            // Mostly vertical drags scroll the dialog instead.
+            if (Math.abs(dx) < minSwipeDistance || Math.abs(dx) <= Math.abs(dy)) return;
+            if (dx < 0) showNext();
+            else showPrevious();
+          }}
+          onTouchCancel={() => {
+            swipeStart.current = null;
+          }}
+          className="touch-pan-y touch-pinch-zoom select-none"
+        >
           {previewImages.map((imageUrl) => (
             <GalleryPreview
               key={imageUrl}
