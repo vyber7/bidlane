@@ -5,9 +5,8 @@ import { renderToString } from "react-dom/server";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { toast } from "react-hot-toast";
 import { AuctionProvider } from "./AuctionContext";
-import AuctionStatusBar from "@/app/listing/[id]/components/AuctionStatusBar";
+import AuctionBar from "@/app/listing/[id]/components/AuctionBar";
 import Bids from "@/app/listing/[id]/components/Bids";
-import MobileAuctionBar from "@/app/listing/[id]/components/MobileAuctionBar";
 import Comments from "@/app/listing/[id]/components/Comments";
 import AccountListingBox from "@/app/account/components/AccountListingBox";
 import ListingsDashboard from "@/app/account/components/ListingsDashboard";
@@ -56,16 +55,14 @@ describe("shared auction views", () => {
   function biddingViews(listing = makeListing()) {
     return (
       <AuctionProvider listing={listing} bids={[]} comments={[]} viewerId="buyer">
-        <AuctionStatusBar />
-        <MobileAuctionBar />
+        <AuctionBar />
         <Bids emailVerified />
       </AuctionProvider>
     );
   }
 
   it.each([
-    ["status bar", <AuctionStatusBar key="status" />],
-    ["mobile bar", <MobileAuctionBar key="mobile" />],
+    ["auction bar", <AuctionBar key="bar" />],
     ["bids panel", <Bids key="bids" emailVerified />],
   ])("shows the auction display's syncing message on the %s before the browser clock arrives", (_view, child) => {
     const listing = makeListing();
@@ -82,17 +79,17 @@ describe("shared auction views", () => {
     expect(within(initial).getByRole("button", { name: "Review Bid" })).toHaveProperty("disabled", true);
 
     render(view);
-    expect(screen.getAllByRole("link", { name: "Place a Bid" })).toHaveLength(2);
+    expect(screen.getAllByRole("link", { name: "Place a Bid" })).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Review Bid" })).toHaveProperty("disabled", false);
   });
 
-  it("opens both bidding links and the form when the scheduled start arrives", () => {
+  it("opens the bidding link and the form when the scheduled start arrives", () => {
     render(biddingViews(makeListing({ auctionStartsAt: new Date(auctionNow.getTime() + 1000) })));
     expect(screen.queryByRole("link", { name: "Place a Bid" })).toBeNull();
     expect(screen.getByRole("button", { name: "Review Bid" })).toHaveProperty("disabled", true);
 
     act(() => vi.advanceTimersByTime(1000));
-    expect(screen.getAllByRole("link", { name: "Place a Bid" })).toHaveLength(2);
+    expect(screen.getAllByRole("link", { name: "Place a Bid" })).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Review Bid" })).toHaveProperty("disabled", false);
   });
 
@@ -123,7 +120,7 @@ describe("shared auction views", () => {
     }));
     render(
       <AuctionProvider listing={listing} bids={[]} comments={[]} viewerId="buyer">
-        <AuctionStatusBar />
+        <AuctionBar />
         <Bids sellerName="Seller" emailVerified />
         <Comments />
       </AuctionProvider>
@@ -135,7 +132,7 @@ describe("shared auction views", () => {
 
     expect(screen.getAllByText("$12,000")).toHaveLength(3);
     expect(input).toHaveProperty("min", "12500");
-    expect(screen.getByText("2m : 0s")).toBeDefined();
+    expect(screen.getByText("Time left: 2m : 0s")).toBeDefined();
     expect(screen.getByRole("link", { name: "1 bid" })).toBeDefined();
     expect(screen.getByLabelText("Auction closing progress").firstElementChild).toHaveProperty("style.width", "100%");
   });
@@ -144,7 +141,7 @@ describe("shared auction views", () => {
     const listing = makeListing();
     const view = (updated = listing, bids = [] as ReturnType<typeof makeBid>[], comments = [] as ReturnType<typeof makeComment>[]) => (
       <AuctionProvider listing={updated} bids={bids} comments={comments} viewerId="buyer">
-        <AuctionStatusBar />
+        <AuctionBar />
         <Bids sellerName="Seller" emailVerified />
         <Comments />
       </AuctionProvider>
@@ -162,7 +159,7 @@ describe("shared auction views", () => {
 
     rerender(view({ ...listing, auctionEndsAt: new Date(Date.now() + 120000) }, [bid], [comment]));
     expect(input).toHaveProperty("disabled", false);
-    expect(screen.getByText("2m : 0s")).toBeDefined();
+    expect(screen.getByText("Time left: 2m : 0s")).toBeDefined();
   });
 
   it.each(["browse", "account"])("updates the %s card from refreshed server props", (kind) => {
@@ -336,11 +333,11 @@ describe("shared auction views", () => {
   it.each([
     ["buyer", null],
     ["seller", "View Bids"],
-  ])("shows %s the Closing message on the mobile bar", async (viewer, link) => {
+  ])("shows %s the Closing message on the auction bar", async (viewer, link) => {
     await act(async () => {
       render(
         <AuctionProvider listing={makeListing({ auctionEndsAt: auctionNow, currentBid: 12000 })} bids={[]} comments={[]} viewerId={viewer}>
-          <MobileAuctionBar />
+          <AuctionBar />
         </AuctionProvider>
       );
     });
@@ -349,15 +346,6 @@ describe("shared auction views", () => {
     expect(screen.getByText("$12,000")).toBeDefined();
     expect(screen.queryByRole("link", { name: "Place a Bid" })).toBeNull();
     if (link) expect(screen.queryByRole("link", { name: link })).toBeNull();
-  });
-
-  it("hides the mobile bar once the Auction has ended", () => {
-    const { container } = render(
-      <AuctionProvider listing={makeListing({ status: "ENDED", result: "SOLD", currentBid: 12000 })} bids={[]} comments={[]} viewerId="buyer">
-        <MobileAuctionBar />
-      </AuctionProvider>
-    );
-    expect(container.textContent).toBe("");
   });
 
   it("stops the countdown on a Closing Auction's inventory card", () => {
@@ -469,10 +457,10 @@ describe("recording a view", () => {
 
   it("records one view from the listing page, and another when a different viewer signs in", () => {
     const listing = makeListing();
-    const { rerender } = render(<AuctionProvider listing={listing} bids={[]} comments={[]}><MobileAuctionBar /></AuctionProvider>);
-    rerender(<AuctionProvider listing={{ ...listing, currentBid: 12000 }} bids={[]} comments={[]}><MobileAuctionBar /></AuctionProvider>);
+    const { rerender } = render(<AuctionProvider listing={listing} bids={[]} comments={[]}><AuctionBar /></AuctionProvider>);
+    rerender(<AuctionProvider listing={{ ...listing, currentBid: 12000 }} bids={[]} comments={[]}><AuctionBar /></AuctionProvider>);
     expect(viewRequests()).toEqual([["/api/listing-view", { listingId: listing.id }]]);
-    rerender(<AuctionProvider listing={listing} viewerId="buyer" bids={[]} comments={[]}><MobileAuctionBar /></AuctionProvider>);
+    rerender(<AuctionProvider listing={listing} viewerId="buyer" bids={[]} comments={[]}><AuctionBar /></AuctionProvider>);
     expect(viewRequests()).toHaveLength(2);
   });
 

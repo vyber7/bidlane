@@ -28,8 +28,8 @@ body {
  */
 :root {
   scroll-padding-block-start: calc(var(--site-header-height) + 1rem);
-  /* MobileAuctionBar publishes its rendered height while it is shown. */
-  scroll-padding-block-end: calc(var(--mobile-auction-bar-height, 0px) + 0.5rem);
+  /* AuctionBar publishes its rendered height while it is shown. */
+  scroll-padding-block-end: calc(var(--auction-bar-height, 0px) + 0.5rem);
 }
 
 :root:has(.auth-page) {
