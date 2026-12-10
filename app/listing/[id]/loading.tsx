@@ -44,9 +44,6 @@ export default function Loading() {
           <span className={`${bar} h-4 w-32 bg-slate-200`} />
           <span className="h-6 w-40 motion-safe:animate-pulse rounded-full bg-slate-100" />
         </div>
-        <p className="mt-3 text-xs text-slate-500">
-          Vehicle details and records are seller-reported. BidLane has not independently verified ownership, history, or condition.
-        </p>
       </header>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -101,9 +98,6 @@ export default function Loading() {
 
           <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-8">
             <h2 className="text-lg font-bold tracking-tight text-slate-950">History &amp; condition</h2>
-            <p className="mt-2 text-xs leading-5 text-slate-500">
-              Reported by the seller, not independently verified by BidLane. Ask for records and discuss any inspection before bidding.
-            </p>
             <dl className="mt-5 space-y-5">
               {vehicleDisclosureFields.map(({ id, label }) => (
                 <div key={id} className={id === "knownFlaws" ? "rounded-xl border border-amber-200 bg-amber-50 p-4" : ""}>
