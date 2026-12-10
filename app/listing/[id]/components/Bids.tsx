@@ -3,7 +3,11 @@
 import { listingTitle } from "@/domain/listing/listing-display";
 import LocalTime from "@/app/components/LocalTime";
 import Link from "next/link";
-import { formatAmount, formatPrice, formatDisplayName } from "@/domain/utils/format";
+import {
+  formatAmount,
+  formatPrice,
+  formatDisplayName,
+} from "@/domain/utils/format";
 import { useAuctionView } from "@/app/context/AuctionContext";
 import BidForm from "./BidForm";
 
@@ -12,15 +16,12 @@ interface BidsProps {
   emailVerified?: boolean;
 }
 
-const Bids: React.FC<BidsProps> = ({
-  sellerName,
-  emailVerified = false,
-}) => {
+const Bids: React.FC<BidsProps> = ({ sellerName, emailVerified = false }) => {
   const { listing, bids, viewerId, display } = useAuctionView();
   const { price, result } = display;
   const highestBidderName = formatDisplayName(
     bids.find((item) => item.userId === listing.highestBidderId)?.user.name,
-    "Bidder"
+    "Bidder",
   );
 
   // Before bidding opens there is nothing to show; the panel appears as soon as the Auction starts.
@@ -37,7 +38,9 @@ const Bids: React.FC<BidsProps> = ({
       <div className="flex flex-col md:flex-row gap-2 lg:gap-4 md:justify-between pb-2 md:pb-4">
         <div className="md:w-1/2 w-full flex flex-col justify-between bg-slate-200 rounded-md p-2 md:p-4 gap-2 text-sm md:text-base">
           {display.tone === "sold" ? (
-            <p className="text-green-600 font-bold">Sold to {highestBidderName}, congratulations!</p>
+            <p className="text-green-600 font-bold">
+              Sold to {highestBidderName}, congratulations!
+            </p>
           ) : result ? (
             <div>
               <p className="font-semibold">{result}</p>
@@ -52,48 +55,70 @@ const Bids: React.FC<BidsProps> = ({
             </p>
           )}
           <div className="font-bold text-4xl sm:text-5xl tracking-tight tabular-nums">
-            {price.amount !== null ? <span>{formatPrice(price.amount)}</span> : <span>—</span>}
+            {price.amount !== null ? (
+              <span>{formatPrice(price.amount)}</span>
+            ) : (
+              <span>—</span>
+            )}
           </div>
         </div>
 
         <dl className="md:w-1/2 w-full flex flex-col gap-2 text-sm">
           <div className="flex justify-start">
             <dt className="w-1/4">Seller</dt>
-            <dd className="font-semibold">{formatDisplayName(sellerName, "Seller")}</dd>
+            <dd className="font-semibold">
+              {formatDisplayName(sellerName, "Seller")}
+            </dd>
           </div>
           <div className="flex justify-start">
-            <dt className="w-1/4">Ending</dt>
+            <dt className="w-1/4">{display.group === "results" ? "Ended" : "Ending"}</dt>
             <dd className="font-semibold tabular-nums">
               {listing.auctionEndsAt ? (
                 <LocalTime date={listing.auctionEndsAt} />
-              ) : "To be announced"}
+              ) : (
+                "To be announced"
+              )}
             </dd>
           </div>
           <div className="flex justify-start">
             <dt className="w-1/4">Views</dt>
-            <dd className="font-semibold tabular-nums">{formatAmount(listing.views)}</dd>
+            <dd className="font-semibold tabular-nums">
+              {formatAmount(listing.views)}
+            </dd>
           </div>
           <div className="flex justify-start">
             <dt className="w-1/4">Watching</dt>
-            <dd className="font-semibold tabular-nums">{formatAmount(listing.watcherCount)}</dd>
+            <dd className="font-semibold tabular-nums">
+              {formatAmount(listing.watcherCount)}
+            </dd>
           </div>
           <div className="flex justify-start">
             <dt className="w-1/4">Bids</dt>
-            <dd className="font-semibold tabular-nums">{formatAmount(bids.length)}</dd>
+            <dd className="font-semibold tabular-nums">
+              {formatAmount(bids.length)}
+            </dd>
           </div>
         </dl>
       </div>
-      {display.group === "live" && (display.action === null || display.timer === "closing") && display.message && (
-        <p className="mt-2 text-sm text-slate-500">{display.message}</p>
-      )}
+      {display.group === "live" &&
+        (display.action === null || display.timer === "closing") &&
+        display.message && (
+          <p className="mt-2 text-sm text-slate-500">{display.message}</p>
+        )}
       {viewerId && listing.userId !== viewerId ? (
-        <BidForm key={`${listing.id}:${viewerId ?? ""}`} emailVerified={emailVerified} />
+        <BidForm
+          key={`${listing.id}:${viewerId ?? ""}`}
+          emailVerified={emailVerified}
+        />
       ) : !viewerId && display.action === "place-bid" ? (
         <>
           <hr />
-          <div className="mt-3 text-center">
+          <div className="mt-6 text-center">
             <Link
-              href={{ pathname: "/signin", query: { callbackUrl: `/listing/${listing.id}#bids` } }}
+              href={{
+                pathname: "/signin",
+                query: { callbackUrl: `/listing/${listing.id}#bids` },
+              }}
               className="inline-block rounded-lg bg-amber-400 px-5 py-3 text-sm font-bold text-slate-950 hover:bg-amber-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500"
             >
               Sign In to Bid
