@@ -137,7 +137,7 @@ const Gallery: React.FC<GalleryProps> = ({
             Close <span aria-hidden="true">×</span>
           </button>
         </div>
-        <div className="relative h-[min(70dvh,700px)]">
+        <div>
           {previewImages.map((imageUrl) => (
             <GalleryPreview
               key={imageUrl}
@@ -188,7 +188,7 @@ function GalleryPreview({
 
   return (
     <div
-      className={active ? "absolute inset-0" : "hidden"}
+      className={active ? "relative" : "hidden"}
       aria-hidden={!active}
     >
       {active && status !== "loaded" && thumbnailSrc && (
@@ -211,7 +211,8 @@ function GalleryPreview({
         onLoad={() => setStatus("loaded")}
         onError={() => setStatus("error")}
         className={clsx(
-          "absolute inset-0 h-full w-full object-contain",
+          // In flow, so the frame (and the controls around it) hugs the photo.
+          "h-auto max-h-[min(70dvh,700px)] w-full object-contain",
           status !== "loaded" && "opacity-0",
         )}
       />
