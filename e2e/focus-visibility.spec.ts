@@ -30,7 +30,7 @@ function inspectFocus(page: Page) {
     const chrome: [string, Element | null][] = [
       ["preview banner", document.querySelector("body > aside")],
       ["site header", document.querySelector("body header.fixed")],
-      ["mobile Auction bar", document.querySelector("section[aria-label='Live auction quick actions']")],
+      ["Auction bar", document.querySelector("section[aria-label='Auction status']")],
     ];
     const covered = chrome.flatMap(([name, node]) => {
       if (!node || getComputedStyle(node).display === "none") return [];
@@ -115,7 +115,7 @@ test.describe("focused elements stay clear of fixed chrome", () => {
       await context.routeWebSocket(/pusher\.com/, (socket) => socket.close());
       const page = await context.newPage();
       await page.goto(`/listing/${id}`);
-      await expect(page.getByRole("region", { name: "Live auction quick actions" })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Auction status" })).toBeVisible();
       await expectFocusNeverCovered(page);
     } finally {
       await context.close();

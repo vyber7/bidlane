@@ -59,6 +59,12 @@ describe("auction description in the bids panel", () => {
     expect(views.textContent?.trim()).toBe("12,345");
   });
 
+  it("labels the end time Ended once the Auction has ended", () => {
+    render(view(makeListing({ status: "ENDED", result: "SOLD", currentBid: 12000 })));
+    expect(screen.getAllByRole("term").map((term) => term.textContent)).toContain("Ended");
+    expect(screen.queryByText("Ending")).toBeNull();
+  });
+
   it("shows an example bid pattern as the placeholder", () => {
     render(view(makeListing({ currentBid: 12000 })));
     expect(screen.getByRole("spinbutton", { name: "Your bid amount in dollars" }).getAttribute("placeholder")).toMatch(/…$/);

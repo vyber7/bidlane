@@ -2,8 +2,7 @@ import Description from "./components/Description";
 import Comments from "./components/Comments";
 import getCurrentUser from "@/server/queries/getCurrentUser";
 import Aside from "@/app/submit-listing/components/Aside";
-import AuctionStatusBar from "./components/AuctionStatusBar";
-import MobileAuctionBar from "./components/MobileAuctionBar";
+import AuctionBar from "./components/AuctionBar";
 import AuctionStartForm from "./components/AuctionStartForm";
 import Bids from "./components/Bids";
 import Gallery from "./components/Gallery";
@@ -13,6 +12,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { FiArrowLeft, FiMapPin } from "react-icons/fi";
+import InfoTooltip from "@/app/components/InfoTooltip";
 import VehicleRecords from "@/app/components/VehicleRecords";
 import ListingEditor from "./components/ListingEditor";
 import VehicleHistory from "@/app/components/VehicleHistory";
@@ -49,9 +49,16 @@ const Listing = async (props: Params) => {
           <FiArrowLeft aria-hidden="true" /> All Auctions
         </Link>
         <header className="mb-6">
-          <h1 className="text-balance text-3xl font-black tracking-tight text-slate-950 sm:text-5xl">
-            {title}
-          </h1>
+          <InfoTooltip
+            size="title"
+            label="About these listing details"
+            heading={
+              <h1 className="text-balance text-3xl font-black tracking-tight text-slate-950 sm:text-5xl">
+                {title}
+              </h1>
+            }
+            info="Vehicle details and records are seller-reported. BidLane has not independently verified ownership, history, or condition. Email verification confirms inbox access, not identity or vehicle condition."
+          />
           <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-500">
             <span className="inline-flex items-center gap-1.5">
               <FiMapPin aria-hidden="true" />
@@ -66,7 +73,6 @@ const Listing = async (props: Params) => {
             </span>
             <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold">{seller?.emailVerified ? "Seller email verified" : "Seller email not verified"}</span>
           </div>
-          <p className="mt-3 text-xs text-slate-500">Vehicle details and records are seller-reported. BidLane has not independently verified ownership, history, or condition. Email verification confirms inbox access, not identity or vehicle condition.</p>
         </header>
         {transaction && (
           <section className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-5" aria-label="Complete your transaction">
@@ -91,9 +97,8 @@ const Listing = async (props: Params) => {
           </div>
           <aside
             className="space-y-5 lg:col-start-2 lg:row-start-1 lg:row-span-2"
-            aria-label="Auction overview"
+            aria-label="Vehicle overview"
           >
-            {sections.statusBar && <AuctionStatusBar />}
             <section className="rounded-2xl border border-slate-200 bg-white p-6">
               <h2 className="mb-4 text-lg font-bold tracking-tight">
                 Vehicle at a Glance
@@ -148,7 +153,7 @@ const Listing = async (props: Params) => {
           </Link>
         </div>
       </div>
-      <MobileAuctionBar />
+      {sections.statusBar && <AuctionBar />}
     </AuctionProvider>
   );
 };
