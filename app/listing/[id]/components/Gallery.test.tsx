@@ -150,6 +150,30 @@ describe("gallery keyboard browsing", () => {
     expect(within(dialog).getByText("Photo 1 of 3")).toBeDefined();
   });
 
+  it("moves between photos by swiping the preview, ignoring short and mostly vertical swipes", () => {
+    render(<Gallery vehicleName={vehicleName} initialImages={[savedUrl, uploadedUrl, "https://res.cloudinary.com/demo/image/upload/third.jpg"]} />);
+    const dialog = document.querySelector("dialog")!;
+    dialog.showModal = vi.fn(() => dialog.setAttribute("open", ""));
+    fireEvent.click(photos()[1]);
+    const preview = within(dialog).getByRole("img", { name: `${vehicleName}, photo 2` }).closest("[data-swipe-area]")!;
+    const swipe = (from: [number, number], to: [number, number]) => {
+      fireEvent.touchStart(preview, { touches: [{ clientX: from[0], clientY: from[1] }] });
+      fireEvent.touchEnd(preview, { changedTouches: [{ clientX: to[0], clientY: to[1] }] });
+    };
+
+    swipe([300, 200], [100, 210]);
+    expect(within(dialog).getByText("Photo 3 of 3")).toBeDefined();
+    swipe([300, 200], [100, 200]);
+    expect(within(dialog).getByText("Photo 3 of 3")).toBeDefined();
+
+    swipe([100, 200], [300, 190]);
+    expect(within(dialog).getByText("Photo 2 of 3")).toBeDefined();
+
+    swipe([100, 200], [130, 200]);
+    swipe([100, 100], [180, 400]);
+    expect(within(dialog).getByText("Photo 2 of 3")).toBeDefined();
+  });
+
   it("keeps the close and arrow glyphs out of button names", () => {
     render(<Gallery initialImages={[savedUrl]} />);
     const dialog = document.querySelector("dialog")!;
