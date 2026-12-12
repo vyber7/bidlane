@@ -38,7 +38,7 @@ function view(listing = makeListing()) {
 }
 
 async function reviewBid(amount = "12000") {
-  const input = screen.getByRole("spinbutton", { name: "Your bid amount in dollars" });
+  const input = screen.getByLabelText<HTMLInputElement>("Your bid amount in dollars");
   fireEvent.change(input, { target: { value: amount } });
   await act(async () => { fireEvent.submit(input.closest("form")!); });
   return input;
@@ -68,7 +68,7 @@ describe("auction description in the bids panel", () => {
   it("updates the example bid to match the minimum next bid", () => {
     const listing = makeListing();
     const { rerender } = render(view(listing));
-    const input = screen.getByRole("spinbutton", { name: "Your bid amount in dollars" });
+    const input = screen.getByLabelText<HTMLInputElement>("Your bid amount in dollars");
     expect(input).toHaveProperty("placeholder", "e.g. 10,000…");
 
     rerender(view({ ...listing, currentBid: 13000, highestBidderId: "other-buyer" }));
@@ -118,6 +118,37 @@ describe("auction description in the bids panel", () => {
 });
 
 describe("bid review", () => {
+  it("groups whole dollars while typing and keeps the caret next to the edited digit", () => {
+    render(view());
+    const input = screen.getByLabelText<HTMLInputElement>("Your bid amount in dollars");
+    for (const digit of "1234567") {
+      fireEvent.input(input, { target: { value: input.value + digit }, inputType: "insertText", data: digit });
+    }
+    expect(input.value).toBe("1,234,567");
+    expect(input.selectionStart).toBe(input.value.length);
+
+    fireEvent.input(input, { target: { value: "1,2934,567", selectionStart: 4 }, inputType: "insertText", data: "9" });
+    expect(input.value).toBe("12,934,567");
+    expect(input.selectionStart).toBe(4);
+
+    fireEvent.input(input, { target: { value: "12934,567", selectionStart: 2 }, inputType: "deleteContentBackward" });
+    expect(input.value).toBe("12,934,567");
+    expect(input.selectionStart).toBe(2);
+    fireEvent.input(input, { target: { value: "12934,567", selectionStart: 2 }, inputType: "deleteContentForward" });
+    expect(input.selectionStart).toBe(3);
+    fireEvent.change(input, { target: { value: "" } });
+    expect(input.value).toBe("");
+  });
+
+  it("reviews the exact whole-dollar amount pasted into the bid field", async () => {
+    render(view());
+    const input = screen.getByLabelText<HTMLInputElement>("Your bid amount in dollars");
+    fireEvent.input(input, { target: { value: "123456" }, inputType: "insertFromPaste", data: "123456" });
+    expect(input.value).toBe("123,456");
+    await act(async () => { fireEvent.submit(input.closest("form")!); });
+    expect(screen.getByRole("button", { name: "Confirm Bid of $123,456" })).toBeDefined();
+  });
+
   it("links signed-out bidders back to this auction and shows a closing time with a time zone", () => {
     const listing = makeListing();
     const { container } = render(<AuctionProvider listing={listing} bids={[]} comments={[]} viewerId={null}><Bids /></AuctionProvider>);
@@ -194,7 +225,7 @@ describe("bid review", () => {
   it("requires an explicit confirmation of the vehicle, amount, and commitment before posting", async () => {
     render(view());
     expect(screen.getByText("Minimum next bid: $10,000")).toBeDefined();
-    const input = await reviewBid();
+    const input = await reviewBid("12,000");
     const review = screen.getByRole("region", { name: "Review Your Bid" });
     expect(review.textContent).toContain("2020 Porsche 911");
     expect(review.textContent).toContain("$12,000");
@@ -207,7 +238,7 @@ describe("bid review", () => {
     expect(screen.getByText("Your bid of $12,000 was accepted.")).toBeDefined();
     expect(screen.getByText("You’re leading")).toBeDefined();
     expect(input).toHaveProperty("value", "");
-    expect(input).toHaveProperty("min", "12500");
+    expect(input).toHaveProperty("placeholder", "e.g. 12,500…");
     expect(mocks.refresh).toHaveBeenCalled();
   });
 
@@ -218,12 +249,12 @@ describe("bid review", () => {
     // React Hook Form defers setFocus to the next timer tick.
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(screen.queryByRole("region", { name: "Review Your Bid" })).toBeNull();
-    expect(input).toHaveProperty("value", "12000");
+    expect(input).toHaveProperty("value", "12,000");
     expect(document.activeElement).toBe(input);
     expect(mocks.post).not.toHaveBeenCalled();
   });
 
-  it.each(["", "9999", "12000.5", "2147483648"])("rejects invalid amount %j before review", async (amount) => {
+  it.each(["", "9999", "12000.5", "12,000.50", "12000,50", "-12000", "1e5", "2147483648"])("rejects invalid amount %j before review", async (amount) => {
     render(view());
     await reviewBid(amount);
     expect(screen.getByRole("alert")).toBeDefined();
@@ -237,12 +268,13 @@ describe("bid review", () => {
   ])("requires another review after a price change, keeping the bidder's higher offer ($offered)", async ({ offered, updated, confirmLabel }) => {
     const listing = makeListing();
     const { rerender } = render(view(listing));
-    await reviewBid(offered);
+    const input = await reviewBid(offered);
     rerender(view({ ...listing, currentBid: 13000, highestBidderId: "other-buyer" }));
     expect(screen.getByRole("alert").textContent).toContain("The minimum is now $13,500");
     expect(screen.queryByRole("button", { name: /^Confirm bid/ })).toBeNull();
     expect(mocks.post).not.toHaveBeenCalled();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Review Updated Bid" })); });
+    expect(input.value).toBe(updated.toLocaleString("en-US"));
     expect(mocks.post).not.toHaveBeenCalled();
     const confirmation = screen.getByRole("button", { name: confirmLabel });
     mocks.post.mockResolvedValueOnce({ data: { bid: makeBid({ amount: updated }), currentBid: updated, auctionEndsAt: listing.auctionEndsAt!.toISOString() } });
@@ -293,7 +325,7 @@ describe("bid review", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(screen.getByRole("alert").textContent).toBe("The auction changed; please try again");
     expect(screen.queryByRole("region", { name: "Review Your Bid" })).toBeNull();
-    expect(input).toHaveProperty("value", "12000");
+    expect(input).toHaveProperty("value", "12,000");
     expect(document.activeElement).toBe(input);
     expect(screen.queryByText("You’re leading")).toBeNull();
     expect(mocks.refresh).toHaveBeenCalled();
