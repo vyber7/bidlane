@@ -114,25 +114,27 @@ export function createReadRepositories({
     },
     bids: {
       async latestForListings(
-        listings: Pick<Listing, "id" | "year" | "make" | "model">[],
+        listings: Pick<Listing, "id" | "year" | "make" | "model" | "coverImage" | "images">[],
       ): Promise<RecentBid[]> {
         if (!listings.length) return [];
-        const titles = new Map(listings.map((listing) => [
-          listing.id, listingTitle(listing),
-        ]));
-        const rows = await db.orm.Bid.where(field.in("listingId", [...titles.keys()]))
+        const byId = new Map(listings.map((listing) => [listing.id, listing]));
+        const rows = await db.orm.Bid.where(field.in("listingId", [...byId.keys()]))
           .orderBy({ createdAt: -1, id: -1 })
           .limit(10)
           .select("id", "amount", "listingId", "userId")
           .all();
         const authors = await bidAuthors(rows);
-        return rows.map((row) => ({
-          id: row.id,
-          amount: row.amount,
-          bidderName: authors.get(row.userId)?.name ?? null,
-          listingId: row.listingId,
-          auctionTitle: titles.get(row.listingId)!,
-        }));
+        return rows.map((row) => {
+          const vehicle = byId.get(row.listingId)!;
+          return {
+            id: row.id,
+            amount: row.amount,
+            bidderName: authors.get(row.userId)?.name ?? null,
+            listingId: row.listingId,
+            auctionTitle: listingTitle(vehicle),
+            coverImage: vehicle.coverImage || vehicle.images[0] || null,
+          };
+        });
       },
       async forListing(listingId: string) {
         if (!ObjectId.isValid(listingId)) return [];

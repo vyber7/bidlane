@@ -514,7 +514,8 @@ describe.skipIf(!url)(
     });
 
     it("returns the latest ten bids across public listings even when a hidden listing has newer activity", async () => {
-      const live = await listing({ model: "911" });
+      const cover = "https://res.cloudinary.com/demo/image/upload/cover.jpg";
+      const live = await listing({ model: "911", coverImage: cover });
       const ended = await listing({ model: "Cayman", status: "ENDED" });
       const hidden = await listing({ status: "UPCOMING", reviewStatus: "PENDING" });
       const expected = [];
@@ -525,6 +526,7 @@ describe.skipIf(!url)(
         expected.push({
           id: row.id, amount: row.amount, bidderName: user.name, listingId,
           auctionTitle: listingId === live ? "2020 Porsche 911" : "2020 Porsche Cayman",
+          coverImage: listingId === live ? cover : image,
         });
       }
       await bid(hidden, 20000, buyer, new Date("2026-02-01"));

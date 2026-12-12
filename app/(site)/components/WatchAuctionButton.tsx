@@ -10,7 +10,7 @@ export default function WatchAuctionButton({ listing, currentUserId }: {
   currentUserId?: string | null;
 }) {
   const { watching, toggle } = useWatchlist({ listing, userId: currentUserId });
-  const className = "inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-amber-400 px-4 py-2 text-xs font-bold text-slate-950 transition hover:bg-amber-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 disabled:opacity-60";
+  const className = "inline-flex min-h-11 shrink-0 items-center gap-2 py-2 text-xs font-semibold text-slate-200 transition-colors hover:text-amber-300 lg:text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 disabled:opacity-60";
 
   if (currentUserId === listing.userId) {
     return <Link href={`/listing/${listing.id}`} className={className}>View Your Listing</Link>;

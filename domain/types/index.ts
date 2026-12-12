@@ -33,6 +33,7 @@ export type RecentBid = {
   bidderName: string | null;
   listingId: string;
   auctionTitle: string;
+  coverImage: string | null;
 };
 
 export type BidWithAuthor = Omit<Bid, "createdAt"> & {
