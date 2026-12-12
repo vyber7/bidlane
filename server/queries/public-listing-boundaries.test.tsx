@@ -35,13 +35,17 @@ const expectPublic = (listing: PublicListing) => {
 beforeEach(() => { vi.clearAllMocks(); mocks.find.mockResolvedValue([record()]); mocks.latestBids.mockResolvedValue([]); mocks.watchlist.mockResolvedValue([toPublicListing(record(), "buyer")]); mocks.user.mockResolvedValue({ id: "buyer" }); mocks.drafts.mockResolvedValue([]); });
 
 describe("server-to-client listing boundaries", () => {
-  it("shows the latest bid and links its auction before inventory", async () => {
+  it("shows the latest bid and links its auction after inventory", async () => {
     mocks.latestBids.mockResolvedValue([{
       id: "bid-1", bidderName: "alex", amount: 12500,
       listingId: "auction-1", auctionTitle: "2020 Porsche 911",
     }]);
     const html = renderToStaticMarkup(await Home());
-    const feed = html.slice(html.indexOf("Latest Bids"), html.indexOf("Inventory"));
+    const inventory = html.indexOf("Inventory");
+    const latestBids = html.indexOf("Latest Bids");
+    expect(inventory).toBeGreaterThan(-1);
+    expect(latestBids).toBeGreaterThan(inventory);
+    const feed = html.slice(latestBids);
     expect(feed).toContain("$12,500");
     expect(feed).toContain("by Alex");
     expect(feed).toContain('href="/listing/auction-1"');

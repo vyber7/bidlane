@@ -111,9 +111,9 @@ const AuctionBrowser: React.FC<AuctionBrowserProps> = ({
 
   return (
     <>
-      <div className="mt-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <div
-          className="flex min-w-0 max-w-full snap-x snap-proximity gap-2 overflow-x-auto overscroll-x-contain pb-1 [scrollbar-width:thin] xl:shrink-0 [&::-webkit-scrollbar]:h-1"
+          className="flex min-w-0 max-w-full snap-x snap-proximity gap-1 overflow-x-auto overscroll-x-contain sm:gap-2 [scrollbar-width:thin] xl:shrink-0 [&::-webkit-scrollbar]:h-1"
           role="tablist"
           aria-label="Filter auctions"
           onBlur={(event) => {
@@ -143,7 +143,7 @@ const AuctionBrowser: React.FC<AuctionBrowserProps> = ({
                   if (id !== activeTab) pendingScroll.current = { tab: id, top: window.scrollY };
                   setStatus(id);
                 }}
-                className={`flex min-h-11 shrink-0 snap-start items-center justify-between gap-1.5 rounded-xl border px-2 py-2.5 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-600 sm:justify-start sm:gap-3 sm:px-4 sm:text-sm xl:gap-2 xl:px-3 ${
+                className={`flex min-h-11 shrink-0 snap-start grow flex-col-reverse items-center justify-center gap-1 rounded-lg border px-1 py-1.5 text-xs font-semibold sm:grow-0 sm:flex-row sm:rounded-xl sm:py-2.5 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-600 sm:gap-2 sm:px-2.5 sm:text-sm md:px-3 ${
                   active
                     ? "border-slate-950 bg-slate-950 text-white shadow-sm"
                     : "border-slate-200 bg-white text-slate-600 hover:border-slate-400 hover:text-slate-950"
@@ -152,7 +152,7 @@ const AuctionBrowser: React.FC<AuctionBrowserProps> = ({
                 <span className="flex items-center gap-1 whitespace-nowrap sm:gap-2">
                   <Icon
                     aria-hidden="true"
-                    className={`shrink-0 ${id === "LIVE" ? "text-amber-500" : ""}`}
+                    className={`hidden shrink-0 sm:block ${id === "LIVE" ? "text-amber-500" : ""}`}
                   />
                   {label}
                 </span>
