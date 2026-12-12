@@ -57,7 +57,7 @@ const Listing = async (props: Params) => {
                 {title}
               </h1>
             }
-            info="Vehicle details and records are seller-reported. BidLane has not independently verified ownership, history, or condition. Email verification confirms inbox access, not identity or vehicle condition."
+            info="Vehicle details and records are seller-reported. BidLane has not independently verified ownership, history, or condition."
           />
           <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-500">
             <span className="inline-flex items-center gap-1.5">
@@ -71,7 +71,6 @@ const Listing = async (props: Params) => {
                 {seller?.name || "Seller"}
               </Link>
             </span>
-            <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold">{seller?.emailVerified ? "Seller email verified" : "Seller email not verified"}</span>
           </div>
         </header>
         {transaction && (

@@ -82,13 +82,11 @@ describe("the Listing page", () => {
     await expect(visit()).rejects.toThrow("not-found");
   });
 
-  it("names the seller and their email verification from the view", async () => {
-    given({}, { seller: { name: "Sam Seller", emailVerified: true } });
-    const verified = await html();
-    expect(verified).toContain("Sam Seller");
-    expect(verified).toContain("Seller email verified");
-    given({}, { seller: null });
-    expect(await html()).toContain("Seller email not verified");
+  it.each([true, false])("names the seller without an email badge when emailVerified is %s", async (emailVerified) => {
+    given({}, { seller: { name: "Sam Seller", emailVerified } });
+    const page = await html();
+    expect(page).toContain("Sam Seller");
+    expect(page).not.toContain("Seller email");
   });
 
   it("shows the view's Bids and comments", async () => {

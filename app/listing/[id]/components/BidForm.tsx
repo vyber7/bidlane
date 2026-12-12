@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { toast } from "react-hot-toast";
 import { useAuctionView } from "@/app/context/AuctionContext";
-import { formatPrice } from "@/domain/utils/format";
+import { formatAmount, formatPrice } from "@/domain/utils/format";
 import type { AcceptedBidResponse } from "@/domain/types/auction-events";
 import type { BidFormValues } from "@/domain/types/forms";
 import { bidRequestSchema } from "@/domain/schemas/auction";
@@ -108,7 +108,8 @@ export default function BidForm({ emailVerified = false }: { emailVerified?: boo
         )}
         <div className="flex flex-col gap-2 sm:flex-row">
           <input
-            id="bidAmount" type="number" inputMode="numeric" autoComplete="off" placeholder="e.g. 12500…"
+            id="bidAmount" type="number" inputMode="numeric" autoComplete="off"
+            placeholder={canBid ? `e.g. ${formatAmount(minimumBid)}…` : undefined}
             min={minimumBid ?? undefined} max={MAX_INTEGER} step={1}
             aria-invalid={!!errors.bidAmount} aria-describedby={[minimumBid !== null && "bid-minimum", errors.bidAmount && "bid-error"].filter(Boolean).join(" ") || undefined}
             {...register("bidAmount", {
