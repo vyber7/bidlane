@@ -35,12 +35,10 @@ export default function Loading() {
         <div className="flex h-9 items-center sm:h-12">
           <div className={`${bar} h-8 w-3/4 max-w-xl bg-slate-200 sm:h-10`} />
         </div>
-        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-500">
-          <span className="inline-flex items-center gap-1.5">
-            <FiMapPin aria-hidden="true" />
-            <span className={`${bar} h-4 w-24 bg-slate-200`} />
-          </span>
-          <span className={`${bar} h-4 w-20 bg-slate-200`} />
+        <div className="mt-4 flex items-center py-0.5 text-xs text-slate-500 sm:py-1 sm:text-sm">
+          <FiMapPin aria-hidden="true" className="mr-1 hidden shrink-0 min-[360px]:block sm:mr-1.5" />
+          <span className={`${bar} h-4 w-24 bg-slate-200`} />
+          <span className={`${bar} mx-2 h-4 w-20 shrink-0 bg-slate-200 sm:mx-5`} />
           <span className={`${bar} h-4 w-32 bg-slate-200`} />
         </div>
       </header>

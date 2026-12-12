@@ -59,18 +59,18 @@ const Listing = async (props: Params) => {
             }
             info="Vehicle details and records are seller-reported. BidLane has not independently verified ownership, history, or condition."
           />
-          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-500">
-            <span className="inline-flex items-center gap-1.5">
-              <FiMapPin aria-hidden="true" />
-              {listing.location}
-            </span>
-            <span>{formatAmount(listing.miles)} miles</span>
-            <span>
-              Listed by{" "}
-              <Link href={`/sellers/${listing.userId}?fromListing=${id}`} className="font-semibold text-slate-900 underline decoration-amber-400 underline-offset-4">
-                {seller?.name || "Seller"}
-              </Link>
-            </span>
+          <div className="mt-4 flex items-center whitespace-nowrap text-xs text-slate-500 sm:text-sm">
+            <FiMapPin aria-hidden="true" className="mr-1 hidden shrink-0 min-[360px]:block sm:mr-1.5" />
+            <span className="min-w-[4ch] truncate" title={listing.location}>{listing.location}</span>
+            <span className="mx-2 shrink-0 sm:mx-5">{formatAmount(listing.miles)} miles</span>
+            <span className="mr-1 shrink-0">Listed by</span>
+            <Link
+              href={`/sellers/${listing.userId}?fromListing=${id}`}
+              title={seller?.name || undefined}
+              className="min-w-[4ch] truncate py-0.5 font-semibold text-slate-900 underline decoration-amber-400 underline-offset-4"
+            >
+              {seller?.name || "Seller"}
+            </Link>
           </div>
         </header>
         {transaction && (
