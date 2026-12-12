@@ -1,4 +1,4 @@
-import { FiArrowRight } from "react-icons/fi";
+import AuctionSidebar from "@/app/components/AuctionSidebar";
 import { Bone, LoadingStatus } from "@/app/components/Skeleton";
 import { vehicleSpecificationFields } from "@/domain/listing/vehicle-details";
 
@@ -64,26 +64,7 @@ export default function Loading() {
           </div>
         </div>
       </div>
-      <aside className="h-fit rounded-2xl border border-slate-200 bg-slate-50 p-5 lg:sticky lg:top-[calc(var(--site-header-height)+1rem)]">
-        <h2 className="mt-2 text-xl font-bold text-slate-950">Recently Sold</h2>
-        <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
-          {Array.from({ length: 4 }, (_, index) => (
-            <div key={index} className="grid grid-cols-[6.5rem_1fr] overflow-hidden rounded-xl border border-slate-200 bg-white">
-              <div className="min-h-24 motion-safe:animate-pulse bg-slate-200" />
-              <div className="space-y-2 p-3">
-                <Bone className="h-4 w-full" />
-                <Bone className="h-3 w-14 bg-slate-100" />
-                <Bone className="h-4 w-20" />
-              </div>
-            </div>
-          ))}
-        </div>
-        <div className="mt-5 border-t border-slate-200 pt-4">
-          <span className="inline-flex items-center gap-2 text-sm font-bold text-slate-950">
-            View All Results <FiArrowRight aria-hidden="true" />
-          </span>
-        </div>
-      </aside>
+      <AuctionSidebar variant="sold" auctions={null} />
     </div>
   );
 }

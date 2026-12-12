@@ -6,7 +6,7 @@ import Link from "next/link";
 import getCurrentUser from "@/server/queries/getCurrentUser";
 import type { Metadata } from "next";
 import SubmitForm from "./components/SubmitForm";
-import Aside from "./components/Aside";
+import AuctionSidebar from "@/app/components/AuctionSidebar";
 import getSoldAuctions from "@/server/queries/getSoldAuctions";
 
 export const dynamic = "force-dynamic";
@@ -39,7 +39,7 @@ async function SubmitVehicle({ searchParams }: { searchParams: Promise<{ draft?:
         {currentUser && !currentUser.emailVerified && <p className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-slate-700">You can save and edit your draft now. <Link href="/account/profile" className="font-bold underline">Verify your email in your profile</Link> before submitting your listing.</p>}
         <SubmitForm key={initialDraft?.id ?? "new"} initialDraft={initialDraft} emailVerified={Boolean(currentUser.emailVerified)} />
       </div>
-      <Aside auctions={soldAuctions} />
+      <AuctionSidebar variant="sold" auctions={soldAuctions} />
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import Description from "./components/Description";
 import Comments from "./components/Comments";
 import getCurrentUser from "@/server/queries/getCurrentUser";
-import Aside from "@/app/submit-listing/components/Aside";
+import AuctionSidebar from "@/app/components/AuctionSidebar";
 import AuctionBar from "./components/AuctionBar";
 import AuctionStartForm from "./components/AuctionStartForm";
 import Bids from "./components/Bids";
@@ -95,7 +95,7 @@ const Listing = async (props: Params) => {
             />
           </div>
           <aside
-            className="space-y-5 lg:col-start-2 lg:row-start-1 lg:row-span-2"
+            className="lg:col-start-2 lg:row-start-1"
             aria-label="Vehicle overview"
           >
             <section className="rounded-2xl border border-slate-200 bg-white p-6">
@@ -138,12 +138,9 @@ const Listing = async (props: Params) => {
               {sections.comments && <Comments />}
             </div>
           </div>
+          <AuctionSidebar variant="live" auctions={related} />
         </div>
-        <div className="mt-6 space-y-4">
-          <Aside
-            auctions={related}
-            variant="live"
-          />
+        <div className="mt-6">
           <Link
             href="/faq"
             className="inline-block px-2 text-sm text-slate-500 hover:text-slate-950"

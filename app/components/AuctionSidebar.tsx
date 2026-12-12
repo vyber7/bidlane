@@ -4,12 +4,12 @@ import { FiArrowRight } from "react-icons/fi";
 
 import SideListingBox from "@/app/components/SideListingBox";
 
-interface AsideProps {
-  auctions: PublicListing[];
-  variant?: "sold" | "live";
+interface AuctionSidebarProps {
+  auctions: PublicListing[] | null;
+  variant: "sold" | "live";
 }
 
-const Aside: React.FC<AsideProps> = ({ auctions, variant = "sold" }) => {
+const AuctionSidebar: React.FC<AuctionSidebarProps> = ({ auctions, variant }) => {
   const live = variant === "live";
   const heading = live ? "Live Auctions" : "Recently Sold";
   return (
@@ -18,22 +18,20 @@ const Aside: React.FC<AsideProps> = ({ auctions, variant = "sold" }) => {
         {heading}
       </h2>
 
-      {auctions.length > 0 ? (
-        <div className={`mt-5 grid gap-3 sm:grid-cols-2 ${live ? "xl:grid-cols-4" : "lg:grid-cols-1"}`}>
-          {auctions.map((auction) => (
-            <SideListingBox
-              key={auction.id}
-              auction={auction}
-              variant={variant}
-            />
-          ))}
-        </div>
-      ) : (
+      {auctions?.length === 0 ? (
         <p className="mt-5 rounded-xl bg-white p-4 text-sm text-slate-500">
           {live
             ? "No other live auctions to show right now."
             : "No sold auctions to show yet."}
         </p>
+      ) : (
+        <div className="mt-5 grid grid-cols-2 gap-2">
+          {auctions === null
+            ? Array.from({ length: 4 }, (_, index) => (
+                <div key={index} className="aspect-[4/3] motion-safe:animate-pulse rounded-lg bg-slate-200" />
+              ))
+            : auctions.map((auction) => <SideListingBox key={auction.id} auction={auction} />)}
+        </div>
       )}
 
       <div className="mt-5 border-t border-slate-200 pt-4">
@@ -49,4 +47,4 @@ const Aside: React.FC<AsideProps> = ({ auctions, variant = "sold" }) => {
   );
 };
 
-export default Aside;
+export default AuctionSidebar;

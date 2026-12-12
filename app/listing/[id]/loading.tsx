@@ -1,3 +1,4 @@
+import AuctionSidebar from "@/app/components/AuctionSidebar";
 import { LoadingStatus } from "@/app/components/Skeleton";
 import Link from "next/link";
 import { FiArrowLeft, FiMapPin } from "react-icons/fi";
@@ -48,27 +49,7 @@ export default function Loading() {
           <div className="aspect-[3/2] motion-safe:animate-pulse overflow-hidden rounded-2xl border border-slate-200 bg-slate-200" />
         </div>
 
-        <aside className="space-y-5 lg:col-start-2 lg:row-start-1 lg:row-span-2">
-          <section className="overflow-hidden rounded-2xl bg-slate-950 shadow-lg shadow-slate-950/10">
-            <div className="space-y-4 p-5 sm:space-y-6 sm:p-6">
-              <div className="flex h-11 items-center justify-between gap-3">
-                <span className="h-6 w-28 motion-safe:animate-pulse rounded-full bg-white/15" />
-              </div>
-              <div>
-                <div className={`${bar} mb-2 h-4 w-24 bg-white/10`} />
-                <div className={`${bar} h-10 w-40 bg-white/15`} />
-              </div>
-              <div className="flex items-center justify-between gap-3 border-y border-white/10 py-4">
-                <div className={`${bar} h-4 w-20 bg-white/10`} />
-                <div className={`${bar} h-4 w-24 bg-white/15`} />
-              </div>
-              <div className="h-11 motion-safe:animate-pulse rounded-xl bg-amber-400/40" />
-              <div className="flex gap-5">
-                <div className={`${bar} h-4 w-16 bg-white/10`} />
-                <div className={`${bar} h-4 w-24 bg-white/10`} />
-              </div>
-            </div>
-          </section>
+        <aside className="lg:col-start-2 lg:row-start-1">
           <section className="rounded-2xl border border-slate-200 bg-white p-6">
             <h2 className="mb-4 text-lg font-bold tracking-tight">Vehicle at a Glance</h2>
             <dl className="divide-y divide-slate-100 text-sm">
@@ -120,6 +101,8 @@ export default function Loading() {
             </div>
           </section>
         </div>
+
+        <AuctionSidebar variant="live" auctions={null} />
       </div>
     </div>
   );
