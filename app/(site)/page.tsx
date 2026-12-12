@@ -35,6 +35,8 @@ export default async function Home() {
       <HomeHero spotlight={homeSpotlight(listings, now)} currentUserId={currentUser?.id} />
 
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 pt-4 sm:px-6 sm:pt-6 lg:px-8">
+        <LatestBids bids={latestBids} />
+
         <section
           id="auctions"
           tabIndex={-1}
@@ -46,8 +48,6 @@ export default async function Home() {
 
           <AuctionBrowser listings={listings} now={now} currentUserId={currentUser?.id} />
         </section>
-
-        <LatestBids bids={latestBids} />
       </div>
     </div>
   );

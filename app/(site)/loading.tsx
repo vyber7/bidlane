@@ -22,6 +22,19 @@ export default function Loading() {
       <HomeHero />
 
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 pt-4 sm:px-6 sm:pt-6 lg:px-8">
+        {/* Latest bids */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+          <h2 className="text-lg font-bold tracking-tight text-slate-950">Latest Bids</h2>
+          <ul className="mt-3 grid auto-cols-[min(76%,15rem)] grid-flow-col grid-rows-2 gap-x-4 gap-y-3 overflow-hidden pb-1 lg:grid-flow-row lg:grid-cols-5 lg:grid-rows-none">
+            {Array.from({ length: 10 }, (_, index) => (
+              <li key={index} className="space-y-2 border-l-2 border-amber-400 py-0.5 pl-3">
+                <div className="h-4 w-3/4 motion-safe:animate-pulse rounded bg-slate-200" />
+                <div className="h-4 w-full motion-safe:animate-pulse rounded bg-slate-100" />
+              </li>
+            ))}
+          </ul>
+        </section>
+
         {/* Inventory */}
         <section>
           <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
@@ -72,19 +85,6 @@ export default function Loading() {
                   <div className="h-4 w-5/6 motion-safe:animate-pulse rounded bg-slate-100" />
                   <div className="mt-2 h-3 w-1/2 motion-safe:animate-pulse rounded bg-slate-100" />
                 </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        {/* Latest bids */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
-          <h2 className="text-lg font-bold tracking-tight text-slate-950">Latest Bids</h2>
-          <ul className="mt-3 grid auto-cols-[min(76%,15rem)] grid-flow-col grid-rows-2 gap-x-4 gap-y-3 overflow-hidden pb-1 lg:grid-flow-row lg:grid-cols-5 lg:grid-rows-none">
-            {Array.from({ length: 10 }, (_, index) => (
-              <li key={index} className="space-y-2 border-l-2 border-amber-400 py-0.5 pl-3">
-                <div className="h-4 w-3/4 motion-safe:animate-pulse rounded bg-slate-200" />
-                <div className="h-4 w-full motion-safe:animate-pulse rounded bg-slate-100" />
               </li>
             ))}
           </ul>
