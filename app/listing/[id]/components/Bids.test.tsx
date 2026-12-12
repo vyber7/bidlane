@@ -65,9 +65,14 @@ describe("auction description in the bids panel", () => {
     expect(screen.queryByText("Ending")).toBeNull();
   });
 
-  it("shows an example bid pattern as the placeholder", () => {
-    render(view(makeListing({ currentBid: 12000 })));
-    expect(screen.getByRole("spinbutton", { name: "Your bid amount in dollars" }).getAttribute("placeholder")).toMatch(/…$/);
+  it("updates the example bid to match the minimum next bid", () => {
+    const listing = makeListing();
+    const { rerender } = render(view(listing));
+    const input = screen.getByRole("spinbutton", { name: "Your bid amount in dollars" });
+    expect(input).toHaveProperty("placeholder", "e.g. 10,000…");
+
+    rerender(view({ ...listing, currentBid: 13000, highestBidderId: "other-buyer" }));
+    expect(input).toHaveProperty("placeholder", "e.g. 13,500…");
   });
 
   it("formats the current price, minimum, and reviewed bid as whole dollars", async () => {

@@ -42,7 +42,6 @@ export default function Loading() {
           </span>
           <span className={`${bar} h-4 w-20 bg-slate-200`} />
           <span className={`${bar} h-4 w-32 bg-slate-200`} />
-          <span className="h-6 w-40 motion-safe:animate-pulse rounded-full bg-slate-100" />
         </div>
       </header>
 
