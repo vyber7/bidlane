@@ -74,7 +74,8 @@ describe("auction expiry controls", () => {
   it("offers the seller no ending control and skips finalization before expiry", () => {
     render(auction(makeListing()));
     expect(screen.queryByRole("button", { name: /Finaliz/ })).toBeNull();
-    expect(screen.getByText(/Your auction is live/)).toBeDefined();
+    const guidance = screen.getByRole("button", { name: "About this auction" });
+    expect(guidance.getAttribute("aria-describedby")).toBe(screen.getByText(/Your auction is live/).id);
     expect(mocks.post).not.toHaveBeenCalledWith("/api/auction-finalize", expect.anything());
   });
 
@@ -153,6 +154,7 @@ describe("auction bar quick actions", () => {
     expect(screen.queryByRole("link", { name: "Place a Bid" })).toBeNull();
 
     rerender(auction(listing, "buyer"));
+    expect(screen.getByText("Live")).toBeDefined();
     expect(screen.getByText("Starting bid")).toBeDefined();
     expect(screen.getByText("$10,000")).toBeDefined();
     expect(screen.getByText("Time left: 1m : 0s")).toBeDefined();
@@ -188,7 +190,9 @@ describe("auction bar quick actions", () => {
   ])("does not offer a bid the bidding form cannot accept (%j)", (overrides) => {
     render(auction(makeListing(overrides), "buyer"));
     expect(screen.queryByRole("link", { name: "Place a Bid" })).toBeNull();
-    expect(screen.getByText(/Bidding (is )?unavailable/)).toBeDefined();
+    expect(screen.getByText("No bidding")).toBeDefined();
+    const guidance = screen.getByRole("button", { name: "About bidding availability" });
+    expect(guidance.getAttribute("aria-describedby")).toBe(screen.getByText(/Bidding (is )?unavailable/).id);
   });
 
   it("explains a no-reserve Auction in a tooltip on the badge", () => {

@@ -3,18 +3,31 @@
 import { useEffect, useRef } from "react";
 import clsx from "clsx";
 import Link from "next/link";
-import { FaHashtag, FaRegCommentAlt } from "react-icons/fa";
+import { FiMessageSquare } from "react-icons/fi";
+import { LuGavel } from "react-icons/lu";
 import { GoStar, GoStarFill } from "react-icons/go";
 import { useAuctionView } from "@/app/context/AuctionContext";
-import NoReserveBadge from "@/app/components/NoReserveBadge";
 import InfoTooltip from "@/app/components/InfoTooltip";
 import useWatchlist from "@/app/hooks/useWatchlist";
 import { formatCount, formatPrice } from "@/domain/utils/format";
 import ProgressBar from "./ProgressBar";
 
 const focusRing = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400";
-const countLink = `flex items-center gap-1.5 tabular-nums hover:text-white ${focusRing}`;
-const primaryAction = `rounded-xl bg-amber-400 px-4 py-3 text-center text-sm font-bold text-slate-950 transition hover:bg-amber-300 disabled:opacity-50 ${focusRing}`;
+const primaryAction = `rounded-xl bg-amber-400 px-3 py-3 sm:px-5 text-center text-sm font-bold text-slate-950 transition hover:bg-amber-300 disabled:opacity-50 ${focusRing}`;
+
+const compactCount = new Intl.NumberFormat("en-US", { notation: "compact" });
+
+function ActivityLink({ count, kind }: { count: number; kind: "bid" | "comment" }) {
+  const Icon = kind === "bid" ? LuGavel : FiMessageSquare;
+  const label = formatCount(count, kind);
+  return (
+    <Link href={`#${kind}s`} aria-label={label} className={`flex min-h-6 items-center gap-0.5 tabular-nums hover:text-white sm:gap-1.5 ${focusRing}`}>
+      <Icon aria-hidden="true" className="size-3.5" />
+      <span className="[@container(min-width:28rem)]:hidden">{compactCount.format(count)}</span>
+      <span className="hidden [@container(min-width:28rem)]:inline">{label}</span>
+    </Link>
+  );
+}
 
 /**
  * The listing page's one Auction status bar: sticky at the bottom of the
@@ -22,7 +35,7 @@ const primaryAction = `rounded-xl bg-amber-400 px-4 py-3 text-center text-sm fon
  * large ones.
  */
 export default function AuctionBar() {
-  const { listing, bids, comments, remainingMs, timeLeft, viewerId, display, finalization } = useAuctionView();
+  const { listing, bids, comments, remainingMs, timeLeft, viewerId, phase, display, finalization } = useAuctionView();
   const { watching, toggle } = useWatchlist({ listing, userId: viewerId });
   const bar = useRef<HTMLElement>(null);
 
@@ -49,7 +62,16 @@ export default function AuctionBar() {
   const countdown = display.timer === "countdown";
   const amountLabel = price.amount !== null ? formatPrice(price.amount) : null;
   const announcedPrice = amountLabel ? ` ${price.label} ${amountLabel}.` : ended ? "" : " Bid amount to be announced.";
-  const link = action === "place-bid" ? "Place a Bid" : action === "view-bids" ? "View Bids" : null;
+  const blocked = countdown && phase !== null && action === null;
+  const guidance = display.group === "upcoming" || (countdown && (owner || blocked)) ? message : null;
+  const detail = countdown && timeLeft ? `Time left: ${timeLeft}` : result ?? (guidance ? null : message);
+  const longPrice = price.amount !== null && price.amount >= 1_000_000;
+  const status = (
+    <span className={clsx("flex items-center gap-1 font-semibold", display.tone === "live" && "text-amber-400")}>
+      {countdown && !blocked && <span aria-hidden="true" className="text-[10px]">●</span>}
+      {blocked ? "No bidding" : countdown ? "Live" : headline}
+    </span>
+  );
 
   return (
     <section ref={bar} aria-label="Auction status" className="pointer-events-none sticky bottom-0 z-40">
@@ -58,40 +80,51 @@ export default function AuctionBar() {
       </p>
       <div className="mx-auto max-w-6xl lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-6 lg:px-8">
         <div className="pointer-events-auto border-t border-white/10 bg-slate-950 text-white shadow-[0_-4px_20px_rgba(2,6,23,0.15)] lg:rounded-t-2xl lg:border-x">
-          {live && <ProgressBar remainingMs={remainingMs} timeLeft={timeLeft} />}
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6">
-            <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className={clsx("rounded-full px-2.5 py-0.5 text-xs font-bold", display.tone === "live" ? "bg-amber-400 text-slate-950" : "bg-white/10 text-slate-200")}>
-                  {countdown && <span aria-hidden="true">● </span>}{headline}
-                </span>
-                {display.noReserveNote ? (
+          {live && (
+            <div className="lg:mx-4">
+              <ProgressBar remainingMs={remainingMs} timeLeft={timeLeft} />
+            </div>
+          )}
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 whitespace-nowrap text-xs sm:gap-x-4
+            px-3 pt-2 pb-[calc(0.625rem+env(safe-area-inset-bottom))] min-[360px]:px-4 sm:px-5 sm:pt-3 sm:pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+            <div className="col-span-2 flex items-center justify-between gap-1 [container-type:inline-size] sm:col-span-1">
+              <div className="flex items-center gap-1 min-[360px]:gap-2 sm:gap-3">
+                {guidance ? (
                   <InfoTooltip
                     size="inline"
                     placement="above"
-                    className="items-center !gap-1"
+                    className="items-center !gap-0 [&>p]:w-60 [&>p]:whitespace-normal"
+                    label={blocked ? "About bidding availability" : "About this auction"}
+                    heading={status}
+                    info={guidance}
+                  />
+                ) : status}
+                {display.noReserveNote && (
+                  <InfoTooltip
+                    size="inline"
+                    placement="above"
+                    className="items-center !gap-0 border-l border-white/20 pl-1 text-slate-300 min-[360px]:pl-2 sm:pl-3 [&>p]:w-40 [&>p]:whitespace-normal"
                     label="About no reserve"
-                    heading={<NoReserveBadge isNoReserve={listing.isNoReserve} />}
+                    heading={<span>No reserve</span>}
                     info={display.noReserveNote}
                   />
-                ) : (
-                  <NoReserveBadge isNoReserve={listing.isNoReserve} />
                 )}
               </div>
-              <div className="flex flex-wrap items-baseline gap-x-2">
-                <p className="text-xs text-slate-400">{price.label}</p>
-                <p className="text-xl font-bold tracking-tight tabular-nums sm:text-2xl">{amountLabel ?? (ended ? "—" : "To be announced")}</p>
-              </div>
-              {(result || countdown) && (
-                <p className="text-xs tabular-nums text-amber-400">{result ?? `Time left: ${timeLeft || "Syncing…"}`}</p>
-              )}
-              {message && <p className="text-xs leading-5 text-slate-300">{message}</p>}
-              <div className="flex flex-wrap gap-4 pt-1 text-xs text-slate-400">
-                {display.group !== "upcoming" && <Link href="#bids" className={countLink}><FaHashtag aria-hidden="true" />{formatCount(bids.length, "bid")}</Link>}
-                <Link href="#comments" className={countLink}><FaRegCommentAlt aria-hidden="true" />{formatCount(comments.length, "comment")}</Link>
+              <div className="flex items-center gap-1 text-slate-300 min-[360px]:gap-3 sm:gap-4">
+                {display.group !== "upcoming" && <ActivityLink kind="bid" count={bids.length} />}
+                <ActivityLink kind="comment" count={comments.length} />
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col gap-y-0.5 sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between sm:gap-x-3">
+              <div className="flex items-baseline gap-2">
+                <span className={clsx("text-slate-300", amountLabel && "order-last", longPrice && "max-[439px]:sr-only")}>{price.label}</span>
+                <span className={clsx("font-bold tracking-tight tabular-nums", amountLabel ? "text-xl sm:text-2xl" : "text-sm")}>
+                  {amountLabel ?? (ended ? "—" : "To be announced")}
+                </span>
+              </div>
+              {detail && <p className="font-semibold tabular-nums text-amber-400 sm:text-sm">{detail}</p>}
+            </div>
+            <div className="flex items-center gap-1 sm:col-start-2 sm:row-start-1 sm:row-span-2 sm:gap-2">
               {!owner && !ended && (
                 <button type="button" onClick={toggle} aria-pressed={watching} aria-label="Watch this auction"
                   className={`rounded-lg p-2 text-2xl text-amber-400 hover:bg-white/10 disabled:opacity-50 ${focusRing}`}>
@@ -100,10 +133,13 @@ export default function AuctionBar() {
               )}
               {action === "retry-finalization" ? (
                 <button type="button" className={primaryAction} onClick={finalization.retry} disabled={finalization.finalizing}>
-                  {finalization.finalizing ? "Finalizing Auction…" : "Retry Finalization"}
+                  <span className="sm:hidden" aria-hidden="true">{finalization.finalizing ? "Finalizing…" : "Retry"}</span>
+                  <span className="max-sm:sr-only">{finalization.finalizing ? "Finalizing Auction…" : "Retry Finalization"}</span>
                 </button>
-              ) : link ? (
-                <Link href="#bids" className={primaryAction}>{link}</Link>
+              ) : action === "place-bid" ? (
+                <Link href="#bids" className={primaryAction}><span className="max-[359px]:sr-only">Place a</span> Bid</Link>
+              ) : action === "view-bids" ? (
+                <Link href="#bids" className={primaryAction}>View Bids</Link>
               ) : null}
             </div>
           </div>
