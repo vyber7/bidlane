@@ -125,6 +125,21 @@ test("seller submission through auction close and buyer/seller handoff", async (
       expect((await started).status()).toBe(201);
     });
 
+    await test.step("Seller sees the listing title above the photo on mobile", async () => {
+      const viewport = sellerPage.viewportSize()!;
+      await sellerPage.setViewportSize({ width: 412, height: 915 });
+      await sellerPage.goto("/");
+      const inventory = sellerPage.getByRole("region", { name: "Inventory" });
+      const card = inventory.getByRole("listitem").filter({ hasText: vehicle });
+      const title = card.getByRole("heading", { name: vehicle });
+      await expect(title).toBeVisible();
+      const photo = card.locator("img");
+      await expect(photo).toBeVisible();
+      const headingBox = (await title.boundingBox())!;
+      expect(headingBox.y + headingBox.height).toBeLessThanOrEqual((await photo.boundingBox())!.y);
+      await sellerPage.setViewportSize(viewport);
+    });
+
     await test.step("First bidder retries a committed bid after losing the response", async () => {
       await firstPage.goto(listingPath);
       const keys: (string | undefined)[] = [];
