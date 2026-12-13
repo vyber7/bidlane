@@ -177,8 +177,19 @@ describe("listing disclosure boundary", () => {
     expect(JSON.stringify(payload)).not.toContain("watcher-a");
   });
 
-  it.each([[null, true], [0, false], [25000, false]] as const)("preserves no-reserve semantics for %s without revealing its amount", (reservePrice, isNoReserve) => {
-    expect(toPublicListing(makeListing({ reservePrice }))).toMatchObject({ isNoReserve });
+  it.each([
+    [null, 12000, true, false],
+    [0, null, false, false],
+    [0, 10000, false, true],
+    [12000, 11999, false, false],
+    [12000, 12000, false, true],
+    [12000, 12500, false, true],
+  ] as const)("shows the reserve status for a Reserve of %s and bid of %s", (reservePrice, currentBid, isNoReserve, isReserveMet) => {
+    const listing = toPublicListing(makeListing({ reservePrice, currentBid }));
+    for (const payload of [listing, deserializeListing(serializeListing(listing))]) {
+      expect(payload).toMatchObject({ isNoReserve, isReserveMet });
+      expect(payload).not.toHaveProperty("reservePrice");
+    }
   });
 
   it.each([{ id: "seller" }, { id: "admin", role: "ADMIN" }])("gives management fields only to authorized viewer %j", (viewer) => {

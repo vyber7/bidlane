@@ -6,6 +6,7 @@
 // rows (strings, numbers), and has no runtime dependencies, so the database
 // layer, server code and client code can all use it.
 
+import { isReserveMet } from "@/domain/auction/auction-lifecycle";
 import type { Listing } from "@/domain/types/database";
 import { readVehicleRecords } from "@/domain/schemas/vehicle-trust";
 
@@ -171,6 +172,7 @@ export const publicListingFields = [
 type PublicFields = Pick<Listing, (typeof publicListingFields)[number]>;
 export type PublicListing = PublicFields & {
   isNoReserve: boolean;
+  isReserveMet: boolean;
   watcherCount: number;
   isWatching: boolean;
 };
@@ -190,11 +192,15 @@ function pickPublicFields(listing: Omit<PublicFields, "vehicleRecords"> & { vehi
   return Object.fromEntries(publicListingFields.map((field) => [field, listing[field]])) as PublicFields;
 }
 
+export function publicReserve(currentBid: number | null, reservePrice: number | null) {
+  return { isNoReserve: reservePrice === null, isReserveMet: isReserveMet(currentBid, reservePrice) };
+}
+
 export function toPublicListing(listing: ListingSource, viewerId?: string | null): PublicListing {
   return {
     ...pickPublicFields(listing),
     vehicleRecords: readVehicleRecords(listing.vehicleRecords),
-    isNoReserve: listing.reservePrice === null,
+    ...publicReserve(listing.currentBid, listing.reservePrice),
     watcherCount: listing.watchersIds.length,
     isWatching: Boolean(viewerId && listing.watchersIds.includes(viewerId)),
   };
@@ -207,6 +213,7 @@ export function publicListingSnapshot(listing: PublicListing): PublicListing {
     ...pickPublicFields(listing),
     vehicleRecords: readVehicleRecords(listing.vehicleRecords),
     isNoReserve: listing.isNoReserve,
+    isReserveMet: listing.isReserveMet,
     watcherCount: listing.watcherCount,
     isWatching: listing.isWatching,
   };

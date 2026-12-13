@@ -90,11 +90,16 @@ export function isDue<T extends Pick<Listing, "status" | "auctionEndsAt">>(
   return auction.status === "LIVE" && auction.auctionEndsAt !== null && auction.auctionEndsAt <= now;
 }
 
+/** Only an accepted bid can meet a Reserve. A no-reserve Auction never has one to meet. */
+export function isReserveMet(currentBid: number | null, reservePrice: number | null) {
+  return reservePrice !== null && currentBid !== null && currentBid >= reservePrice;
+}
+
 /** The Result an auction settles to when it is finalized. */
 export function settle(currentBid: number | null, reservePrice: number | null): AuctionResult {
-  return currentBid === null || (reservePrice !== null && currentBid < reservePrice)
-    ? "RESERVE_NOT_MET"
-    : "SOLD";
+  return currentBid !== null && (reservePrice === null || isReserveMet(currentBid, reservePrice))
+    ? "SOLD"
+    : "RESERVE_NOT_MET";
 }
 
 /** The deadline after a bid at `bidTime`, applying the Extension rule. */

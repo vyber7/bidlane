@@ -11,7 +11,7 @@ const id = "abcdef0123456789abcdef01";
 function vehicle(overrides: Record<string, unknown> = {}) {
   return {
     id: "fedcba9876543210fedcba98", year: 1995, make: "Porsche", model: "911", location: "Austin, TX", coverImage: null,
-    status: "ENDED", result: "SOLD", startingBid: 10000, currentBid: 1250000, ...overrides,
+    status: "ENDED", result: "SOLD", startingBid: 10000, currentBid: 1250000, isNoReserve: false, isReserveMet: true, ...overrides,
   };
 }
 
@@ -43,5 +43,6 @@ describe("seller profile", () => {
     const text = await renderText(1);
     expect(text).toContain("Member since November 2026");
     expect(text).toContain("Sold for · $1,250,000");
+    expect(text).toContain("Reserve met");
   });
 });

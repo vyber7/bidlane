@@ -1,4 +1,6 @@
 import { listingTitle } from "@/domain/listing/listing-display";
+import ReserveBadge from "@/app/components/ReserveBadge";
+import { reserveBadge } from "@/domain/auction/auction-display";
 import AuctionPhoto from "@/app/components/AuctionPhoto";
 import LocalTime from "@/app/components/LocalTime";
 import Link from "next/link";
@@ -79,8 +81,9 @@ export default async function SellerPage({ params, searchParams }: {
 function VehicleList({ title, vehicles, empty }: { title: string; vehicles: NonNullable<Awaited<ReturnType<typeof getSellerProfile>>>["sales"]; empty: string }) {
   return <section><h2 className="mb-4 text-xl font-bold">{title}</h2>
     {vehicles.length ? <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{vehicles.map((vehicle) => <li key={vehicle.id}>
-      <Link href={`/listing/${vehicle.id}`} className="block overflow-hidden rounded-xl border border-slate-200 bg-white hover:border-amber-400">
+      <Link href={`/listing/${vehicle.id}`} className="relative block overflow-hidden rounded-xl border border-slate-200 bg-white hover:border-amber-400">
         <AuctionPhoto src={vehicle.coverImage} alt={listingTitle(vehicle)} sizes="(min-width: 1024px) 350px, (min-width: 640px) 50vw, 100vw" />
+        <ReserveBadge reserve={reserveBadge(vehicle)} />
         <div className="p-4"><h3 className="font-bold">{listingTitle(vehicle)}</h3>
           <p className="mt-1 text-sm text-slate-500">{vehicle.location}</p>
           <p className="mt-3 text-sm font-semibold">{vehicle.status === "UPCOMING" ? "Coming soon" : sellerCardPrice(vehicle)}</p>

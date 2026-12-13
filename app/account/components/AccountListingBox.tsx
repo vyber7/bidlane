@@ -3,6 +3,7 @@
 import { listingTitle } from "@/domain/listing/listing-display";
 import Link from "next/link";
 import { GoTrash } from "react-icons/go";
+import ReserveBadge from "@/app/components/ReserveBadge";
 import AuctionPhoto from "@/app/components/AuctionPhoto";
 import type { PublicListing, SellerListing } from "@/domain/listing/listing-codec";
 import type { ReviewLabel } from "@/domain/listing/listing-review-rules";
@@ -46,7 +47,7 @@ const AccountListingBox: React.FC<AccountListingBoxProps> = ({
     <article className="p-4 transition-colors hover:bg-gray-50 sm:p-5">
       <div className="flex flex-col gap-4 sm:flex-row">
         <Link
-          className="w-full shrink-0 self-start overflow-hidden rounded-lg bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900 sm:w-52"
+          className="relative w-full shrink-0 self-start overflow-hidden rounded-lg bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900 sm:w-52"
           href={`/listing/${listing.id}`}
         >
           <AuctionPhoto
@@ -55,6 +56,7 @@ const AccountListingBox: React.FC<AccountListingBoxProps> = ({
             sizes="(min-width: 640px) 208px, calc(100vw - 50px)"
             className="hover:opacity-90 motion-safe:transition-transform motion-safe:duration-300 motion-safe:hover:scale-105"
           />
+          <ReserveBadge reserve={display.reserve} />
         </Link>
 
         <div className="min-w-0 flex-1">

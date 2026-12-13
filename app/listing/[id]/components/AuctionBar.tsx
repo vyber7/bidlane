@@ -56,7 +56,7 @@ export default function AuctionBar() {
   }, []);
 
   const owner = viewerId === listing.userId;
-  const { headline, price, result, action, message } = display;
+  const { headline, price, result, action, message, reserve } = display;
   const live = display.group === "live";
   const ended = display.group === "results";
   const countdown = display.timer === "countdown";
@@ -99,14 +99,14 @@ export default function AuctionBar() {
                     info={guidance}
                   />
                 ) : status}
-                {display.noReserveNote && (
+                {reserve && (
                   <InfoTooltip
                     size="inline"
                     placement="above"
                     className="items-center !gap-0 border-l border-white/20 pl-1 text-slate-300 min-[360px]:pl-2 sm:pl-3 [&>p]:w-40 [&>p]:whitespace-normal"
-                    label="About no reserve"
-                    heading={<span>No reserve</span>}
-                    info={display.noReserveNote}
+                    label={`About ${reserve.label.toLowerCase()}`}
+                    heading={<span>{reserve.label}</span>}
+                    info={reserve.note}
                   />
                 )}
               </div>

@@ -1,7 +1,11 @@
 import type { PublicListing } from "@/domain/listing/listing-codec";
 import type { BidWithAuthor, CommentWithAuthor } from ".";
 
-export type BidEvent = Omit<BidWithAuthor, "createdAt"> & { createdAt: string };
+export type BidEvent = Omit<BidWithAuthor, "createdAt"> & {
+  createdAt: string;
+  /** Absent on replays of bids accepted before the reserve badge was introduced. */
+  isReserveMet?: boolean;
+};
 export type CommentEvent = Omit<CommentWithAuthor, "createdAt"> & { createdAt: string };
 
 export interface AuctionStartedEvent {

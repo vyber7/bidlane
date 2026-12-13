@@ -21,7 +21,7 @@ describe("describeAuction", () => {
       action: "watch",
       message: "Bidding hasn’t opened yet. Add this vehicle to your watchlist to find it again easily.",
       result: null,
-      noReserveNote: null,
+      reserve: null,
       minimumBid: null,
     });
   });
@@ -43,7 +43,7 @@ describe("describeAuction", () => {
       action: "place-bid",
       message: null,
       result: null,
-      noReserveNote: null,
+      reserve: null,
       minimumBid: 12500,
     });
   });
@@ -73,7 +73,7 @@ describe("describeAuction", () => {
       action: null,
       message: "Finalizing results…",
       result: null,
-      noReserveNote: null,
+      reserve: null,
       minimumBid: null,
     });
   });
@@ -96,7 +96,7 @@ describe("describeAuction", () => {
       action: null,
       message: null,
       result: "Auction complete",
-      noReserveNote: null,
+      reserve: { label: "Reserve met", note: "The highest accepted bid reached the seller’s minimum sale price." },
       minimumBid: null,
     });
   });
@@ -114,7 +114,7 @@ describe("describeAuction", () => {
       action: null,
       message: null,
       result,
-      noReserveNote: null,
+      reserve: null,
       minimumBid: null,
     });
   });
@@ -129,7 +129,7 @@ describe("describeAuction", () => {
       action: null,
       message: "Syncing auction…",
       result: null,
-      noReserveNote: null,
+      reserve: null,
       minimumBid: null,
     });
   });
@@ -147,8 +147,8 @@ describe("describeAuction", () => {
     [{ auctionEndsAt: auctionNow }, "No minimum sale price. The highest accepted bid wins."],
     [{ status: "ENDED", result: "SOLD", currentBid: 12000 }, "This auction had no reserve."],
     [{ status: "ENDED", result: "RESERVE_NOT_MET", currentBid: null }, "This auction had no reserve."],
-  ] as const)("explains a no-reserve Auction %j", (overrides, noReserveNote) => {
-    expect(describeAt({ reservePrice: null, ...overrides }, "buyer")).toMatchObject({ noReserveNote });
+  ] as const)("explains a no-reserve Auction %j", (overrides, note) => {
+    expect(describeAt({ reservePrice: null, ...overrides }, "buyer")).toMatchObject({ reserve: { label: "No reserve", note } });
   });
 
   it("gives the minimum next bid only while the Auction accepts bids", () => {

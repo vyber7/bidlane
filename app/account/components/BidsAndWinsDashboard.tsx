@@ -1,6 +1,8 @@
 "use client";
 
 import LocalTime from "@/app/components/LocalTime";
+import ReserveBadge from "@/app/components/ReserveBadge";
+import { reserveBadge } from "@/domain/auction/auction-display";
 import AuctionPhoto from "@/app/components/AuctionPhoto";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -139,7 +141,7 @@ const BidRow = ({ bid, tab }: { bid: Row; tab: Tab }) => {
       <div className="flex flex-col gap-4 sm:flex-row">
         <Link
           href={`/listing/${auction.id}`}
-          className="w-full shrink-0 self-start overflow-hidden rounded-md bg-gray-100 sm:w-44"
+          className="relative w-full shrink-0 self-start overflow-hidden rounded-md bg-gray-100 sm:w-44"
         >
           <AuctionPhoto
             src={auction.coverImage}
@@ -147,6 +149,7 @@ const BidRow = ({ bid, tab }: { bid: Row; tab: Tab }) => {
             sizes="(min-width: 640px) 176px, calc(100vw - 48px)"
             className="hover:opacity-90 motion-safe:transition-transform motion-safe:duration-300 motion-safe:hover:scale-105"
           />
+          <ReserveBadge reserve={reserveBadge(auction)} />
         </Link>
 
         <div className="min-w-0 flex-1">

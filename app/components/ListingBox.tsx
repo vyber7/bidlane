@@ -5,7 +5,7 @@ import AuctionPhoto from "./AuctionPhoto";
 import Link from "next/link";
 import { GoStar, GoStarFill } from "react-icons/go";
 import Title from "./Title";
-import NoReserveBadge from "./NoReserveBadge";
+import ReserveBadge from "./ReserveBadge";
 import { GrEdit } from "react-icons/gr";
 import { FaRegClock } from "react-icons/fa";
 import { useId } from "react";
@@ -73,11 +73,7 @@ const ListingBox: React.FC<ListingBoxProps> = ({ listing: initialListing, curren
               sizes="(min-width: 1024px) 350px, (min-width: 640px) 50vw, 100vw"
             />
           </Link>
-          {listing.isNoReserve && (
-            <span className="pointer-events-none absolute left-3 top-3 z-10">
-              <NoReserveBadge isNoReserve={listing.isNoReserve} />
-            </span>
-          )}
+          <ReserveBadge reserve={display.reserve} />
         </div>
         <div className="flex min-h-10 items-center justify-between bg-slate-950 px-3 py-2 text-xs font-medium text-white">
           {display.group === "upcoming" ? (

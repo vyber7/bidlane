@@ -40,7 +40,7 @@ it("opens the Wins tab from a URL even when active bids exist", () => {
   });
   const bids = buildBidSummaries([
     bid(makeListing({ id: "active", model: "Cayman", currentBid: 40000, auctionEndsAt: new Date(Date.now() + 3_600_000) })),
-    bid(makeListing({ id: "win", status: "ENDED", result: "SOLD", currentBid: 50000, highestBidderId: "buyer" })),
+    bid(makeListing({ id: "win", status: "ENDED", result: "SOLD", currentBid: 50000, reservePrice: 45000, highestBidderId: "buyer" })),
   ], "buyer");
   render(<BidsAndWinsDashboard bids={bids} currentUserId="buyer" />);
 
@@ -48,6 +48,7 @@ it("opens the Wins tab from a URL even when active bids exist", () => {
   expect(screen.getByRole("tabpanel").id).toBe(selected.getAttribute("aria-controls"));
   expect(screen.queryByRole("heading", { name: "2020 Porsche Cayman" })).toBeNull();
   expect(screen.getByText("Oct 14, 2026")).toBeDefined();
+  expect(screen.getByText("Reserve met")).toBeDefined();
   expect(screen.getByRole("link", { name: "Complete Transaction" }).getAttribute("href")).toBe("/account/shipments#transaction-win");
 });
 

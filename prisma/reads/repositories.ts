@@ -7,7 +7,7 @@ import {
 import { ObjectId } from "mongodb";
 import type { DatabaseV8 } from "../v8/client";
 import type { Bid, Listing } from "@/domain/types/database";
-import { decodeListing, type ListingField } from "@/domain/listing/listing-codec";
+import { decodeListing, publicReserve, type ListingField } from "@/domain/listing/listing-codec";
 import { listingTitle } from "@/domain/listing/listing-display";
 import type { BidWithListing, SoldListing } from "@/domain/types/account";
 import type { RecentBid } from "@/domain/types";
@@ -23,10 +23,14 @@ const vehicleFields = [
   "result",
   "startingBid",
   "currentBid",
+  "reservePrice",
   "coverImage",
   "auctionEndsAt",
 ] as const satisfies readonly ListingField[];
-const vehicle = (row: object) => decodeListing(row, vehicleFields);
+function vehicle(row: object) {
+  const { reservePrice, ...card } = decodeListing(row, vehicleFields);
+  return { ...card, ...publicReserve(card.currentBid, reservePrice) };
+}
 const listing = (row: object) => decodeListing(row);
 const bid = (row: Bid): Bid => ({
   id: row.id,

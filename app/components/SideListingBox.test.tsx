@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 it("links the cover photo to the Listing and follows bids and Extensions", () => {
-  const auction = makePublicListing();
+  const auction = makePublicListing({ reservePrice: 12500 });
   render(<SideListingBox auction={auction} />);
   const link = screen.getByRole("link", { name: /2020 Porsche 911/ });
   expect(link.getAttribute("href")).toBe(`/listing/${auction.id}`);
@@ -32,12 +32,13 @@ it("links the cover photo to the Listing and follows bids and Extensions", () =>
   expect(link.textContent).toContain("1m : 0s");
 
   act(() => {
-    realtime.deliver(`listing:${auction.id}`, "new-bid", makeBid({ amount: 12500 }));
+    realtime.deliver(`listing:${auction.id}`, "new-bid", makeBid({ amount: 12500, isReserveMet: true }));
     realtime.deliver(`listing:${auction.id}`, "new-end-time", { newEndTime: new Date(Date.now() + 120000).toISOString() });
     vi.advanceTimersByTime(1000);
   });
   expect(screen.getByText("Current bid")).toBeDefined();
   expect(screen.getByText("$12,500")).toBeDefined();
+  expect(screen.getByText("Reserve met")).toBeDefined();
   expect(link.textContent).toContain("1m : 59s");
 });
 
@@ -47,5 +48,6 @@ it("keeps Recently Sold cards static", () => {
   expect(screen.getByRole("img", { name: "2020 Porsche 911" })).toBeDefined();
   expect(screen.getByText("Sold for")).toBeDefined();
   expect(screen.getByText("$18,000")).toBeDefined();
+  expect(screen.getByText("No reserve")).toBeDefined();
   expect(realtime.everSubscribed()).toBe(false);
 });
