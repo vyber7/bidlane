@@ -82,25 +82,29 @@ const Listing = async (props: Params) => {
             }
             info="Vehicle details and records are seller-reported. BidLane has not independently verified ownership, history, or condition."
           />
-          <div className="mt-4 flex items-center whitespace-nowrap text-xs text-slate-500 sm:text-sm">
-            <FiMapPin
-              aria-hidden="true"
-              className="mr-1 hidden shrink-0 min-[360px]:block sm:mr-1.5"
-            />
-            <span className="min-w-[4ch] truncate" title={listing.location}>
-              {listing.location}
-            </span>
-            <span className="mx-2 shrink-0 sm:mx-5">
+          <div className="mt-4 flex items-center justify-between gap-3 whitespace-nowrap text-xs text-slate-500 sm:justify-start sm:gap-0 sm:text-sm">
+            <div className="flex min-w-0 items-center">
+              <FiMapPin
+                aria-hidden="true"
+                className="mr-1 hidden shrink-0 min-[360px]:block sm:mr-1.5"
+              />
+              <span className="min-w-[4ch] truncate" title={listing.location}>
+                {listing.location}
+              </span>
+            </div>
+            <span className="shrink-0 sm:ml-5">
               {formatAmount(listing.miles)} miles
             </span>
-            <span className="mr-1 shrink-0">Listed by</span>
-            <Link
-              href={`/sellers/${listing.userId}?fromListing=${id}`}
-              title={seller?.name || undefined}
-              className="min-w-[4ch] truncate py-0.5 font-semibold text-slate-900 underline decoration-amber-400 underline-offset-4"
-            >
-              {seller?.name || "Seller"}
-            </Link>
+            <div className="flex min-w-0 items-center sm:ml-5">
+              <span className="mr-1 shrink-0">Listed by</span>
+              <Link
+                href={`/sellers/${listing.userId}?fromListing=${id}`}
+                title={seller?.name || undefined}
+                className="min-w-[4ch] truncate py-0.5 font-semibold text-slate-900 underline decoration-amber-400 underline-offset-4"
+              >
+                {seller?.name || "Seller"}
+              </Link>
+            </div>
           </div>
         </header>
         {transaction && (
