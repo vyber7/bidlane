@@ -28,7 +28,6 @@ function inspectFocus(page: Page) {
     const rect = element.getBoundingClientRect();
     if (!rect.width || !rect.height) return { description, covered: [] };
     const chrome: [string, Element | null][] = [
-      ["preview banner", document.querySelector("body > aside")],
       ["site header", document.querySelector("body header.fixed")],
       ["Auction bar", document.querySelector("section[aria-label='Auction status']")],
     ];

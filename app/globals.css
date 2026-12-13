@@ -3,15 +3,8 @@
 @tailwind utilities;
 
 :root {
-  --preview-banner-height: 2.5rem;
   --site-nav-height: 4rem;
-  --site-header-height: calc(var(--preview-banner-height) + var(--site-nav-height) + 1px);
-}
-
-@media (min-width: 640px) {
-  :root {
-    --preview-banner-height: 2rem;
-  }
+  --site-header-height: calc(var(--site-nav-height) + 1px);
 }
 
 html,
@@ -23,8 +16,8 @@ body {
 /*
  * One source for offsets under fixed chrome: the document scroll padding.
  * Anchor targets, skip-link targets, and focused elements all land clear of
- * the fixed site header (or, on sign-in, the preview banner) without their
- * own scroll margins. Sticky elements use the same tokens for their top.
+ * the fixed site header without their own scroll margins. Sticky elements
+ * use the same tokens for their top.
  */
 :root {
   scroll-padding-block-start: calc(var(--site-header-height) + 1rem);
@@ -33,7 +26,7 @@ body {
 }
 
 :root:has(.auth-page) {
-  scroll-padding-block-start: calc(var(--preview-banner-height) + 1rem);
+  scroll-padding-block-start: 1rem;
 }
 
 .account-page :where(h1, h2, h3, h4, h5, h6) {
