@@ -116,7 +116,7 @@ function Header({
         setOpenPanel(null);
         trigger.current?.focus();
       }}
-      className="fixed inset-x-0 top-[var(--preview-banner-height)] z-[100] border-b border-slate-200/90 bg-white/95 shadow-[0_1px_2px_rgba(15,23,42,0.04)] backdrop-blur"
+      className="fixed inset-x-0 top-0 z-[100] border-b border-slate-200/90 bg-white/95 shadow-[0_1px_2px_rgba(15,23,42,0.04)] backdrop-blur"
     >
       <nav
         className="mx-auto flex h-[var(--site-nav-height)] max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8"
