@@ -16,7 +16,7 @@ function Price({ label, amount }: { label: string; amount: number | null }) {
   return (
     <>
       <span>{label}</span>
-      <strong className="text-base leading-tight">
+      <strong className="text-sm leading-tight min-[360px]:text-base/tight">
         {amount === null ? "Not available" : formatPrice(amount)}
       </strong>
     </>
@@ -29,7 +29,7 @@ function LiveAuctionDetails({ auction }: { auction: PublicListing }) {
   return (
     <>
       <Price {...display.price} />
-      <span className="mt-1 flex items-center gap-1">
+      <span className="flex items-center gap-1 leading-tight min-[360px]:mt-1">
         {display.timer === "countdown" && timeLeft ? (
           <>
             <FiClock aria-hidden="true" className="shrink-0 text-amber-300" />
@@ -48,14 +48,14 @@ export default function SideListingBox({ auction }: { auction: PublicListing }) 
   const image = {
     width: 480,
     height: 360,
-    sizes: "(min-width: 1024px) 145px, 50vw",
+    sizes: "(min-width: 1024px) 170px, (min-width: 768px) 25vw, 33vw",
     className: "h-full w-full object-cover",
   };
 
   return (
     <Link
       href={`/listing/${auction.id}`}
-      className="group relative block aspect-[4/3] overflow-hidden rounded-lg bg-slate-200"
+      className="group relative block aspect-[4/3] overflow-hidden bg-slate-200 focus-visible:outline-none focus-visible:-outline-offset-2"
       onTouchStart={() => setTouching(true)}
       onTouchEnd={() => setTouching(false)}
       onTouchCancel={() => setTouching(false)}
@@ -70,6 +70,7 @@ export default function SideListingBox({ auction }: { auction: PublicListing }) 
           "absolute inset-0 flex flex-col items-center justify-center bg-slate-950/70 p-1",
           "text-center text-xs font-medium tabular-nums text-white",
           "group-hover:opacity-100 group-focus-visible:opacity-100 motion-safe:transition-opacity",
+          "group-focus-visible:ring-2 group-focus-visible:ring-inset group-focus-visible:ring-amber-500",
           touching ? "opacity-100" : "opacity-0",
         )}
       >
