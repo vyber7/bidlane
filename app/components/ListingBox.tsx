@@ -36,8 +36,8 @@ const ListingBox: React.FC<ListingBoxProps> = ({ listing: initialListing, curren
   const { watching, toggle } = useWatchlist({ listing, userId: currentUserId });
 
   return (
-    <div className="flex h-full flex-wrap justify-between">
-      <Link className="min-w-0 flex-1 focus-visible:outline-offset-[-2px]" href={href}>
+    <div className="grid h-full grid-cols-[minmax(0,1fr)_auto]">
+      <Link className="min-w-0 focus-visible:outline-offset-[-2px]" href={href}>
         <Title id={titleId}>{title}</Title>
       </Link>
       {display.action === "edit-listing" && (
@@ -65,7 +65,7 @@ const ListingBox: React.FC<ListingBoxProps> = ({ listing: initialListing, curren
         </button>
       )}
 
-      <div className="flex flex-col w-full">
+      <div className="col-span-full flex flex-col">
         <div className="relative">
           <Link className="block w-full" href={href} tabIndex={-1} aria-hidden="true">
             {listing.coverImage ? (
@@ -129,7 +129,7 @@ const ListingBox: React.FC<ListingBoxProps> = ({ listing: initialListing, curren
           )}
         </div>
       </div>
-      <div className="flex w-full flex-col px-3 py-3 text-sm leading-5 text-slate-600">
+      <div className="col-span-full flex flex-col px-3 py-3 text-sm leading-5 text-slate-600">
         <p className="line-clamp-2">{listing.description}</p>
         <span className="mt-2 block break-words text-xs font-medium text-slate-600">{formatAmount(listing.miles)}&nbsp;miles · {listing.location}</span>
       </div>
