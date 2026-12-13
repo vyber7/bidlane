@@ -3,6 +3,7 @@ import { FiArrowRight } from "react-icons/fi";
 import { inventoryHref, type homeSpotlight } from "@/domain/auction/auction-inventory";
 import { listingTitle } from "@/domain/listing/listing-display";
 import FeaturedAuction from "./FeaturedAuction";
+import ListingPreviewLink from "./ListingPreviewLink";
 import WatchAuctionButton from "./WatchAuctionButton";
 
 type Spotlight = ReturnType<typeof homeSpotlight>;
@@ -60,26 +61,25 @@ export default function HomeHero({ spotlight, currentUserId }: {
           {featured ? (
             <FeaturedAuction key={featured.id} listing={featured} currentUserId={currentUserId} />
           ) : (
-            <div aria-hidden="true" className="motion-safe:animate-pulse">
-              <div className="aspect-auction rounded-xl bg-slate-800" />
-              <div className="mt-4 h-6 w-2/3 rounded bg-white/15" />
-              <div className="mt-2 h-4 w-1/2 rounded bg-white/10" />
-              <div className="mt-2 h-11 w-1/3 rounded bg-white/10 lg:hidden" />
+            <div aria-hidden="true" className="flex aspect-auction flex-col justify-end gap-2 rounded-xl bg-slate-800 p-4 motion-safe:animate-pulse lg:p-5">
+              <div className="h-6 w-2/3 rounded bg-white/15" />
+              <div className="h-4 w-1/2 rounded bg-white/10" />
             </div>
           )}
         </div>
 
-        {!spotlight && <div aria-hidden="true" className="h-14 md:self-start lg:h-16" />}
+        {!spotlight && <div aria-hidden="true" className="h-14 md:mb-5 md:self-end lg:h-16" />}
         {comingNext && (
-          <div className="flex flex-wrap items-center justify-between gap-x-3 border-t border-white/15 pt-3 md:self-start lg:pt-5">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 border-t border-white/15 pt-3 md:mb-5 md:self-end lg:pt-5">
             <div className="min-w-0 flex-[1_1_9rem]">
               <p className="text-xs font-medium text-slate-400">Coming next</p>
-              <Link
-                href={`/listing/${comingNext.id}`}
+              <ListingPreviewLink
+                listingId={comingNext.id}
+                coverImage={comingNext.coverImage || comingNext.images[0]}
                 className="mt-1 inline-block break-words text-sm font-semibold hover:text-amber-400 focus-visible:outline-amber-400 lg:text-base"
               >
                 {listingTitle(comingNext)}
-              </Link>
+              </ListingPreviewLink>
             </div>
             <WatchAuctionButton key={comingNext.id} listing={comingNext} currentUserId={currentUserId} />
           </div>
