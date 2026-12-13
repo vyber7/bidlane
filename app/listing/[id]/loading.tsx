@@ -46,7 +46,7 @@ export default function Loading() {
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 lg:col-start-1 lg:row-start-1">
-          <div className="aspect-[3/2] motion-safe:animate-pulse overflow-hidden rounded-2xl border border-slate-200 bg-slate-200" />
+          <div className="aspect-auction motion-safe:animate-pulse overflow-hidden rounded-2xl border border-slate-200 bg-slate-200" />
         </div>
 
         <aside className="lg:col-start-2 lg:row-start-1">
@@ -96,7 +96,7 @@ export default function Loading() {
             </div>
             <div className="grid grid-cols-3 gap-px overflow-hidden rounded-2xl md:grid-cols-4">
               {Array.from({ length: 8 }, (_, index) => (
-                <div key={index} className="h-20 motion-safe:animate-pulse bg-slate-200 sm:h-24" />
+                <div key={index} className="aspect-auction motion-safe:animate-pulse bg-slate-200" />
               ))}
             </div>
           </section>

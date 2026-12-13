@@ -1,7 +1,7 @@
 "use client";
 
-import { listingTitle, DEFAULT_VEHICLE_IMAGE } from "@/domain/listing/listing-display";
-import Image from "next/image";
+import { listingTitle } from "@/domain/listing/listing-display";
+import AuctionPhoto from "./AuctionPhoto";
 import Link from "next/link";
 import { GoStar, GoStarFill } from "react-icons/go";
 import Title from "./Title";
@@ -13,7 +13,6 @@ import type { PublicListing } from "@/domain/listing/listing-codec";
 import useAuction from "../hooks/useAuction";
 import { formatAmount, formatPrice } from "@/domain/utils/format";
 import { clsx } from "clsx";
-import { CldImage } from "next-cloudinary";
 import useWatchlist from "../hooks/useWatchlist";
 import { useAnnouncePriceChange } from "@/app/context/InventoryAnnouncements";
 
@@ -68,28 +67,11 @@ const ListingBox: React.FC<ListingBoxProps> = ({ listing: initialListing, curren
       <div className="col-span-full flex flex-col">
         <div className="relative">
           <Link className="block w-full" href={href} tabIndex={-1} aria-hidden="true">
-            {listing.coverImage ? (
-              <CldImage
-                src={listing.coverImage}
-                width={400}
-                height={250}
-                alt=""
-                className="aspect-[16/10] w-full object-cover"
-                loading="lazy"
-                sizes="(min-width: 1024px) 350px, (min-width: 640px) 50vw, 100vw"
-                crop="fill"
-              />
-            ) : (
-              <Image
-                src={DEFAULT_VEHICLE_IMAGE}
-                alt=""
-                width={400}
-                height={250}
-                className="aspect-[16/10] w-full object-cover"
-                loading="lazy"
-                sizes="(min-width: 1024px) 350px, (min-width: 640px) 50vw, 100vw"
-              />
-            )}
+            <AuctionPhoto
+              src={listing.coverImage}
+              alt=""
+              sizes="(min-width: 1024px) 350px, (min-width: 640px) 50vw, 100vw"
+            />
           </Link>
           {listing.isNoReserve && (
             <span className="pointer-events-none absolute left-3 top-3 z-10">

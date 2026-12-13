@@ -1,14 +1,13 @@
 "use client";
 
 import clsx from "clsx";
-import Image from "next/image";
+import AuctionPhoto from "./AuctionPhoto";
 import Link from "next/link";
-import { CldImage } from "next-cloudinary";
 import { useState } from "react";
 import { FiClock } from "react-icons/fi";
 import useAuction from "@/app/hooks/useAuction";
 import { auctionPrice } from "@/domain/auction/auction-lifecycle";
-import { DEFAULT_VEHICLE_IMAGE, listingTitle } from "@/domain/listing/listing-display";
+import { listingTitle } from "@/domain/listing/listing-display";
 import type { PublicListing } from "@/domain/listing/listing-codec";
 import { formatPrice } from "@/domain/utils/format";
 
@@ -45,26 +44,20 @@ function LiveAuctionDetails({ auction }: { auction: PublicListing }) {
 export default function SideListingBox({ auction }: { auction: PublicListing }) {
   const [touching, setTouching] = useState(false);
   const title = listingTitle(auction, { capitalized: true });
-  const image = {
-    width: 480,
-    height: 360,
-    sizes: "(min-width: 1024px) 170px, (min-width: 768px) 25vw, 33vw",
-    className: "h-full w-full object-cover",
-  };
 
   return (
     <Link
       href={`/listing/${auction.id}`}
-      className="group relative block aspect-[4/3] overflow-hidden bg-slate-200 focus-visible:outline-none focus-visible:-outline-offset-2"
+      className="group relative block overflow-hidden bg-slate-200 focus-visible:outline-none focus-visible:-outline-offset-2"
       onTouchStart={() => setTouching(true)}
       onTouchEnd={() => setTouching(false)}
       onTouchCancel={() => setTouching(false)}
     >
-      {auction.coverImage ? (
-        <CldImage src={auction.coverImage} alt={title} crop="fill" gravity="auto" {...image} />
-      ) : (
-        <Image src={DEFAULT_VEHICLE_IMAGE} alt={title} {...image} />
-      )}
+      <AuctionPhoto
+        src={auction.coverImage}
+        alt={title}
+        sizes="(min-width: 1024px) 170px, (min-width: 768px) 25vw, 33vw"
+      />
       <span
         className={clsx(
           "absolute inset-0 flex flex-col items-center justify-center bg-slate-950/70 p-1",

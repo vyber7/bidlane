@@ -4,7 +4,7 @@
 import { useForm, useWatch } from "react-hook-form";
 import toast from "react-hot-toast";
 import { useEffect, useId, useRef, useState } from "react";
-import { CldImage } from "next-cloudinary";
+import AuctionPhoto from "@/app/components/AuctionPhoto";
 import AuthorizedUploadButton from "@/app/components/AuthorizedUploadButton";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -199,7 +199,7 @@ export default function SubmitForm({ initialDraft, emailVerified = false }: { in
         <UndoNotice notice={media.undoNotice?.kind === "photo" ? media.undoNotice : null} onUndo={media.undo} className="mb-4" />
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
           {images.map((url, index) => <div key={url} className="overflow-hidden rounded-xl border border-slate-200">
-            <CldImage src={url} width={400} height={280} crop="fill" alt={`Vehicle photo ${index + 1}`} className="aspect-[4/3] w-full object-cover" />
+            <AuctionPhoto src={url} alt={`Vehicle photo ${index + 1}`} sizes="(min-width: 1024px) 240px, (min-width: 640px) 33vw, 50vw" />
             <div className="flex flex-wrap items-center justify-between gap-2 p-2 text-xs">
               {index === 0 ? <span className="font-bold text-slate-700">Cover photo</span> : <button type="button" aria-label={`Make Cover: photo ${index + 1}`} onClick={() => media.makeCover(url)} className="underline hover:text-slate-950">Make Cover</button>}
               {index > 0 && <button type="button" aria-label={`Move Earlier: photo ${index + 1}`} onClick={() => media.movePhotoEarlier(index)} className="p-1 underline hover:text-slate-950">Move Earlier</button>}
@@ -214,7 +214,7 @@ export default function SubmitForm({ initialDraft, emailVerified = false }: { in
       {step === 3 && <>
         <div className="mb-5 flex flex-wrap gap-3"><button type="button" disabled={isLoading} onClick={() => changeStep(0)} className={secondary}>Edit Details</button><button type="button" disabled={isLoading} onClick={() => changeStep(1)} className={secondary}>Edit Condition</button><button type="button" disabled={isLoading} onClick={() => changeStep(2)} className={secondary}>Edit Photos</button></div>
         <article className="overflow-hidden rounded-xl border border-slate-200">
-          <CldImage src={images[0]} width={1000} height={650} crop="fit" alt={`${title}, cover photo`} className="max-h-[440px] w-full bg-slate-100 object-contain" />
+          <AuctionPhoto src={images[0]} alt={`${title}, cover photo`} sizes="(min-width: 1024px) 760px, 100vw" className="bg-slate-100" />
           <div className="p-5">
             <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-amber-700">Listing preview · Not submitted</p>
             <h3 className="break-words text-2xl font-bold">{title}</h3>
@@ -225,7 +225,7 @@ export default function SubmitForm({ initialDraft, emailVerified = false }: { in
             <h4 className="mb-2 mt-5 font-semibold">About This Vehicle</h4><p className="whitespace-pre-wrap break-words text-sm leading-6 text-slate-600">{details.description}</p>
             <div className="mt-6"><VehicleHistory details={details} headingLevel={4} /></div>
             <h4 className="mb-3 mt-6 font-semibold">Photos ({images.length})</h4>
-            <div className="grid grid-cols-2 gap-3">{images.map((url, index) => <CldImage key={url} src={url} width={600} height={450} crop="fit" alt={`${title}, photo ${index + 1}`} className="aspect-[4/3] w-full rounded-lg bg-slate-100 object-contain" />)}</div>
+            <div className="grid grid-cols-2 gap-3">{images.map((url, index) => <AuctionPhoto key={url} src={url} alt={`${title}, photo ${index + 1}`} sizes="(min-width: 1024px) 360px, 50vw" className="rounded-lg bg-slate-100" />)}</div>
           </div>
         </article>
         {!emailVerified && <p className="mt-5 text-sm text-amber-900">Your draft can be saved now. <Link href="/account/profile" className="font-bold underline">Verify your email</Link> before submitting.</p>}

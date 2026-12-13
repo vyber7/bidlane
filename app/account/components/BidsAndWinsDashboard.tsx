@@ -1,9 +1,8 @@
 "use client";
 
 import LocalTime from "@/app/components/LocalTime";
-import Image from "next/image";
+import AuctionPhoto from "@/app/components/AuctionPhoto";
 import Link from "next/link";
-import { CldImage } from "next-cloudinary";
 import { useSearchParams } from "next/navigation";
 import {
   FiArrowUpRight,
@@ -15,7 +14,7 @@ import {
 import { useMemo } from "react";
 import type { AuctionBid, BidStanding } from "@/domain/types/account";
 import type { AuctionGroup } from "@/domain/auction/auction-lifecycle";
-import { listingTitle, DEFAULT_VEHICLE_IMAGE } from "@/domain/listing/listing-display";
+import { listingTitle } from "@/domain/listing/listing-display";
 import { formatAmount, formatPrice, formatCount } from "@/domain/utils/format";
 import AccountTabs, { updateAccountUrl } from "./AccountTabs";
 import { useAuctionViews } from "@/app/hooks/useAuction";
@@ -140,26 +139,14 @@ const BidRow = ({ bid, tab }: { bid: Row; tab: Tab }) => {
       <div className="flex flex-col gap-4 sm:flex-row">
         <Link
           href={`/listing/${auction.id}`}
-          className="relative h-44 w-full shrink-0 overflow-hidden rounded-md bg-gray-100 sm:h-28 sm:w-44"
+          className="w-full shrink-0 self-start overflow-hidden rounded-md bg-gray-100 sm:w-44"
         >
-          {auction.coverImage ? (
-            <CldImage
-              src={auction.coverImage}
-              alt={title}
-              fill
-              sizes="(min-width: 640px) 176px, calc(100vw - 48px)"
-              crop="fill"
-              className="object-cover hover:opacity-90 motion-safe:transition-transform motion-safe:duration-300 motion-safe:hover:scale-105"
-            />
-          ) : (
-            <Image
-              src={DEFAULT_VEHICLE_IMAGE}
-              alt={title}
-              fill
-              sizes="(min-width: 640px) 176px, calc(100vw - 48px)"
-              className="object-cover"
-            />
-          )}
+          <AuctionPhoto
+            src={auction.coverImage}
+            alt={title}
+            sizes="(min-width: 640px) 176px, calc(100vw - 48px)"
+            className="hover:opacity-90 motion-safe:transition-transform motion-safe:duration-300 motion-safe:hover:scale-105"
+          />
         </Link>
 
         <div className="min-w-0 flex-1">

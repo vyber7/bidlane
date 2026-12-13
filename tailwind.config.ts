@@ -8,7 +8,9 @@ const config: Config = {
     "./app/**/*.{js,ts,jsx,tsx,mdx}",
   ],
   theme: {
-    extend: {},
+    extend: {
+      aspectRatio: { auction: "4 / 3" },
+    },
   },
   plugins: [
     forms({

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CldImage } from "next-cloudinary";
+import AuctionPhoto from "@/app/components/AuctionPhoto";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { formatPrice, formatDisplayName } from "@/domain/utils/format";
 import type { RecentBid } from "@/domain/types";
@@ -56,15 +56,13 @@ function CoverPreview({ src, onDismiss }: { src: string; onDismiss: () => void }
       aria-hidden="true"
       className="fixed z-50 w-60 max-w-[calc(100vw-1rem)] py-2"
     >
-      <CldImage
+      <AuctionPhoto
         src={src}
         alt=""
-        width={240}
-        height={150}
-        crop="fill"
+        sizes="240px"
         loading="eager"
         onError={onDismiss}
-        className="aspect-[16/10] w-full rounded-xl border-4 border-white bg-slate-100 object-cover shadow-xl ring-1 ring-slate-950/10"
+        className="rounded-lg bg-slate-100 shadow-xl ring-4 ring-white"
       />
     </span>
   );

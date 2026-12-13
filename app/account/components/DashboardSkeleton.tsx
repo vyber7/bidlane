@@ -77,13 +77,13 @@ export function TabsSkeleton({ labels, compact = false }: { labels: string[]; co
 }
 
 // Thumbnail-and-details row used by Listings, Bids & Wins, and Purchases & Sales.
-export function RowsSkeleton({ count = 3, thumb = "sm:h-32 sm:w-48" }: { count?: number; thumb?: string }) {
+export function RowsSkeleton({ count = 3, thumb = "sm:w-48" }: { count?: number; thumb?: string }) {
   return (
     <ul className="divide-y divide-gray-200">
       {Array.from({ length: count }, (_, index) => (
         <li key={index} className="p-4 sm:p-5">
           <div className="flex flex-col gap-4 sm:flex-row">
-            <Bone className={`h-44 w-full shrink-0 rounded-lg bg-gray-100 ${thumb}`} />
+            <Bone className={`aspect-auction w-full shrink-0 self-start rounded-lg bg-gray-100 ${thumb}`} />
             <div className="min-w-0 flex-1">
               <Line className="h-6"><Bone className="h-5 w-56 max-w-full" /></Line>
               <Line className="mt-1"><Bone className="h-4 w-32 bg-gray-100" /></Line>

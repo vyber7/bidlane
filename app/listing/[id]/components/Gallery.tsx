@@ -1,6 +1,6 @@
 "use client";
 
-import { CldImage } from "next-cloudinary";
+import AuctionPhoto from "@/app/components/AuctionPhoto";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Image from "next/image";
@@ -13,17 +13,10 @@ interface GalleryProps {
   initialImages: readonly string[];
 }
 
-const previewOptions = {
-  width: 1400,
-  height: 1000,
-  crop: "limit",
-  sizes: "(min-width: 1024px) 992px, calc(100vw - 64px)",
-} as const;
-
 /** How far a horizontal swipe must travel, in CSS pixels, to change photos. */
 const minSwipeDistance = 50;
 
-const dialogButtonClass = "rounded-lg px-4 py-2 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 aria-disabled:cursor-default aria-disabled:opacity-30 aria-disabled:hover:bg-transparent";
+const dialogButtonClass = "rounded-lg px-3 py-2 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 aria-disabled:cursor-default aria-disabled:opacity-30 aria-disabled:hover:bg-transparent";
 
 const Gallery: React.FC<GalleryProps> = ({
   vehicleName = "Vehicle",
@@ -91,10 +84,8 @@ const Gallery: React.FC<GalleryProps> = ({
             aria-label={`View photo ${index + 1} of ${vehicleName}`}
             className="overflow-hidden focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-amber-500"
           >
-            <CldImage
-              width={160}
-              height={110}
-              crop="fill"
+            <AuctionPhoto
+              sizes="(min-width: 1152px) 272px, (min-width: 768px) 25vw, 33vw"
               src={imageUrl}
               onLoad={(event) => {
                 const src =
@@ -106,11 +97,13 @@ const Gallery: React.FC<GalleryProps> = ({
                 );
               }}
               alt={`${vehicleName}, photo ${index + 1}`}
-              className="h-20 w-full object-cover transition hover:opacity-80 sm:h-24"
+              className="transition hover:opacity-80"
             />
           </button>
         ))}
       </div>
+      {/* Limit width by available height so the photo stays 4:3 above the navigation.
+          Allow 9rem for controls and padding, plus 2rem outside the dialog. */}
       <dialog
         ref={dialogRef}
         onClose={() => {
@@ -127,9 +120,9 @@ const Gallery: React.FC<GalleryProps> = ({
           }
         }}
         aria-label={`${vehicleName} photos`}
-        className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-5xl overflow-y-auto overscroll-contain rounded-2xl bg-slate-950 p-4 text-white backdrop:bg-black/80"
+        className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[clamp(14rem,calc((100dvh-11rem)*4/3+2rem),64rem)] overflow-y-auto overscroll-contain rounded-2xl bg-slate-950 p-4 text-white backdrop:bg-black/80"
       >
-        <div className="mb-4 flex items-center justify-between gap-4">
+        <div className="mb-4 flex items-center justify-between gap-2">
           <p aria-live="polite" aria-atomic="true" className="text-sm tabular-nums">
             Photo {selectedImage + 1} of {images.length}
           </p>
@@ -221,26 +214,21 @@ function GalleryPreview({
         <Image
           src={thumbnailSrc}
           alt=""
-          width={160}
-          height={110}
+          fill
           unoptimized
           loading="eager"
-          className="absolute inset-0 h-full w-full object-contain"
+          className="object-cover"
         />
       )}
-      <CldImage
-        {...previewOptions}
+      <AuctionPhoto
+        sizes="(min-width: 1024px) 992px, calc(100vw - 64px)"
         src={src}
         alt={active ? alt : ""}
         loading="eager"
         fetchPriority={active ? "high" : "low"}
         onLoad={() => setStatus("loaded")}
         onError={() => setStatus("error")}
-        className={clsx(
-          // In flow, so the frame (and the controls around it) hugs the photo.
-          "h-auto max-h-[min(70dvh,700px)] w-full object-contain",
-          status !== "loaded" && "opacity-0",
-        )}
+        className={status !== "loaded" ? "opacity-0" : undefined}
       />
       {active && status === "error" && (
         <p

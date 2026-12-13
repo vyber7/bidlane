@@ -44,7 +44,7 @@ export default function Loading() {
             e.g. Porsche 911…
           </div>
         </div>
-        <RowsSkeleton thumb="sm:h-32 sm:w-52" />
+        <RowsSkeleton thumb="sm:w-52" />
       </DashboardSkeleton>
     </div>
   );

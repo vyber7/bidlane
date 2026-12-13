@@ -17,7 +17,7 @@ export default function Loading() {
     >
       <StatsSkeleton labels={["Active", "Leading", "Won value"]} />
       <TabsSkeleton labels={["Active Bids", "Wins", "Past Bids"]} />
-      <RowsSkeleton thumb="sm:h-28 sm:w-44" />
+      <RowsSkeleton thumb="sm:w-44" />
     </DashboardSkeleton>
   );
 }

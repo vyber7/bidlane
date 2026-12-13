@@ -75,7 +75,7 @@ export default function Loading() {
                 <div className="p-2">
                   <div className="h-6 w-2/3 motion-safe:animate-pulse rounded bg-slate-200" />
                 </div>
-                <div className="aspect-[16/10] motion-safe:animate-pulse bg-slate-200" />
+                <div className="aspect-auction motion-safe:animate-pulse bg-slate-200" />
                 <div className="flex min-h-10 items-center justify-between bg-slate-950 px-3 py-2">
                   <div className="h-3 w-16 motion-safe:animate-pulse rounded bg-white/20" />
                   <div className="h-3 w-24 motion-safe:animate-pulse rounded bg-white/20" />
