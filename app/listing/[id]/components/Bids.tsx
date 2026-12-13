@@ -36,7 +36,7 @@ const Bids: React.FC<BidsProps> = ({ sellerName, emailVerified = false }) => {
         {listingTitle(listing, { capitalized: true })}
       </h2>
       <div className="flex flex-col md:flex-row gap-2 lg:gap-4 md:justify-between pb-2 md:pb-4">
-        <div className="md:w-1/2 w-full flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50 p-4 gap-2 text-sm md:text-base">
+        <div className="md:w-1/2 w-full flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-100 p-4 gap-2 text-sm md:text-base">
           {display.tone === "sold" ? (
             <p className="text-green-600 font-bold">
               Sold to {highestBidderName}, congratulations!
