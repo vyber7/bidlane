@@ -433,7 +433,7 @@ describe.skipIf(!url)(
     it("preserves seller pagination, stable ObjectId ties, counts, and public account fields", async () => {
       const soldIds = await Promise.all(
         Array.from({ length: 25 }, () =>
-          listing({ status: "ENDED", result: "SOLD", currentBid: 5000 }),
+          listing({ status: "ENDED", result: "SOLD", currentBid: 5000, reservePrice: 4500 }),
         ),
       );
       await listing({
@@ -483,6 +483,8 @@ describe.skipIf(!url)(
           result: row.result ?? null,
           startingBid: row.startingBid ?? null,
           currentBid: row.currentBid,
+          isNoReserve: row.reservePrice === null,
+          isReserveMet: row.status === "ENDED",
           coverImage: row.coverImage,
           auctionEndsAt: row.auctionEndsAt,
         };

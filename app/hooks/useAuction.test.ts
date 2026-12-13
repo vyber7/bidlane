@@ -97,14 +97,26 @@ describe("auction state reconciliation", () => {
     expect(result.current.remainingMs).toBe(180000);
   });
 
+  it("keeps a met Reserve through stale refreshes and out-of-order bids", () => {
+    const initial = makeListing({ currentBid: 11000, reservePrice: 12000 });
+    const { result, rerender } = renderHook((listing) => useAuction(listing), { initialProps: initial });
+    expect(result.current.display.reserve).toBeNull();
+    emit("new-bid", makeBid({ amount: 12000, isReserveMet: true }));
+    expect(result.current.display.reserve?.label).toBe("Reserve met");
+    rerender({ ...initial });
+    emit("new-bid", makeBid({ id: "older", amount: 11500, isReserveMet: false }));
+    expect(result.current.display.reserve?.label).toBe("Reserve met");
+  });
+
   it("uses successful bid responses without needing a live notification and deduplicates echoes", () => {
-    const listing = makeListing();
+    const listing = makeListing({ reservePrice: 12000 });
     const { result, rerender } = renderHook((props) => useAuction(props.listing, { bids: props.bids }), {
       initialProps: { listing, bids: [] as BidWithAuthor[] },
     });
-    const bid = makeBid();
+    const bid = makeBid({ isReserveMet: true });
     act(() => result.current.acceptBid({ bid, currentBid: bid.amount, auctionEndsAt: new Date(Date.now() + 120000).toISOString() }));
     expect(result.current.listing.currentBid).toBe(bid.amount);
+    expect(result.current.display.reserve?.label).toBe("Reserve met");
     expect(result.current.remainingMs).toBe(120000);
     emit("new-bid", bid);
     rerender({ listing: { ...listing, currentBid: bid.amount }, bids: [bid] });

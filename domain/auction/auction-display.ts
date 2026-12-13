@@ -21,12 +21,27 @@ export interface AuctionDisplay {
   message: string | null;
   /** The outcome of an ended Auction. */
   result: "Auction complete" | "No bids placed" | "Reserve not met" | null;
-  noReserveNote: string | null;
+  reserve: { label: "No reserve" | "Reserve met"; note: string } | null;
   /** The lowest bid the Auction accepts right now, or null when it is not accepting bids. */
   minimumBid: number | null;
 }
 
-type DisplayedAuction = Pick<PublicListing, "userId" | "status" | "result" | "startingBid" | "currentBid" | "isNoReserve">;
+type DisplayedAuction = Pick<PublicListing, "userId" | "status" | "result" | "startingBid" | "currentBid" | "isNoReserve" | "isReserveMet">;
+
+export function reserveBadge(
+  listing: Pick<DisplayedAuction, "isNoReserve" | "isReserveMet" | "status" | "result">,
+): AuctionDisplay["reserve"] {
+  const group = auctionGroup(listing);
+  if (listing.isNoReserve) {
+    return {
+      label: "No reserve",
+      note: group === "results" ? "This auction had no reserve."
+        : "No minimum sale price. The highest accepted bid wins.",
+    };
+  }
+  if (!listing.isReserveMet || group === "upcoming" || (group === "results" && listing.result !== "SOLD")) return null;
+  return { label: "Reserve met", note: "The highest accepted bid reached the seller’s minimum sale price." };
+}
 
 /**
  * Describes an Auction to a viewer. A null phase means a live Auction whose
@@ -43,9 +58,7 @@ export function describeAuction(
     ...display,
     group,
     price: auctionPrice(listing),
-    noReserveNote: !listing.isNoReserve ? null
-      : group === "results" ? "This auction had no reserve."
-      : "No minimum sale price. The highest accepted bid wins.",
+    reserve: reserveBadge(listing),
     minimumBid: phase?.phase === "open" && phase.bidding.accepting ? phase.bidding.minimumBid : null,
   };
 }
@@ -53,7 +66,7 @@ export function describeAuction(
 function describePhase(
   phase: AuctionPhase | null,
   owner: boolean,
-): Omit<AuctionDisplay, "group" | "price" | "noReserveNote" | "minimumBid"> {
+): Omit<AuctionDisplay, "group" | "price" | "reserve" | "minimumBid"> {
   const ended = { timer: "none", action: null, message: null } as const;
 
   switch (phase?.phase) {

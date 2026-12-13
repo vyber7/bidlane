@@ -393,6 +393,25 @@ describe("shared auction views", () => {
     expect(container.querySelector("[aria-live]")).toBeNull();
   });
 
+  it("shows the same reserve badge on the inventory, featured, account and detail views", () => {
+    const views = (currentBid: number | null) => {
+      const listing = makeListing({ reservePrice: 12000, currentBid });
+      return <>
+        <ListingBox listing={listing} />
+        <FeaturedAuction listing={listing} />
+        <AccountListingBox listing={listing} uploaded={false} />
+        <AuctionProvider listing={listing} bids={[]} comments={[]}><AuctionBar /></AuctionProvider>
+      </>;
+    };
+    const { rerender } = render(views(11500));
+    expect(screen.queryByText("Reserve met")).toBeNull();
+    rerender(views(12000));
+    expect(screen.getAllByText("Reserve met")).toHaveLength(4);
+    expect(screen.queryByText("No reserve")).toBeNull();
+    const info = screen.getByRole("button", { name: "About reserve met" });
+    expect(document.getElementById(info.getAttribute("aria-describedby")!)?.textContent).toContain("minimum sale price");
+  });
+
   it("shows the Closing message in the account dashboard", async () => {
     await act(async () => {
       render(<AccountListingBox listing={makeListing({ auctionEndsAt: auctionNow, currentBid: 12000 })} uploaded={false} />);

@@ -9,7 +9,7 @@ import {
   outbidNotifications,
 } from "@/domain/notifications/notifications";
 import { saveNotifications } from "@/server/notifications/notifications";
-import { auctionPhase, extendedDeadline } from "@/domain/auction/auction-lifecycle";
+import { auctionPhase, extendedDeadline, isReserveMet } from "@/domain/auction/auction-lifecycle";
 import { listingCapabilities } from "@/domain/listing/listing-capabilities";
 import { MAX_INTEGER } from "@/domain/schemas/common";
 import type { AcceptedBidResponse } from "@/domain/types/auction-events";
@@ -105,7 +105,7 @@ async function writeBid(
   const bid = await tx.auctions.createBid({ amount, createdAt: bidTime, listingId, userId: bidder.id });
   const notificationUsers = await saveNotifications(tx, outbidNotifications(listing, bid));
   const response = {
-    bid: { ...bid, createdAt: bid.createdAt.toISOString() },
+    bid: { ...bid, createdAt: bid.createdAt.toISOString(), isReserveMet: isReserveMet(bid.amount, listing.reservePrice) },
     currentBid: bid.amount,
     auctionEndsAt: auctionEndsAt.toISOString(),
   } satisfies AcceptedBidResponse;

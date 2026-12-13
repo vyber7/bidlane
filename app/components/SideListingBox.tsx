@@ -1,9 +1,11 @@
 "use client";
 
 import clsx from "clsx";
+import ReserveBadge from "./ReserveBadge";
+import { reserveBadge } from "@/domain/auction/auction-display";
 import AuctionPhoto from "./AuctionPhoto";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { FiClock } from "react-icons/fi";
 import useAuction from "@/app/hooks/useAuction";
 import { auctionPrice } from "@/domain/auction/auction-lifecycle";
@@ -22,11 +24,16 @@ function Price({ label, amount }: { label: string; amount: number | null }) {
   );
 }
 
-function LiveAuctionDetails({ auction }: { auction: PublicListing }) {
-  const { display, timeLeft } = useAuction(auction);
+export default function SideListingBox({ auction }: { auction: PublicListing }) {
+  if (auction.status === "LIVE") return <LiveAuctionCard auction={auction} />;
+  return <SideCard auction={auction}><Price {...auctionPrice(auction)} /></SideCard>;
+}
+
+function LiveAuctionCard({ auction }: { auction: PublicListing }) {
+  const { listing, display, timeLeft } = useAuction(auction);
 
   return (
-    <>
+    <SideCard auction={listing}>
       <Price {...display.price} />
       <span className="flex items-center gap-1 leading-tight min-[360px]:mt-1">
         {display.timer === "countdown" && timeLeft ? (
@@ -37,11 +44,11 @@ function LiveAuctionDetails({ auction }: { auction: PublicListing }) {
           </>
         ) : display.headline}
       </span>
-    </>
+    </SideCard>
   );
 }
 
-export default function SideListingBox({ auction }: { auction: PublicListing }) {
+function SideCard({ auction, children }: { auction: PublicListing; children: ReactNode }) {
   const [touching, setTouching] = useState(false);
   const title = listingTitle(auction, { capitalized: true });
 
@@ -58,6 +65,9 @@ export default function SideListingBox({ auction }: { auction: PublicListing }) 
         alt={title}
         sizes="(min-width: 1024px) 170px, (min-width: 768px) 25vw, 33vw"
       />
+      <span className={clsx("group-hover:invisible group-focus-visible:invisible", touching && "invisible")}>
+        <ReserveBadge reserve={reserveBadge(auction)} compact />
+      </span>
       <span
         className={clsx(
           "absolute inset-0 flex flex-col items-center justify-center bg-slate-950/70 p-1",
@@ -67,11 +77,7 @@ export default function SideListingBox({ auction }: { auction: PublicListing }) 
           touching ? "opacity-100" : "opacity-0",
         )}
       >
-        {auction.status === "LIVE" ? (
-          <LiveAuctionDetails auction={auction} />
-        ) : (
-          <Price {...auctionPrice(auction)} />
-        )}
+        {children}
       </span>
     </Link>
   );

@@ -42,7 +42,7 @@ export default function FeaturedAuction({ listing: initialListing, currentUserId
       <div className="m-3 flex items-center gap-2 self-start rounded-full bg-slate-950/90 px-3 py-1.5 text-xs font-semibold">
         {display.tone === "live" && <span className="h-2 w-2 rounded-full bg-amber-400" />}
         <span aria-hidden="true">{display.headline === "Live auction" ? "Live" : display.headline}</span>
-        {listing.isNoReserve && <span className="border-l border-white/30 pl-2 text-amber-300">No reserve</span>}
+        {display.reserve && <span className="border-l border-white/30 pl-2 text-amber-300">{display.reserve.label}</span>}
       </div>
       {!image && (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 text-sm text-slate-400">

@@ -241,10 +241,13 @@ describe.skipIf(!url)(
         "amount",
         "createdAt",
         "id",
+        "isReserveMet",
         "listingId",
         "user",
         "userId",
       ]);
+      expect(body.bid.isReserveMet).toBe(true);
+      expect(state.trigger).toHaveBeenCalledWith(`listing-${listing.id}`, "new-bid", body.bid);
       expect(body.bid.user).toEqual({ name: "Buyer" });
       const raw = await connection.database
         .collection("Listing")

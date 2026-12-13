@@ -5,7 +5,7 @@ import { toast } from "react-hot-toast";
 import type { PublicListing } from "@/domain/listing/listing-codec";
 import { auctionPhase, auctionStatusOrder } from "@/domain/auction/auction-lifecycle";
 import type { BidWithAuthor, CommentWithAuthor } from "@/domain/types";
-import type { AcceptedBidResponse } from "@/domain/types/auction-events";
+import type { AcceptedBidResponse, BidEvent } from "@/domain/types/auction-events";
 import { listingChannel } from "@/server/realtime/catalog";
 import { listenRealtime, listenRealtimeReady } from "@/server/realtime/client";
 import { logger } from "@/server/platform/logger";
@@ -14,7 +14,7 @@ import { subscribeClock } from "./auction-clock";
 /** The fields of a Listing that its Auction changes while the page is open. */
 export type AuctionState = Pick<PublicListing,
   "status" | "result" | "auctionStartsAt" | "auctionEndsAt" | "startingBid" | "bidIncrement" |
-  "currentBid" | "highestBidderId" | "watcherCount"
+  "currentBid" | "highestBidderId" | "isReserveMet" | "watcherCount"
 >;
 
 export interface AuctionViewSnapshot {
@@ -45,7 +45,7 @@ export interface AuctionViewConsumer {
 
 const auctionKeys = [
   "status", "result", "auctionStartsAt", "auctionEndsAt", "startingBid", "bidIncrement",
-  "currentBid", "highestBidderId", "watcherCount",
+  "currentBid", "highestBidderId", "isReserveMet", "watcherCount",
 ] as const satisfies readonly (keyof AuctionState)[];
 
 function auctionState(listing: AuctionState): AuctionState {
@@ -73,6 +73,8 @@ function mergeAuction(previous: AuctionState, incoming: AuctionState): AuctionSt
 
   return {
     ...auctionState(incoming),
+    // Accepted bids can only increase, even if an older snapshot arrives later.
+    isReserveMet: previous.isReserveMet || incoming.isReserveMet,
     ...(keepBid && { currentBid: previous.currentBid, highestBidderId: previous.highestBidderId }),
     ...(keepStatus && {
       status: previous.status,
@@ -228,13 +230,14 @@ export class AuctionView {
     this.update(mergeAuction(current, { ...current, ...patch }));
   }
 
-  private receiveBid(bid: BidWithAuthor, auctionEndsAt?: string) {
+  private receiveBid(bid: BidEvent, auctionEndsAt?: string) {
     if (bid.listingId !== this.listingId) return;
     const current = this.snapshot.auction;
     this.update(
       mergeAuction(current, {
         ...current,
         currentBid: bid.amount,
+        isReserveMet: bid.isReserveMet ?? current.isReserveMet,
         highestBidderId: bid.userId,
         ...(auctionEndsAt && { auctionEndsAt: new Date(auctionEndsAt) }),
       }),
