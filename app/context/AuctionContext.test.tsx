@@ -428,13 +428,14 @@ describe("shared auction views", () => {
     });
     expect(screen.getByText("Closing")).toBeDefined();
     expect(screen.getByText("Finalizing results…")).toBeDefined();
-    expect(screen.getByText(/View Auction/)).toBeDefined();
+    expect(screen.queryByText(/View Auction/)).toBeNull();
   });
 
   it("uses one featured listing link and announces bid and status changes from one live region", () => {
     const listing = makeListing({ currentBid: 12000, coverImage: null, images: [] });
     const { container, rerender } = render(<FeaturedAuction listing={listing} />);
     expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(screen.queryByText(/View Auction/)).toBeNull();
 
     const regions = container.querySelectorAll("[aria-live]");
     expect(regions).toHaveLength(1);

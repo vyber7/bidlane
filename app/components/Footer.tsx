@@ -27,7 +27,7 @@ const Footer = () => {
       <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-400/80 to-transparent" />
       <div className="pointer-events-none absolute -right-32 -top-32 h-80 w-80 rounded-full bg-amber-400/[0.07] blur-3xl" />
 
-      <div className="relative mx-auto max-w-6xl px-5 pb-8 pt-12 sm:px-6 lg:px-8 lg:pt-16">
+      <div className="relative mx-auto max-w-6xl px-4 pb-8 pt-12 sm:px-6 lg:px-8 lg:pt-16">
         <div className="grid gap-12 border-b border-white/10 pb-12 lg:grid-cols-[1.35fr_0.65fr_0.65fr] lg:gap-16">
           <div className="max-w-md">
             <Link
