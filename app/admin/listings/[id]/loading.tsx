@@ -33,7 +33,7 @@ export default function Loading() {
           ))}
         </div>
       </section>
-      <Bone className="aspect-[3/2] w-full rounded-2xl border border-slate-200" />
+      <Bone className="aspect-auction w-full rounded-2xl border border-slate-200" />
     </div>
   );
 }

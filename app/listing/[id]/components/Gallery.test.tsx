@@ -3,6 +3,7 @@
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import CoverImage from "./CoverImage";
 import Gallery from "./Gallery";
 
 const mocks = vi.hoisted(() => ({ fetch: vi.fn() }));
@@ -61,6 +62,19 @@ describe("gallery preview loading", () => {
     expect(dialog.querySelector("img")!.getAttribute("src")).toBe(imageUrls[1]);
   });
 
+  it("uses the same 4:3 crop for the cover, thumbnails and expanded photos", () => {
+    const { dialog } = setup();
+    render(<CoverImage url={savedUrl} />);
+    const thumbnail = within(photos()[0]).getByRole("img");
+    fireEvent.click(photos()[0]);
+    const preview = within(dialog).getByRole("img", { name: `${vehicleName}, photo 1` });
+
+    for (const image of [screen.getByAltText("Vehicle cover photo"), thumbnail, preview]) {
+      expect(image.getAttribute("data-crop")).toBe("fill");
+      expect(Number(image.getAttribute("width")) / Number(image.getAttribute("height"))).toBe(4 / 3);
+    }
+  });
+
   it("prioritizes the selected photo and prefetches only its neighbors with matching responsive sizes", () => {
     const { dialog } = setup();
     fireEvent.click(photos()[1]);
@@ -71,7 +85,6 @@ describe("gallery preview loading", () => {
     expect(selected.getAttribute("fetchpriority")).toBe("high");
     expect(selected.getAttribute("loading")).toBe("eager");
     expect(selected.getAttribute("sizes")).toContain("calc(100vw - 64px)");
-    expect(selected.getAttribute("data-crop")).toBe("limit");
     expect(previews.map((image) => image.getAttribute("src"))).toEqual(imageUrls.slice(0, 3));
     expect(previews.every((image) => image.getAttribute("sizes") === selected.getAttribute("sizes"))).toBe(true);
 

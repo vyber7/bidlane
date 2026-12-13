@@ -1,10 +1,9 @@
 "use client";
 
-import { listingTitle, DEFAULT_VEHICLE_IMAGE } from "@/domain/listing/listing-display";
+import { listingTitle } from "@/domain/listing/listing-display";
 import LocalTime from "@/app/components/LocalTime";
-import Image from "next/image";
+import AuctionPhoto from "@/app/components/AuctionPhoto";
 import Link from "next/link";
-import { CldImage } from "next-cloudinary";
 import { useSearchParams } from "next/navigation";
 import {
   FiArrowUpRight,
@@ -114,26 +113,14 @@ const ShipmentRow = ({ shipment }: { shipment: ShipmentTransaction }) => {
       <div className="flex flex-col gap-4 sm:flex-row">
         <Link
           href={`/listing/${shipment.id}`}
-          className="relative h-44 w-full shrink-0 overflow-hidden rounded-lg bg-gray-100 sm:h-32 sm:w-48"
+          className="w-full shrink-0 self-start overflow-hidden rounded-lg bg-gray-100 sm:w-48"
         >
-          {shipment.coverImage ? (
-            <CldImage
-              src={shipment.coverImage}
-              alt={vehicle}
-              fill
-              sizes="(min-width: 640px) 192px, calc(100vw - 50px)"
-              crop="fill"
-              className="object-cover hover:opacity-90 motion-safe:transition-transform motion-safe:duration-300 motion-safe:hover:scale-105"
-            />
-          ) : (
-            <Image
-              src={DEFAULT_VEHICLE_IMAGE}
-              alt={vehicle}
-              fill
-              sizes="(min-width: 640px) 192px, calc(100vw - 50px)"
-              className="object-cover"
-            />
-          )}
+          <AuctionPhoto
+            src={shipment.coverImage}
+            alt={vehicle}
+            sizes="(min-width: 640px) 192px, calc(100vw - 50px)"
+            className="hover:opacity-90 motion-safe:transition-transform motion-safe:duration-300 motion-safe:hover:scale-105"
+          />
         </Link>
 
         <div className="min-w-0 flex-1">

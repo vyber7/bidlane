@@ -1,9 +1,9 @@
 "use client";
 
-import { listingTitle, DEFAULT_VEHICLE_IMAGE } from "@/domain/listing/listing-display";
+import { listingTitle } from "@/domain/listing/listing-display";
 import Link from "next/link";
 import { GoTrash } from "react-icons/go";
-import Image from "next/image";
+import AuctionPhoto from "@/app/components/AuctionPhoto";
 import type { PublicListing, SellerListing } from "@/domain/listing/listing-codec";
 import type { ReviewLabel } from "@/domain/listing/listing-review-rules";
 import { formatAmount, formatPrice } from "@/domain/utils/format";
@@ -11,7 +11,6 @@ import clsx from "clsx";
 import { FiArrowUpRight, FiClock, FiEye, FiMapPin } from "react-icons/fi";
 import useAuction from "@/app/hooks/useAuction";
 import type { AuctionDisplay } from "@/domain/auction/auction-display";
-import { CldImage } from "next-cloudinary";
 import { transactionHref } from "@/domain/listing/transaction-completion";
 import { transactionAccess } from "@/domain/listing/listing-capabilities";
 
@@ -47,27 +46,15 @@ const AccountListingBox: React.FC<AccountListingBoxProps> = ({
     <article className="p-4 transition-colors hover:bg-gray-50 sm:p-5">
       <div className="flex flex-col gap-4 sm:flex-row">
         <Link
-          className="relative h-48 w-full shrink-0 overflow-hidden rounded-lg bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900 sm:h-32 sm:w-52"
+          className="w-full shrink-0 self-start overflow-hidden rounded-lg bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900 sm:w-52"
           href={`/listing/${listing.id}`}
         >
-          {listing.coverImage ? (
-            <CldImage
-              src={listing.coverImage}
-              alt={listingTitle(listing)}
-              fill
-              sizes="(min-width: 640px) 208px, calc(100vw - 64px)"
-              className="object-cover hover:opacity-90 motion-safe:transition-transform motion-safe:duration-300 motion-safe:hover:scale-105"
-              crop="fill"
-            />
-          ) : (
-            <Image
-              src={DEFAULT_VEHICLE_IMAGE}
-              alt={listingTitle(listing)}
-              fill
-              sizes="(min-width: 640px) 208px, calc(100vw - 64px)"
-              className="object-cover hover:opacity-90"
-            />
-          )}
+          <AuctionPhoto
+            src={listing.coverImage}
+            alt={listingTitle(listing)}
+            sizes="(min-width: 640px) 208px, calc(100vw - 50px)"
+            className="hover:opacity-90 motion-safe:transition-transform motion-safe:duration-300 motion-safe:hover:scale-105"
+          />
         </Link>
 
         <div className="min-w-0 flex-1">

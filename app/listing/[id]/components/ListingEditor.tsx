@@ -3,7 +3,7 @@
 import type { SellerListing } from "@/domain/listing/listing-codec";
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CldImage } from "next-cloudinary";
+import AuctionPhoto from "@/app/components/AuctionPhoto";
 import AuthorizedUploadButton from "@/app/components/AuthorizedUploadButton";
 import { listingSchema, MAX_LISTING_PHOTOS } from "@/domain/schemas/listing";
 import { readVehicleRecords } from "@/domain/schemas/vehicle-trust";
@@ -225,7 +225,7 @@ export default function ListingEditor({ listing }: { listing: SellerListing }) {
           {fieldError("images")}
           <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
             {images.map((url, index) => <div key={`${url}-${index}`} className="rounded-lg border bg-white p-2">
-              <CldImage src={url} alt={`Listing photo ${index + 1}`} width={240} height={160} crop="fill" className="aspect-[3/2] w-full rounded object-cover" />
+              <AuctionPhoto src={url} alt={`Listing photo ${index + 1}`} sizes="(min-width: 1024px) 220px, (min-width: 640px) 33vw, 50vw" className="rounded" />
               <label className="mt-2 flex items-center gap-2 text-xs"><input type="radio" name="cover" aria-label={`Use photo ${index + 1} as cover`} checked={cover === url} onChange={() => media.makeCover(url)} />Cover</label>
               <button type="button" className="mt-2 rounded text-xs font-bold text-rose-700 underline hover:text-rose-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-700" onClick={() => {
                 media.removePhoto(index);

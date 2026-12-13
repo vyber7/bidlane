@@ -3,7 +3,7 @@
 import { listingTitle } from "@/domain/listing/listing-display";
 import type { PublicListing } from "@/domain/listing/listing-codec";
 import Link from "next/link";
-import { CldImage } from "next-cloudinary";
+import AuctionPhoto from "@/app/components/AuctionPhoto";
 import { FiArrowUpRight, FiCamera } from "react-icons/fi";
 import useAuction from "@/app/hooks/useAuction";
 import WatchAuctionButton from "./WatchAuctionButton";
@@ -27,17 +27,15 @@ export default function FeaturedAuction({ listing: initialListing, currentUserId
 
   return (
     <article aria-label={`Featured vehicle: ${title}`} className="group relative isolate">
-      <div className="relative aspect-[16/10] overflow-hidden rounded-xl bg-slate-900">
+      <div className="relative aspect-auction overflow-hidden rounded-xl bg-slate-900">
         {image ? (
-          <CldImage
+          <AuctionPhoto
             src={image}
             alt=""
-            fill
             sizes="(min-width: 1152px) 612px, (min-width: 768px) 54vw, 100vw"
-            crop="fill"
             loading="eager"
             fetchPriority="high"
-            className="object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-[1.02]"
+            className="motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-[1.02]"
           />
         ) : (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-sm text-slate-400">

@@ -44,7 +44,7 @@ export default function Loading() {
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {Array.from({ length: 3 }, (_, index) => (
               <li key={index} className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-                <div className="aspect-[3/2] w-full motion-safe:animate-pulse bg-slate-200" />
+                <div className="aspect-auction w-full motion-safe:animate-pulse bg-slate-200" />
                 <div className="p-4">
                   <div className="flex h-6 items-center">
                     <div className={`${bar} h-5 w-2/3 bg-slate-200`} />

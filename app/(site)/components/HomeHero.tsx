@@ -61,7 +61,7 @@ export default function HomeHero({ spotlight, currentUserId }: {
             <FeaturedAuction key={featured.id} listing={featured} currentUserId={currentUserId} />
           ) : (
             <div aria-hidden="true" className="motion-safe:animate-pulse">
-              <div className="aspect-[16/10] rounded-xl bg-slate-800" />
+              <div className="aspect-auction rounded-xl bg-slate-800" />
               <div className="mt-4 h-6 w-2/3 rounded bg-white/15" />
               <div className="mt-2 h-4 w-1/2 rounded bg-white/10" />
               <div className="mt-2 h-11 w-1/3 rounded bg-white/10 lg:hidden" />
