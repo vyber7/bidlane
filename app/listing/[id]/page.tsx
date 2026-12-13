@@ -18,9 +18,15 @@ import ListingEditor from "./components/ListingEditor";
 import VehicleHistory from "@/app/components/VehicleHistory";
 import { vehicleFacts } from "@/domain/listing/vehicle-facts";
 import { formatAmount } from "@/domain/utils/format";
-import { hiddenListingMetadata, listingMetadata } from "@/domain/listing/listing-metadata";
+import {
+  hiddenListingMetadata,
+  listingMetadata,
+} from "@/domain/listing/listing-metadata";
 import { listingTitle } from "@/domain/listing/listing-display";
-import { findListingSnapshot, getListingPageView } from "@/server/queries/listing-page-view";
+import {
+  findListingSnapshot,
+  getListingPageView,
+} from "@/server/queries/listing-page-view";
 
 export async function generateMetadata(props: Params): Promise<Metadata> {
   const { id } = await props.params;
@@ -36,11 +42,28 @@ const Listing = async (props: Params) => {
   const { id } = await props.params;
   const view = await getListingPageView(id, await getCurrentUser());
   if (!view) notFound();
-  const { listing, auction, viewer, sections, review, transaction, bids, comments, seller, related } = view;
+  const {
+    listing,
+    auction,
+    viewer,
+    sections,
+    review,
+    transaction,
+    bids,
+    comments,
+    seller,
+    related,
+  } = view;
   const title = listingTitle(listing);
 
   return (
-    <AuctionProvider key={id} listing={auction} viewerId={viewer?.id} bids={bids} comments={comments}>
+    <AuctionProvider
+      key={id}
+      listing={auction}
+      viewerId={viewer?.id}
+      bids={bids}
+      comments={comments}
+    >
       <div className="mx-auto max-w-6xl px-4 pb-16 pt-24 sm:px-6 lg:px-8">
         <Link
           href="/"
@@ -60,9 +83,16 @@ const Listing = async (props: Params) => {
             info="Vehicle details and records are seller-reported. BidLane has not independently verified ownership, history, or condition."
           />
           <div className="mt-4 flex items-center whitespace-nowrap text-xs text-slate-500 sm:text-sm">
-            <FiMapPin aria-hidden="true" className="mr-1 hidden shrink-0 min-[360px]:block sm:mr-1.5" />
-            <span className="min-w-[4ch] truncate" title={listing.location}>{listing.location}</span>
-            <span className="mx-2 shrink-0 sm:mx-5">{formatAmount(listing.miles)} miles</span>
+            <FiMapPin
+              aria-hidden="true"
+              className="mr-1 hidden shrink-0 min-[360px]:block sm:mr-1.5"
+            />
+            <span className="min-w-[4ch] truncate" title={listing.location}>
+              {listing.location}
+            </span>
+            <span className="mx-2 shrink-0 sm:mx-5">
+              {formatAmount(listing.miles)} miles
+            </span>
             <span className="mr-1 shrink-0">Listed by</span>
             <Link
               href={`/sellers/${listing.userId}?fromListing=${id}`}
@@ -74,18 +104,47 @@ const Listing = async (props: Params) => {
           </div>
         </header>
         {transaction && (
-          <section className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-5" aria-label="Complete your transaction">
-            <h2 className="font-bold text-gray-950">Finish the Handoff Together</h2>
-            <p className="mt-2 text-sm text-gray-700">Track payment, paperwork, and pickup with your {transaction.role === "seller" ? "buyer" : "seller"}.</p>
-            <Link href={transaction.href} className="mt-3 inline-block text-sm font-bold underline">Open Completion Checklist <span aria-hidden="true">→</span></Link>
+          <section
+            className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-5"
+            aria-label="Complete your transaction"
+          >
+            <h2 className="font-bold text-gray-950">
+              Finish the Handoff Together
+            </h2>
+            <p className="mt-2 text-sm text-gray-700">
+              Track payment, paperwork, and pickup with your{" "}
+              {transaction.role === "seller" ? "buyer" : "seller"}.
+            </p>
+            <Link
+              href={transaction.href}
+              className="mt-3 inline-block text-sm font-bold underline"
+            >
+              Open Completion Checklist <span aria-hidden="true">→</span>
+            </Link>
           </section>
         )}
-        {review && <section className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-5" aria-label="Listing review status">
-          <h2 className="font-bold">{review.label}</h2>
-          <p className="mt-2 text-sm text-slate-700">{review.copy}</p>
-          {review.note && <p className="mt-3 whitespace-pre-wrap break-words text-sm font-semibold">{review.note}</p>}
-          {review.reviewHref && <Link href={review.reviewHref} className="mt-3 inline-block text-sm font-bold underline">Review This Listing <span aria-hidden="true">→</span></Link>}
-        </section>}
+        {review && (
+          <section
+            className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-5"
+            aria-label="Listing review status"
+          >
+            <h2 className="font-bold">{review.label}</h2>
+            <p className="mt-2 text-sm text-slate-700">{review.copy}</p>
+            {review.note && (
+              <p className="mt-3 whitespace-pre-wrap break-words text-sm font-semibold">
+                {review.note}
+              </p>
+            )}
+            {review.reviewHref && (
+              <Link
+                href={review.reviewHref}
+                className="mt-3 inline-block text-sm font-bold underline"
+              >
+                Review This Listing <span aria-hidden="true">→</span>
+              </Link>
+            )}
+          </section>
+        )}
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
           <div className="min-w-0 lg:col-start-1 lg:row-start-1">
             <CoverImage
@@ -104,10 +163,7 @@ const Listing = async (props: Params) => {
               </h2>
               <dl className="divide-y divide-slate-100 text-sm">
                 {vehicleFacts(listing).map(({ label, value }) => (
-                  <div
-                    key={label}
-                    className="flex justify-between gap-4 py-3"
-                  >
+                  <div key={label} className="flex justify-between gap-4 py-3">
                     <dt className="shrink-0 text-slate-500">{label}</dt>
                     <dd className="min-w-0 break-words text-right font-semibold text-slate-900">
                       {value}
@@ -119,9 +175,7 @@ const Listing = async (props: Params) => {
           </aside>
           <div className="min-w-0 lg:col-start-1 lg:row-start-2">
             <div className="space-y-6">
-              {sections.startForm && (
-                <AuctionStartForm listingId={id} />
-              )}
+              {sections.startForm && <AuctionStartForm listingId={id} />}
               {sections.editor && <ListingEditor listing={sections.editor} />}
               <Description description={listing.description} />
               <VehicleHistory details={listing} id="condition" />
@@ -143,9 +197,10 @@ const Listing = async (props: Params) => {
         <div className="mt-6">
           <Link
             href="/faq"
-            className="inline-block px-2 text-sm text-slate-500 hover:text-slate-950"
+            className="inline-block text-sm text-slate-500 hover:text-slate-950"
           >
-            New to BidLane? Learn how bidding works <span aria-hidden="true">→</span>
+            New to BidLane? Learn how bidding works{" "}
+            <span aria-hidden="true">→</span>
           </Link>
         </div>
       </div>
