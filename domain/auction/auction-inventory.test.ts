@@ -146,10 +146,24 @@ describe("homepage spotlight", () => {
     expect(inventory).toEqual([plain, photo, featured]);
   });
 
+  it("rotates from the first pick through the other featured Auctions and keeps Coming next distinct", () => {
+    const lead = makeListing({ id: "live", images: ["live.jpg"] });
+    const other = makeListing({ id: "other", images: ["other.jpg"] });
+    const upcoming = makeListing({ id: "next", status: "UPCOMING", isFeatured: true, images: ["next.jpg"] });
+    const teaser = makeListing({ id: "teaser", status: "UPCOMING" });
+    const result = makeListing({ id: "result", status: "ENDED", isFeatured: true, coverImage: "result.jpg" });
+    const inventory = [result, upcoming, other, lead, teaser];
+    expect(homeSpotlight(inventory, now)).toMatchObject({
+      featured: lead, rotation: [lead, upcoming, result], comingNext: teaser,
+    });
+    expect(homeSpotlight([other, lead], now).rotation).toEqual([lead]);
+    expect(homeSpotlight([upcoming, result], now).comingNext).toBeNull();
+  });
+
   it("uses a photographed result rather than a large placeholder for an upcoming car, and offers the car as coming next", () => {
     const upcoming = makeListing({ id: "upcoming", status: "UPCOMING", isFeatured: true });
     const result = makeListing({ id: "result", status: "ENDED", coverImage: "result.jpg" });
-    expect(homeSpotlight([upcoming, result], now)).toMatchObject({ featured: result, comingNext: upcoming });
+    expect(homeSpotlight([upcoming, result], now)).toMatchObject({ featured: result, rotation: [result], comingNext: upcoming });
   });
 
   it("does not repeat a featured Upcoming car as coming next", () => {

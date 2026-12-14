@@ -3,6 +3,7 @@ import { FiArrowRight } from "react-icons/fi";
 import { inventoryHref, type homeSpotlight } from "@/domain/auction/auction-inventory";
 import { listingTitle } from "@/domain/listing/listing-display";
 import FeaturedAuction from "./FeaturedAuction";
+import FeaturedCarousel from "./FeaturedCarousel";
 import ListingPreviewLink from "./ListingPreviewLink";
 import WatchAuctionButton from "./WatchAuctionButton";
 
@@ -19,7 +20,7 @@ export default function HomeHero({ spotlight, currentUserId }: {
   spotlight?: Spotlight;
   currentUserId?: string | null;
 }) {
-  const { featured, comingNext, browse } = spotlight ?? {};
+  const { featured, rotation, comingNext, browse } = spotlight ?? {};
   const hasTeaser = !spotlight || !!comingNext;
   const primary = "inline-flex min-h-11 items-center gap-2 rounded-full bg-amber-400 px-4 py-3 text-xs font-bold text-slate-950 transition-colors hover:bg-amber-300 focus-visible:outline-amber-400 lg:px-5 lg:text-sm";
 
@@ -58,7 +59,9 @@ export default function HomeHero({ spotlight, currentUserId }: {
         </div>
 
         <div className={hasTeaser ? "min-w-0 md:col-start-2 md:row-span-2 md:row-start-1" : "min-w-0"}>
-          {featured ? (
+          {rotation && rotation.length > 1 ? (
+            <FeaturedCarousel listings={rotation} currentUserId={currentUserId} />
+          ) : featured ? (
             <FeaturedAuction key={featured.id} listing={featured} currentUserId={currentUserId} />
           ) : (
             <div aria-hidden="true" className="flex aspect-auction flex-col justify-end gap-2 rounded-xl bg-slate-800 p-4 motion-safe:animate-pulse lg:p-5">
