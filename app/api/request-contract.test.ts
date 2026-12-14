@@ -51,6 +51,7 @@ const endpoints: Record<string, Endpoint> = {
   "PATCH account/notification-preferences": write("user", { outbidEmailsEnabled: true }),
   "PATCH account/profile": write("user", { name: "Driver", image: "" }),
   "POST account/verify-email": { ...read("user"), private: true },
+  "PATCH admin/listings/[id]/featured": write("admin", { isFeatured: true }),
   "POST admin/listings/[id]/review": write("admin", { revision: 1, decision: "APPROVED" }),
   "GET admin/overview": read("admin"),
   "POST auction-finalize": write("none", { listingId }),

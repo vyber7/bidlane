@@ -267,6 +267,14 @@ export function listingAuthoringRepository(
         }),
       };
     },
+    async setFeatured(id: string, isFeatured: boolean, now: Date) {
+      const updated = await collection.updateOne(
+        { _id: new ObjectId(id), ...listingPredicates.public() },
+        { $set: { isFeatured, updatedAt: now } },
+        options,
+      );
+      return updated.matchedCount === 1;
+    },
     async setReview(id: string, input: Decision, now: Date) {
       const updated = await collection.updateOne(
         {

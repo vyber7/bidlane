@@ -125,6 +125,29 @@ test("seller submission through auction close and buyer/seller handoff", async (
       expect((await started).status()).toBe(201);
     });
 
+    await test.step("Admin features a live auction and restores the automatic homepage choice", async () => {
+      const original = await database.collection("Listing").findOne({ _id: id });
+      if (!original) throw new Error("Missing live auction");
+      const newer = new ObjectId();
+      await database.collection("Listing").insertOne({
+        ...original, _id: newer, model: "Boxster", createdAt: new Date(),
+      });
+      await adminPage.goto("/admin");
+      await adminPage.getByRole("link", { name: "Featured auctions" }).click();
+      const hero = adminPage.getByText("Current homepage hero");
+      const toggle = adminPage.getByRole("switch", { name: vehicle });
+      await expect(hero).toContainText("Boxster");
+      await toggle.click();
+      await expect(toggle).toBeChecked();
+      await expect(hero).toContainText("Cayman");
+      await firstPage.goto("/");
+      await expect(firstPage.getByRole("article", { name: /Featured vehicle: 2021 Porsche Cayman/i })).toBeVisible();
+      await toggle.click();
+      await expect(toggle).not.toBeChecked();
+      await expect(hero).toContainText("Boxster");
+      await listings.deleteOne({ _id: newer });
+    });
+
     await test.step("Seller sees the listing title above the photo on mobile", async () => {
       const viewport = sellerPage.viewportSize()!;
       await sellerPage.setViewportSize({ width: 412, height: 915 });

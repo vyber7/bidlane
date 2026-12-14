@@ -1130,6 +1130,25 @@ describe.skipIf(!url)(
       expect(await repositories.listingAuthoring.find(listing.id)).toMatchObject({ miles: 1200, reviewStatus: "APPROVED", reviewRevision: 2 });
     });
 
+    it("sets featured priority only on public listings without changing the review or auction", async () => {
+      const { id } = await repositories.listingAuthoring.create(seller.id, validated(), new Date());
+      const now = new Date();
+      const authoring = repositories.listingAuthoring;
+      expect(await authoring.setFeatured(id, true, now)).toBe(false);
+      expect((await decide(id)).status).toBe(200);
+      expect(await authoring.setFeatured(id, true, now)).toBe(true);
+      expect(await authoring.setFeatured(id, true, now)).toBe(true);
+      const listings = connection.database.collection("Listing");
+      expect(await listings.findOne({ _id: new ObjectId(id) })).toMatchObject({
+        isFeatured: true, reviewStatus: "APPROVED", status: "UPCOMING",
+      });
+      expect((await openAuction(id)).status).toBe(201);
+      expect(await authoring.setFeatured(id, false, new Date())).toBe(true);
+      expect(await listings.findOne({ _id: new ObjectId(id) })).toMatchObject({
+        isFeatured: false, reviewStatus: "APPROVED", status: "LIVE",
+      });
+    });
+
     it("bounds and filters the review queue, limits history, and projects seller contact safely", async () => {
       const ids: string[] = [];
       const base = Date.now() - 100000;

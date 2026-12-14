@@ -33,8 +33,9 @@ export default async function AdminPage() {
           </div>
         ))}
       </dl>
-      <div className="mt-8 flex gap-5 text-sm font-bold">
+      <div className="mt-8 flex flex-wrap gap-5 text-sm font-bold">
         <Link href="/admin/listings" className="underline">Review listings</Link>
+        <Link href="/admin/featured" className="underline">Featured auctions</Link>
         <Link href="/account/profile" className="underline">My account</Link>
         <Link href="/#auctions" className="underline">Browse auctions</Link>
       </div>
