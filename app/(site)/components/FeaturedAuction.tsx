@@ -9,9 +9,10 @@ import useAuction from "@/app/hooks/useAuction";
 import WatchAuctionButton from "./WatchAuctionButton";
 import { formatAmount, formatPrice } from "@/domain/utils/format";
 
-export default function FeaturedAuction({ listing: initialListing, currentUserId }: {
+export default function FeaturedAuction({ listing: initialListing, currentUserId, photoPriority = "high" }: {
   listing: PublicListing;
   currentUserId?: string | null;
+  photoPriority?: "high" | "low" | "off";
 }) {
   const { listing, display, timeLeft } = useAuction(initialListing, { viewerId: currentUserId });
   const title = listingTitle(listing);
@@ -27,14 +28,14 @@ export default function FeaturedAuction({ listing: initialListing, currentUserId
 
   return (
     <article aria-label={`Featured vehicle: ${title}`} className="group relative isolate flex aspect-auction w-full flex-col rounded-xl bg-slate-900">
-      {image && (
+      {image && photoPriority !== "off" && (
         <div className="absolute inset-0 -z-10 overflow-hidden rounded-xl">
           <AuctionPhoto
             src={image}
             alt=""
             sizes="(min-width: 1152px) 612px, (min-width: 768px) 54vw, 100vw"
             loading="eager"
-            fetchPriority="high"
+            fetchPriority={photoPriority}
             className="h-full motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-[1.02]"
           />
         </div>

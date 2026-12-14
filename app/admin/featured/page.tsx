@@ -21,7 +21,7 @@ export default async function FeaturedAuctions({ searchParams }: { searchParams:
   }
 
   const { listings, now } = result;
-  const { featured } = homeSpotlight(listings, now);
+  const { featured, rotation } = homeSpotlight(listings, now);
   const requested = Number((await searchParams).page);
   const { listings: items, previousPage, nextPage } = inventoryPage(
     listings, Number.isSafeInteger(requested) && requested > 0 ? requested : 1,
@@ -32,13 +32,15 @@ export default async function FeaturedAuctions({ searchParams }: { searchParams:
       <Link href="/admin" className="text-sm font-bold underline"><span aria-hidden="true">←</span> Administration</Link>
       <h1 className="mt-5 text-3xl font-black">Featured Auctions</h1>
       <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
-        The homepage prioritizes listings with photos, then auctions accepting bids.
-        Within the same priority, featured auctions come first. The newest listing breaks ties.
+        The homepage shows only listings with photos when any are available. Auctions accepting bids
+        come first. Within each group, featured auctions take priority, then the newest listings.
+        After the first auction, the hero cycles through the other eligible featured auctions every five seconds.
       </p>
       {featured ? (
         <>
           <p aria-live="polite" className="mt-6 border-l-4 border-amber-400 pl-3 text-sm">
             Current homepage hero <Link href="/" className="ml-1 font-bold underline">{listingTitle(featured)}</Link>
+            {rotation.length > 1 && ` (first of ${rotation.length})`}
           </p>
           <ul className="mt-5 divide-y rounded-2xl border border-slate-200 bg-white">
             {items.map((listing) => {

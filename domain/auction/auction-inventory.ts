@@ -89,27 +89,26 @@ function featuredRank(listing: PublicListing, now: number) {
   return featuredGroupRank[auctionGroup(listing)];
 }
 
-/**
- * What the homepage hero and featured card show: the featured Listing, an
- * Upcoming Listing to tease when it is not already featured, tab counts, and
- * the first tab with Auctions for the hero's browse link.
- */
+/** Keep the automatic first pick, then rotate through the other featured Listings in priority order. */
 export function homeSpotlight(listings: PublicListing[], now: number) {
   // Keep real photography in the main feature; the page can promote an
   // upcoming car without photos separately in its coming-next row.
   const photographed = listings.filter((listing) => listing.coverImage || listing.images[0]);
-  const featured = [...(photographed.length ? photographed : listings)].sort((a, b) =>
+  const ranked = (photographed.length ? photographed : [...listings]).sort((a, b) =>
     featuredRank(a, now) - featuredRank(b, now) ||
     Number(b.isFeatured) - Number(a.isFeatured) ||
     new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() ||
     a.id.localeCompare(b.id)
-  )[0] ?? null;
-  const upcoming = listings.find((listing) => matchesTab(listing, "UPCOMING")) ?? null;
+  );
+  const rotation = ranked.filter((listing, index) => index === 0 || listing.isFeatured);
+  const featuredIds = new Set(rotation.map((listing) => listing.id));
+  const comingNext = listings.find((listing) => matchesTab(listing, "UPCOMING") && !featuredIds.has(listing.id));
   const counts = countInventoryTabs(listings);
 
   return {
-    featured,
-    comingNext: featured && matchesTab(featured, "UPCOMING") ? null : upcoming,
+    featured: rotation[0] ?? null,
+    rotation,
+    comingNext: comingNext ?? null,
     counts,
     browse: (["LIVE", "UPCOMING", "ENDED"] as const).find((tab) => counts[tab] > 0) ?? null,
   };
