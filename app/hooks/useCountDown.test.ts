@@ -41,7 +41,8 @@ describe("auction countdown", () => {
     [5000, "5s"],
     [65000, "1m : 5s"],
     [3605000, "1h : 0m : 5s"],
-    [86400000, "1d"],
+    [86400000, "1d 0h 0m 0s"],
+    [183845000, "2d 3h 4m 5s"],
     [691200000, "1w 1d 0h 0m 0s"],
   ])("preserves the display format for %i milliseconds", (remainingMs, label) => {
     const { result } = renderHook(() => useCountDown(new Date(auctionNow.getTime() + remainingMs)));
