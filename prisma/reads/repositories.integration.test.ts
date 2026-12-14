@@ -380,14 +380,14 @@ describe.skipIf(!url)(
       expect(await reads.listings.liveExcept(ids[1], 4)).toEqual([fixture(ids[0])]);
     });
 
-    it("keeps the four newest sold auctions, includes a zero bid, and excludes null/missing bids", async () => {
+    it("keeps the ten newest sold Auctions, includes a zero bid, and excludes null/missing bids", async () => {
       const ids = await Promise.all(
-        Array.from({ length: 6 }, (_, i) =>
+        Array.from({ length: 12 }, (_, i) =>
           listing({
             status: "ENDED",
             result: "SOLD",
             currentBid: i * 1000,
-            auctionEndsAt: new Date(2026, 0, i === 0 ? 9 : i + 1),
+            auctionEndsAt: new Date(2026, 0, i === 0 ? 13 : i + 1),
           }),
         ),
       );
@@ -406,8 +406,8 @@ describe.skipIf(!url)(
         { _id: new ObjectId(missing) },
         { $unset: { currentBid: "" } },
       );
-      const expected = [ids[0], ids[5], ids[4], ids[3]].map(fixture);
-      expect(await reads.listings.sold()).toEqual(expected);
+      const expected = [ids[0], ...ids.slice(3).reverse()].map(fixture);
+      expect(await reads.listings.sold(10)).toEqual(expected);
       expect(await getSoldAuctions()).toEqual(
         expected.map((row) => toPublicListing(row)),
       );

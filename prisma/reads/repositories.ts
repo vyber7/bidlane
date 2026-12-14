@@ -87,7 +87,7 @@ export function createReadRepositories({
             .all()
         ).map(listing);
       },
-      async sold() {
+      async sold(limit: number) {
         return (
           await db.orm.Listing.where({ status: "ENDED", result: "SOLD" })
             .where(
@@ -97,7 +97,7 @@ export function createReadRepositories({
               ]),
             )
             .orderBy({ auctionEndsAt: -1 })
-            .limit(4)
+            .limit(limit)
             .all()
         ).map(listing);
       },

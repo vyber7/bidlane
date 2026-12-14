@@ -6,6 +6,7 @@ export type InventoryTab = (typeof inventoryTabs)[number];
 export const defaultInventoryTab: InventoryTab = "LIVE";
 
 const pageSize = 24;
+export const auctionSidebarLimit = 10;
 
 export const auctionSortOptions = [
   { value: "newest", label: "Newest listings" },
