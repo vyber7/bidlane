@@ -86,7 +86,7 @@ export function formatAuctionCountdown(remainingMs: number) {
   const seconds = secondsTotal % 60;
 
   if (weeks > 0) return `${weeks}w ${days % 7}d ${hours}h ${minutes}m ${seconds}s`;
-  if (days > 0) return `${days}d`;
+  if (days > 0) return `${days}d ${hours}h ${minutes}m ${seconds}s`;
   if (hours > 0) return `${hours}h : ${minutes}m : ${seconds}s`;
   if (minutes > 0) return `${minutes}m : ${seconds}s`;
   return `${seconds}s`;
