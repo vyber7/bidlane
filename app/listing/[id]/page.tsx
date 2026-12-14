@@ -12,7 +12,6 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { FiArrowLeft, FiMapPin } from "react-icons/fi";
-import InfoTooltip from "@/app/components/InfoTooltip";
 import VehicleRecords from "@/app/components/VehicleRecords";
 import ListingEditor from "./components/ListingEditor";
 import VehicleHistory from "@/app/components/VehicleHistory";
@@ -72,16 +71,9 @@ const Listing = async (props: Params) => {
           <FiArrowLeft aria-hidden="true" /> All Auctions
         </Link>
         <header className="mb-6">
-          <InfoTooltip
-            size="title"
-            label="About these listing details"
-            heading={
-              <h1 className="text-balance text-3xl font-black tracking-tight text-slate-950 sm:text-5xl">
-                {title}
-              </h1>
-            }
-            info="Vehicle details and records are seller-reported. BidLane has not independently verified ownership, history, or condition."
-          />
+          <h1 className="text-balance text-3xl font-black tracking-tight text-slate-950 sm:text-5xl">
+            {title}
+          </h1>
           <div className="mt-4 flex items-center justify-between gap-3 whitespace-nowrap text-xs text-slate-500 sm:justify-start sm:gap-0 sm:text-sm">
             <div className="flex min-w-0 items-center">
               <FiMapPin

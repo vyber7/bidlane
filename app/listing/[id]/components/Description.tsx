@@ -1,3 +1,5 @@
+import InfoTooltip from "@/app/components/InfoTooltip";
+
 interface DescriptionProps {
   description: string;
 }
@@ -16,9 +18,16 @@ const Description: React.FC<DescriptionProps> = ({ description }) => {
       id="overview"
       className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8"
     >
-      <h2 className="mb-4 text-2xl font-bold tracking-tight">
-        About This Vehicle
-      </h2>
+      <InfoTooltip
+        className="mb-4"
+        label="About these listing details"
+        heading={
+          <h2 className="text-2xl font-bold tracking-tight">
+            About This Vehicle
+          </h2>
+        }
+        info="Vehicle details and records are seller-reported. BidLane has not independently verified ownership, history, or condition."
+      />
       {(vehicleDescription || !illustrativeNotice) && (
         <p className="max-w-3xl whitespace-pre-wrap break-words leading-7 text-slate-600">
           {vehicleDescription || "The seller has not added a description yet."}
