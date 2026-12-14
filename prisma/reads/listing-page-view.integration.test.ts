@@ -254,30 +254,30 @@ describe.skipIf(!url)("the Listing page view", () => {
     expect((await viewAs("visitor", "open", "APPROVED"))?.seller).toEqual({ name: "Sam Seller", emailVerified: false });
   });
 
-  it("offers up to four other live Auctions, ending soonest first, as public Listings", async () => {
+  it("offers up to ten other live Auctions, ending soonest first, as public Listings", async () => {
     const id = await store("open", "APPROVED", { auctionEndsAt: new Date(now + 60_000) });
     const live = [];
-    for (const minutes of [50, 10, 40, 20, 60, 30])
+    for (const minutes of [50, 10, 40, 120, 20, 60, 30, 100, 80, 110, 70, 90])
       live.push({ minutes, id: await store("open", "APPROVED", { auctionEndsAt: new Date(now + minutes * 60_000), reservePrice: 99999 }) });
     await store("upcoming", "APPROVED");
     await store("sold", "APPROVED");
 
     const view = await getListingPageView(id, viewers.visitor, now);
-    const endingSoonest = [...live].sort((a, b) => a.minutes - b.minutes).slice(0, 4).map((auction) => auction.id);
+    const endingSoonest = [...live].sort((a, b) => a.minutes - b.minutes).slice(0, 10).map((auction) => auction.id);
     expect(view?.related.map((auction) => auction.id)).toEqual(endingSoonest);
     for (const auction of view?.related ?? []) expect(auction).not.toHaveProperty("reservePrice");
   });
 
-  it("reads the related live Auctions with a database limit of four that leaves out this Listing", async () => {
+  it("reads the related live Auctions with a database limit of ten that leaves out this Listing", async () => {
     const id = await store("open", "APPROVED");
-    for (let i = 0; i < 6; i++) await store("open", "APPROVED");
+    for (let i = 0; i < 12; i++) await store("open", "APPROVED");
     const commands = await commandsDuring(() => getListingPageView(id, viewers.visitor, now));
     const liveReads = commands
       .filter(({ collection, command }) => collection === "Listing" && JSON.stringify(command).includes('"LIVE"'))
       .map(({ command }) => command.pipeline as Document[]);
     expect(liveReads).toHaveLength(1);
     const [read] = liveReads;
-    expect(read).toContainEqual({ $limit: 4 });
+    expect(read).toContainEqual({ $limit: 10 });
     expect(JSON.stringify(read.find((stage) => stage.$match))).toContain(JSON.stringify({ $ne: id }));
   });
 

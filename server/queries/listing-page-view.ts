@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { getReadRepositories } from "@/server/platform/read-repositories";
+import { auctionSidebarLimit } from "@/domain/auction/auction-inventory";
 import { toPublicListing, toSellerListing, type DecodedListing, type PublicListing, type SellerListing } from "@/domain/listing/listing-codec";
 import { listingCapabilities } from "@/domain/listing/listing-capabilities";
 import { isApproved, isPublicListing, reviewLabel, type ReviewLabel } from "@/domain/listing/listing-review-rules";
@@ -41,16 +42,13 @@ export interface ListingPageView {
   comments: CommentWithAuthor[];
   /** Who listed it, or null when the seller's account is gone. */
   seller: { name: string | null; emailVerified: boolean } | null;
-  /** Up to four other live Auctions, ending soonest first. */
+  /** Other live Auctions, ending soonest first. */
   related: PublicListing[];
 }
 
-/** How many other live Auctions the page offers. */
-const relatedLimit = 4;
-
 async function relatedAuctions(listingId: string) {
   try {
-    const listings = await getReadRepositories().listings.liveExcept(listingId, relatedLimit);
+    const listings = await getReadRepositories().listings.liveExcept(listingId, auctionSidebarLimit);
     return listings.map((listing) => toPublicListing(listing));
   } catch (error) {
     logger.error("auctions.live_fetch_failed", error, { listingId });

@@ -15,12 +15,12 @@ import getSoldAuctions from "./getSoldAuctions";
 describe("getSoldAuctions", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("returns only the four most recently ended sold auctions", async () => {
+  it("requests the ten most recently sold Auctions and returns public Listings", async () => {
     const listing = makeListing({ id: "sold-listing", reservePrice: 25000, watchersIds: ["private-watcher"] });
     mocks.findMany.mockResolvedValue([listing]);
 
     await expect(getSoldAuctions()).resolves.toEqual([toPublicListing(listing)]);
-    expect(mocks.findMany).toHaveBeenCalledWith();
+    expect(mocks.findMany).toHaveBeenCalledWith(10);
   });
 
   it("returns an empty list when sold auctions cannot be loaded", async () => {

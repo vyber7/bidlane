@@ -331,8 +331,8 @@ The read adapter supplies Prisma 6's legacy defaults after decoding: missing or
 null arrays become empty, views default to one, feature flags to false, and
 status to `UPCOMING`. Optional dates/review fields retain null. Defaults never
 widen stored-field filters or rewrite documents. Public inventory still includes
-only live/ended listings and approved upcoming listings. Sold sidebars retain
-four newest sales with a present, non-null current bid, including zero. Seller
+only live/ended listings and approved upcoming listings. The Recently Sold sidebar
+shows the ten newest sales with a present, non-null current bid, including zero. Seller
 history retains its timestamp/ObjectId order, page size, and public projections.
 
 Bid authors are fetched in batches with only ID/name selected. Account bid

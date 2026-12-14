@@ -1,3 +1,4 @@
+import { auctionSidebarLimit } from "@/domain/auction/auction-inventory";
 import type { PublicListing } from "@/domain/listing/listing-codec";
 import Link from "next/link";
 import { FiArrowRight } from "react-icons/fi";
@@ -27,7 +28,7 @@ const AuctionSidebar: React.FC<AuctionSidebarProps> = ({ auctions, variant }) =>
       ) : (
         <div className="grid grid-cols-3 gap-px overflow-hidden rounded-2xl md:grid-cols-4 lg:grid-cols-2">
           {auctions === null
-            ? Array.from({ length: 4 }, (_, index) => (
+            ? Array.from({ length: auctionSidebarLimit }, (_, index) => (
                 <div key={index} className="aspect-auction motion-safe:animate-pulse bg-slate-200" />
               ))
             : auctions.map((auction) => <SideListingBox key={auction.id} auction={auction} />)}
