@@ -69,7 +69,7 @@ async function submitListing(seller: Page) {
 }
 
 async function confirmBid(page: Page, amount: number) {
-  await page.getByLabel("Your bid amount in dollars").fill(String(amount));
+  await page.getByLabel("Your Bid", { exact: true }).fill(String(amount));
   await page.getByRole("button", { name: "Review Bid", exact: true }).click();
   await page.getByRole("button", { name: `Confirm Bid of $${amount.toLocaleString("en-US")}` }).click();
 }
@@ -145,6 +145,7 @@ test("seller submission through auction close and buyer/seller handoff", async (
       await sellerPage.goto("/account/notifications");
       await sellerPage.getByRole("link", { name: "Start Auction" }).click();
       await expect(sellerPage).toHaveURL(`${listingPath}#start-auction`);
+      await expect(sellerPage.getByRole("heading", { name: "Auction Settings" })).toBeInViewport();
       await sellerPage.getByLabel("End Time").fill(new Date(Date.now() + 600_000).toISOString().slice(0, 16));
       await sellerPage.getByLabel("Starting Bid").fill("10000");
       await sellerPage.getByLabel("Bid Increment").fill("500");

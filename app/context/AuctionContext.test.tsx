@@ -102,7 +102,7 @@ describe("shared auction views", () => {
         <Bids emailVerified />
       </AuctionProvider>
     );
-    const input = screen.getByLabelText<HTMLInputElement>("Your bid amount in dollars");
+    const input = screen.getByLabelText<HTMLInputElement>("Your Bid");
     fireEvent.change(input, { target: { value: "12000" } });
     await act(async () => { fireEvent.submit(input.closest("form")!); });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirm Bid of $12,000" })); });
@@ -125,13 +125,13 @@ describe("shared auction views", () => {
         <Comments />
       </AuctionProvider>
     );
-    const input = screen.getByLabelText<HTMLInputElement>("Your bid amount in dollars");
+    const input = screen.getByLabelText<HTMLInputElement>("Your Bid");
     fireEvent.change(input, { target: { value: "12000" } });
     await act(async () => { fireEvent.submit(input.closest("form")!); });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirm Bid of $12,000" })); });
 
     expect(screen.getAllByText("$12,000")).toHaveLength(3);
-    expect(input).toHaveProperty("placeholder", "e.g. 12,500…");
+    expect(input).toHaveProperty("placeholder", "12,500");
     expect(screen.getByText("Time left: 2m : 0s")).toBeDefined();
     expect(screen.getByRole("link", { name: "1 bid" })).toBeDefined();
     expect(screen.getByLabelText("Auction closing progress").firstElementChild).toHaveProperty("style.width", "100%");
@@ -153,7 +153,7 @@ describe("shared auction views", () => {
     expect(screen.getAllByText("$12,000")).toHaveLength(3);
     expect(screen.getByText(comment.body!)).toBeDefined();
     expect(screen.getByRole("link", { name: "1 comment" })).toBeDefined();
-    const input = screen.getByLabelText<HTMLInputElement>("Your bid amount in dollars");
+    const input = screen.getByLabelText<HTMLInputElement>("Your Bid");
     await act(async () => vi.advanceTimersByTime(60000));
     expect(input).toHaveProperty("disabled", true);
 
@@ -203,7 +203,7 @@ describe("shared auction views", () => {
       </AuctionProvider>
     );
     expect(screen.getByText("Sold to Bidder, congratulations!")).toBeDefined();
-    expect(screen.queryByLabelText("Your bid amount in dollars")).toBeNull();
+    expect(screen.queryByLabelText("Your Bid")).toBeNull();
   });
 
   it.each([null, "", "   "])("renders anonymous comments safely for a missing author name (%s)", (name) => {
@@ -300,7 +300,7 @@ describe("shared auction views", () => {
         <Bids emailVerified />
       </AuctionProvider>
     );
-    const input = screen.getByLabelText<HTMLInputElement>("Your bid amount in dollars");
+    const input = screen.getByLabelText<HTMLInputElement>("Your Bid");
     expect(input).toHaveProperty("disabled", true);
     expect(input).toHaveProperty("placeholder", "");
     expect(screen.getByText("Bidding is unavailable until the auction is configured.")).toBeDefined();
@@ -326,8 +326,8 @@ describe("shared auction views", () => {
       </AuctionProvider>
     );
     expect(screen.getByText("$0")).toBeDefined();
-    expect(screen.getByLabelText("Your bid amount in dollars")).toHaveProperty("placeholder", "e.g. 0…");
-    expect(screen.getByLabelText("Your bid amount in dollars")).toHaveProperty("disabled", false);
+    expect(screen.getByLabelText("Your Bid")).toHaveProperty("placeholder", "0");
+    expect(screen.getByLabelText("Your Bid")).toHaveProperty("disabled", false);
   });
 
   it.each([

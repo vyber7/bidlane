@@ -154,7 +154,7 @@ describe("the Listing page", () => {
     given({}, { viewer });
     const page = await html();
     expect(page.includes("Sign In to Comment")).toBe(prompted);
-    expect(page.includes("Your bid amount in dollars")).toBe(!prompted);
+    expect(page.includes("Your Bid")).toBe(!prompted);
   });
 
   it("shares only the view's public Listing with the Auction view", async () => {
