@@ -30,17 +30,22 @@ export default function Loading() {
         href="/"
         className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-slate-500 transition hover:text-slate-950"
       >
-        <FiArrowLeft aria-hidden="true" /> All auctions
+        <FiArrowLeft aria-hidden="true" /> All Auctions
       </Link>
       <header className="mb-6">
         <div className="flex h-9 items-center sm:h-12">
           <div className={`${bar} h-8 w-3/4 max-w-xl bg-slate-200 sm:h-10`} />
         </div>
-        <div className="mt-4 flex items-center py-0.5 text-xs text-slate-500 sm:py-1 sm:text-sm">
-          <FiMapPin aria-hidden="true" className="mr-1 hidden shrink-0 min-[360px]:block sm:mr-1.5" />
-          <span className={`${bar} h-4 w-24 bg-slate-200`} />
-          <span className={`${bar} mx-2 h-4 w-20 shrink-0 bg-slate-200 sm:mx-5`} />
-          <span className={`${bar} h-4 w-32 bg-slate-200`} />
+        <div className="mt-4 flex h-5 items-center justify-between gap-3 whitespace-nowrap text-xs text-slate-500 sm:h-6 sm:justify-start sm:gap-5 sm:text-sm">
+          <div className="flex min-w-0 items-center">
+            <FiMapPin aria-hidden="true" className="mr-1 hidden shrink-0 min-[360px]:block sm:mr-1.5" />
+            <span className={`${bar} h-4 w-16 bg-slate-200 sm:w-24`} />
+          </div>
+          <span className={`${bar} h-4 w-20 shrink-0 bg-slate-200`} />
+          <div className="flex min-w-0 items-center">
+            <span className="mr-1 shrink-0">Listed by</span>
+            <span className={`${bar} h-4 w-16 bg-slate-200 sm:w-20`} />
+          </div>
         </div>
       </header>
 
