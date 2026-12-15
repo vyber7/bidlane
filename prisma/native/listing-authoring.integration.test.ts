@@ -62,6 +62,9 @@ import { GET as gallery } from "@/app/api/cloudinary-images/route";
 import { correctListing } from "@/server/listing/listing-correction";
 import { POST as start } from "@/app/api/auction-start/route";
 import { installServerTransport } from "@/server/realtime/server";
+import { sendNotificationEmails } from "@/server/notifications/notification-email-delivery";
+import { installFakeEmail } from "@/server/email/testing";
+import { EmailProviderError } from "@/server/email/email";
 import { listingCapabilities } from "@/domain/listing/listing-capabilities";
 import { isPublicListing } from "@/domain/listing/listing-review-rules";
 import { reviewStatuses } from "@/domain/listing/listing-codec";
@@ -777,6 +780,49 @@ describe.skipIf(!url)(
       },
     );
 
+    it("rolls back the decision and audit if the seller Notification cannot be stored", async () => {
+      const listing = await repositories.listingAuthoring.create(seller.id, validated(), new Date());
+      await rejectWrites("Notification", async () => {
+        expect((await decide(listing.id)).status).toBe(500);
+      });
+      expect(await repositories.listingAuthoring.find(listing.id)).toMatchObject({ reviewStatus: "PENDING", reviewRevision: 0 });
+      expect(await connection.database.collection("ListingReview").countDocuments()).toBe(0);
+      expect(state.trigger).not.toHaveBeenCalled();
+    });
+
+    it("emails only the latest Review and respects the seller’s opt-out without losing inbox history", async () => {
+      const listing = await repositories.listingAuthoring.create(seller.id, validated(), new Date());
+      const email = installFakeEmail();
+      vi.stubEnv("NEXTAUTH_URL", "https://bidlane.example");
+      try {
+        expect((await decide(listing.id, 0, "CHANGES_REQUESTED")).status).toBe(200);
+        const [feedback] = await repositories.notifications.list(seller.id, true, null);
+        expect(feedback).toMatchObject({ kind: "review", href: `/listing/${listing.id}#listing-review` });
+        expect(await repositories.notifications.count(admin.id)).toBe(0);
+        expect(state.trigger).toHaveBeenCalledExactlyOnceWith(`private-user-${seller.id}`, "notifications-changed", {});
+        email.failNext(new EmailProviderError("network_error", true));
+        expect(await sendNotificationEmails()).toMatchObject({ retried: 1 });
+        expect(email.attempted[0].message.text).not.toContain("Add the missing records.");
+        await connection.database.collection("Notification").updateOne(
+          { _id: new ObjectId(feedback.id) }, { $set: { emailNextAttemptAt: new Date(0) } },
+        );
+        expect((await decide(listing.id, 1)).status).toBe(200);
+        expect(await sendNotificationEmails()).toMatchObject({ skipped: 1, sent: 1 });
+        expect(email.sent[0]).toMatchObject({
+          idempotencyKey: expect.stringMatching(/^listing-review\//),
+          message: { to: [seller.email], subject: "Your listing was approved — 2020 Porsche 911" },
+        });
+        expect((await decide(listing.id, 2, "CHANGES_REQUESTED")).status).toBe(200);
+        await repositories.users.updatePreferences(seller.id, { reviewEmailsEnabled: false });
+        expect(await repositories.users.preferences(seller.id)).toMatchObject({ reviewEmailsEnabled: false });
+        expect(await sendNotificationEmails()).toMatchObject({ skipped: 1, sent: 0 });
+        expect(email.attempted).toHaveLength(2);
+        expect(await repositories.notifications.unreadCount(seller.id)).toBe(3);
+      } finally {
+        email.uninstall();
+      }
+    });
+
     it("rolls back approval when its audit cannot be stored and denies revoked administrators", async () => {
       const listing = await repositories.listingAuthoring.create(
         seller.id,
@@ -823,6 +869,8 @@ describe.skipIf(!url)(
         decide(listing.id, 0, "CHANGES_REQUESTED"),
       ]);
       expect(results.map((item) => item.status).sort()).toEqual([200, 409]);
+      expect(await repositories.notifications.count(seller.id)).toBe(1);
+      expect(state.trigger).toHaveBeenCalledOnce();
       expect(
         await connection.database
           .collection("ListingReview")

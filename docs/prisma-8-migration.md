@@ -414,9 +414,13 @@ The tool never backfills or deletes records.
 destination hash to match the audited contract. It proceeds only when both the
 audit and operation guard pass. On declared managed collections, the guard
 accepts three operations: creating a collection, adding a validator to a
-collection that has none, and widening an existing validator. A widening may
-only add optional top-level properties. The level, action, required fields,
-every existing property and every other schema keyword must stay the same. The
+collection that has none, and widening an existing validator. The general
+widening rule allows only new optional top-level properties. For seller Review
+notifications the guard also accepts one specific change to the Notification
+validator, adding `review` to the existing `bid`, `auction`, `comment` values
+of `kind`. This change must match the previous validator in every other
+respect. The optional `User.reviewEmailsEnabled` field uses the general rule.
+Neither change requires rewriting existing documents. The
 guard judges a widening by comparing the validator the database holds now with
 the contract's, because Prisma labels every validator update "widening", even
 one that adds a required field. Drops, conversions, narrowed or otherwise

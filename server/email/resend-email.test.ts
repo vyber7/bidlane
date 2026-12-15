@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildOutbidEmail } from "@/domain/notifications/outbid-email";
+import { buildOutbidEmail } from "@/domain/notifications/notification-email";
 import { EmailProviderError } from "./email";
 import { resendEmailAdapter } from "./resend-email";
 

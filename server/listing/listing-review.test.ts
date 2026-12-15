@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { installFakeRealtime, type FakeRealtime } from "@/server/realtime/testing";
 import type { z } from "@/domain/schemas/zod";
 import { makeListing } from "@/app/test/auction-fixtures";
 import type { ReviewStatus } from "@/prisma/native/listing-authoring";
 import type { listingDecisionSchema } from "@/domain/schemas/listing-review";
 
-type StoredListing = { id: string; userId: string; status: string; reviewStatus: ReviewStatus | null; reviewNote: string | null; reviewRevision: number; createdAt: number };
+type StoredListing = { id: string; userId: string; year: number; make: string; model: string; status: string; reviewStatus: ReviewStatus | null; reviewNote: string | null; reviewRevision: number; createdAt: number };
 type Decision = z.output<typeof listingDecisionSchema>;
 const store = vi.hoisted(() => ({
   user: null as { id: string; name?: string; role?: string } | null,
@@ -13,9 +14,11 @@ const store = vi.hoisted(() => ({
   nextAuction: new Map<string, Record<string, unknown>>(),
   beforeSave: undefined as (() => void) | undefined,
   transactionError: undefined as unknown,
+  insertOnce: vi.fn(),
 }));
 vi.mock("@/server/queries/getCurrentUser", () => ({ default: async () => store.user }));
 const fakeRepositories = vi.hoisted(() => () => ({
+  notifications: { insertOnce: store.insertOnce },
   listingAuthoring: {
     find: async (id: string) => structuredClone(store.listings.get(id) ?? null),
     // Mirrors the guarded save: only an Upcoming Listing at the loaded revision changes.
@@ -60,10 +63,14 @@ import { canViewListing } from "@/domain/listing/listing-capabilities";
 
 const listingId = "abcdef0123456789abcdef01";
 const admin = { id: "admin", name: "Reviewer", role: "ADMIN" };
-const stored = (overrides: Partial<StoredListing> = {}): StoredListing => ({ id: listingId, userId: "seller", status: "UPCOMING", reviewStatus: "PENDING", reviewNote: null, reviewRevision: 3, createdAt: 0, ...overrides });
+const stored = (overrides: Partial<StoredListing> = {}): StoredListing => ({ id: listingId, userId: "seller", year: 2020, make: "Porsche", model: "911", status: "UPCOMING", reviewStatus: "PENDING", reviewNote: null, reviewRevision: 3, createdAt: 0, ...overrides });
 const listing = () => store.listings.get(listingId)!;
 
+let realtime: FakeRealtime;
+afterEach(() => realtime.uninstall());
 beforeEach(() => {
+  realtime = installFakeRealtime();
+  store.insertOnce.mockClear();
   store.user = admin;
   store.listings.clear(); store.nextAuction.clear(); store.reviews = []; store.beforeSave = undefined; store.transactionError = undefined;
   store.listings.set(listingId, stored());
@@ -74,6 +81,26 @@ const requestChanges = (reason: string) => reviewListing(admin, listingId, { rev
 const buyer = { id: "buyer", name: "Buyer", role: "USER" };
 
 describe("a Review decision", () => {
+  it("notifies only the seller for each decision and never includes the private note", async () => {
+    await requestChanges("Remove the home address.");
+    await approve(4);
+    expect(store.insertOnce).toHaveBeenCalledTimes(2);
+    expect(store.insertOnce.mock.calls[0][0]).toMatchObject({
+      userId: "seller", kind: "review", emailListingId: listingId,
+      eventKey: `listing-review:${listingId}:4:CHANGES_REQUESTED`,
+      href: `/listing/${listingId}#listing-review`, actionLabel: "View Feedback", tone: "warning",
+    });
+    expect(store.insertOnce.mock.calls[1][0]).toMatchObject({
+      userId: "seller", kind: "review", emailListingId: listingId,
+      eventKey: `listing-review:${listingId}:5:APPROVED`,
+      href: `/listing/${listingId}#start-auction`, actionLabel: "Start Auction", tone: "success",
+    });
+    expect(JSON.stringify(store.insertOnce.mock.calls)).not.toContain("Remove the home address.");
+    expect(realtime.published).toEqual([
+      { channel: "user:seller", event: "notifications-changed", payload: {} },
+      { channel: "user:seller", event: "notifications-changed", payload: {} },
+    ]);
+  });
   it("makes an Approved Upcoming Listing public and records who decided", async () => {
     expect(await approve()).toEqual({ ok: true, reviewStatus: "APPROVED", reviewRevision: 4 });
     expect(isPublicListing(listing())).toBe(true);
@@ -108,6 +135,8 @@ describe("a Review decision", () => {
   });
   it("refuses a Listing that changed since the administrator opened it", async () => {
     expect(await approve(2)).toEqual({ ok: false, reason: "stale" });
+    expect(store.insertOnce).not.toHaveBeenCalled();
+    expect(realtime.published).toEqual([]);
     expect(listing().reviewStatus).toBe("PENDING");
     expect(store.reviews).toEqual([]);
   });

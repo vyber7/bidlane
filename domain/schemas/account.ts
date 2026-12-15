@@ -38,4 +38,5 @@ const emailPreferenceSchema = z.boolean({ error: "Email preferences must be true
 export const notificationPreferencesSchema = z.object({
   outbidEmailsEnabled: emailPreferenceSchema,
   endingSoonEmailsEnabled: emailPreferenceSchema,
+  reviewEmailsEnabled: emailPreferenceSchema,
 }).refine((preferences) => Object.keys(preferences).length > 0, "Provide an email preference");

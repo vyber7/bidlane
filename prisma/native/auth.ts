@@ -6,6 +6,7 @@ import {
   type Db,
 } from "mongodb";
 import type { AdapterAccount } from "next-auth/adapters";
+import type { EmailPreference } from "@/domain/notifications/notifications";
 
 type UserDocument = {
   _id: ObjectId;
@@ -20,6 +21,7 @@ type UserDocument = {
   updatedAt: Date;
   outbidEmailsEnabled?: boolean;
   endingSoonEmailsEnabled?: boolean;
+  reviewEmailsEnabled?: boolean;
   listingsCommentedOnIds: ObjectId[];
   watchListIds: ObjectId[];
   BidOnListIds: ObjectId[];
@@ -72,10 +74,7 @@ function authUser(user: UserDocument) {
   };
 }
 export type AuthUser = ReturnType<typeof authUser>;
-export type EmailPreferences = {
-  outbidEmailsEnabled: boolean;
-  endingSoonEmailsEnabled: boolean;
-};
+export type EmailPreferences = Record<EmailPreference, boolean>;
 const objectId = (id: string) =>
   ObjectId.isValid(id) ? new ObjectId(id) : null;
 // Absolute PCRE anchors also reject a trailing newline. Escape every regex
@@ -187,6 +186,7 @@ export function authRepositories(database: Db, session?: ClientSession) {
           updatedAt: now,
           outbidEmailsEnabled: true,
           endingSoonEmailsEnabled: true,
+          reviewEmailsEnabled: true,
           listingsCommentedOnIds: [],
           watchListIds: [],
           BidOnListIds: [],
@@ -232,6 +232,7 @@ export function authRepositories(database: Db, session?: ClientSession) {
               projection: {
                 outbidEmailsEnabled: 1,
                 endingSoonEmailsEnabled: 1,
+                reviewEmailsEnabled: 1,
               },
             },
           ));
@@ -239,6 +240,7 @@ export function authRepositories(database: Db, session?: ClientSession) {
           ? {
               outbidEmailsEnabled: user.outbidEmailsEnabled ?? true,
               endingSoonEmailsEnabled: user.endingSoonEmailsEnabled ?? true,
+              reviewEmailsEnabled: user.reviewEmailsEnabled ?? true,
             }
           : null;
       },
@@ -249,6 +251,7 @@ export function authRepositories(database: Db, session?: ClientSession) {
         for (const key of [
           "outbidEmailsEnabled",
           "endingSoonEmailsEnabled",
+          "reviewEmailsEnabled",
         ] as const) {
           if (typeof data[key] === "boolean") changes[key] = data[key];
         }

@@ -59,6 +59,7 @@ const AuctionStartForm: React.FC<AuctionStartFormProps> = ({ listingId }) => {
 
   return (
     <form
+      id="start-auction"
       onSubmit={handleSubmit(onSubmit)}
       className="p-2 lg:p-4 bg-white border rounded-md shadow-md shadow-gray-400 relative flex flex-wrap gap-2 justify-between"
     >

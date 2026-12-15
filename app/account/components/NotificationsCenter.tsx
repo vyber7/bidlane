@@ -12,6 +12,7 @@ import {
   FiCheck,
   FiCheckCircle,
   FiClock,
+  FiClipboard,
   FiLoader,
   FiMessageSquare,
   FiTrendingUp,
@@ -159,7 +160,7 @@ const NotificationsCenter = ({ initialFeed, initialView, userId }: {
             </p>
             <h2 className="text-2xl font-bold text-gray-950">Notifications</h2>
             <p className="mt-1 text-sm text-gray-500">
-              Auction results, bid updates, and buyer questions in one place.
+              Listing reviews, auction results, bid updates, and buyer questions.
             </p>
           </div>
           <button
@@ -287,6 +288,8 @@ const NotificationRow = ({
       <FiMessageSquare />
     ) : notification.kind === "bid" ? (
       <FiTrendingUp />
+    ) : notification.kind === "review" ? (
+      <FiClipboard />
     ) : (
       <FiClock />
     );

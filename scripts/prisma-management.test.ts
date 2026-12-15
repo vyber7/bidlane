@@ -29,6 +29,21 @@ describe("updates to an existing validator", () => {
   };
   const update = [{ id: "validator.Comment.update", operationClass: "widening" }];
 
+  it("allows only the reviewed addition to Notification.kind with everything else unchanged", () => {
+    const { jsonSchema, validationAction, validationLevel } = contract.storage.namespaces.__unbound__.entries.collection.Notification.validator;
+    const previous = { jsonSchema: structuredClone(jsonSchema), validationAction, validationLevel };
+    const plan = { operations: [{ id: "validator.Notification.update", operationClass: "widening" }] };
+    const check = () => checkPlan(plan, { Notification: previous });
+    expect(check()).toHaveLength(1);
+    previous.jsonSchema.properties.kind.enum = ["bid", "auction", "comment"];
+    expect(check()).toEqual([]);
+    previous.jsonSchema.properties.kind.enum.push("unknown");
+    expect(check()).toHaveLength(1);
+    previous.jsonSchema.properties.kind.enum.pop();
+    previous.validationLevel = "moderate";
+    expect(check()).toHaveLength(1);
+  });
+
   it("starts from a contract where the fixture properties are as assumed", () => {
     expect(contractComment.jsonSchema.properties).toHaveProperty(optional);
     expect(contractComment.jsonSchema.required).not.toContain(optional);

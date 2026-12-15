@@ -4,15 +4,37 @@ import { useRef, useState } from "react";
 import { api, getApiErrorMessage } from "@/app/hooks/api-client";
 import { FiLoader } from "react-icons/fi";
 import useUnsavedChangesWarning from "@/app/hooks/useUnsavedChangesWarning";
+import type { EmailPreference } from "@/domain/notifications/notifications";
+
+const settings = {
+  outbidEmailsEnabled: {
+    title: "Outbid Emails",
+    description: "Get an email when another bidder takes the lead, even when you’re away from BidLane.",
+    label: "Email me when I’m outbid",
+    topic: "outbid",
+  },
+  endingSoonEmailsEnabled: {
+    title: "Ending-Soon Reminders",
+    description: "Get a reminder in the final hour of auctions you watch or bid on.",
+    label: "Email me when auctions are ending soon",
+    topic: "ending-soon",
+  },
+  reviewEmailsEnabled: {
+    title: "Listing Reviews",
+    description: "Find out when an admin approves your listing or requests changes.",
+    label: "Email me when my listing is reviewed",
+    topic: "listing review",
+  },
+};
 
 export default function EmailNotificationSettings({
   initialEnabled,
   preference = "outbidEmailsEnabled",
 }: {
   initialEnabled: boolean;
-  preference?: "outbidEmailsEnabled" | "endingSoonEmailsEnabled";
+  preference?: EmailPreference;
 }) {
-  const endingSoon = preference === "endingSoonEmailsEnabled";
+  const { title, description, label, topic } = settings[preference];
   const titleId = `${preference}-title`;
   const hintId = `${preference}-hint`;
   const errorId = `${preference}-error`;
@@ -33,10 +55,10 @@ export default function EmailNotificationSettings({
         id={titleId}
         className="text-lg font-bold text-slate-950"
       >
-        {endingSoon ? "Ending-Soon Reminders" : "Email Notifications"}
+        {title}
       </h2>
       <p className="mt-1 text-sm leading-6 text-slate-600">
-        {endingSoon ? "Get a reminder in the final hour of auctions you watch or bid on." : "Get an email when another bidder takes the lead, even when you’re away from BidLane."}
+        {description}
       </p>
       <form
         className="mt-4 space-y-3"
@@ -76,10 +98,10 @@ export default function EmailNotificationSettings({
             }}
             className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-500 text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
           />
-          {endingSoon ? "Email me when auctions are ending soon" : "Email me when I’m outbid"}
+          {label}
         </label>
         <p id={hintId} className="text-xs leading-5 text-slate-500">
-          Turning this off also stops queued {endingSoon ? "ending-soon" : "outbid"} emails. Your in-app notifications stay available.
+          Turning this off also stops queued {topic} emails. Your in-app notifications stay available.
         </p>
         {error && <p id={errorId} role="alert" className="text-sm text-rose-700">{error.replace(/\.$/, "")}. Try saving again.</p>}
         <button

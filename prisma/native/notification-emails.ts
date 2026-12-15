@@ -6,7 +6,7 @@ import {
   type Document,
   type Filter,
 } from "mongodb";
-import type { NotificationEmail } from "@/domain/notifications/outbid-email";
+import type { NotificationEmail } from "@/domain/notifications/notification-email";
 import { isNotificationKind } from "@/domain/types/account";
 import { decodeListing, listingProjection } from "@/domain/listing/listing-codec";
 import {
@@ -139,6 +139,7 @@ export function notificationEmailRepository(
             {
               $project: {
                 userId: 1,
+                eventKey: 1,
                 kind: 1,
                 readAt: 1,
                 emailListingId: 1,
@@ -159,6 +160,7 @@ export function notificationEmailRepository(
                       email: 1,
                       outbidEmailsEnabled: 1,
                       endingSoonEmailsEnabled: 1,
+                      reviewEmailsEnabled: 1,
                     },
                   },
                 ],
@@ -179,6 +181,7 @@ export function notificationEmailRepository(
         savedEmail: (document.emailPayload ??
           null) as NotificationEmail | null,
         userId: document.userId.toHexString(),
+        eventKey: text(document.eventKey),
         kind: isNotificationKind(document.kind) ? document.kind : null,
         read: date(document.readAt) !== null,
         listingId: document.emailListingId?.toHexString() ?? null,
@@ -187,6 +190,7 @@ export function notificationEmailRepository(
               email: user.email == null ? null : text(user.email),
               outbidEmailsEnabled: preference(user.outbidEmailsEnabled),
               endingSoonEmailsEnabled: preference(user.endingSoonEmailsEnabled),
+              reviewEmailsEnabled: preference(user.reviewEmailsEnabled),
             }
           : null,
       };

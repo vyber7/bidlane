@@ -105,6 +105,10 @@
               {
                 "name": "comment",
                 "value": "comment"
+              },
+              {
+                "name": "review",
+                "value": "review"
               }
             ]
           },
@@ -1862,6 +1866,13 @@
                   "kind": "scalar"
                 }
               },
+              "reviewEmailsEnabled": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/bool@1",
+                  "kind": "scalar"
+                }
+              },
               "role": {
                 "nullable": true,
                 "type": {
@@ -2070,6 +2081,9 @@
                 },
                 "outbidEmailsEnabled": {
                   "field": "outbidEmailsEnabled"
+                },
+                "reviewEmailsEnabled": {
+                  "field": "reviewEmailsEnabled"
                 },
                 "role": {
                   "field": "role"
@@ -3122,7 +3136,8 @@
                       "enum": [
                         "bid",
                         "auction",
-                        "comment"
+                        "comment",
+                        "review"
                       ]
                     },
                     "message": {
@@ -3249,6 +3264,12 @@
                     "outbidEmailsEnabled": {
                       "bsonType": "bool"
                     },
+                    "reviewEmailsEnabled": {
+                      "bsonType": [
+                        "null",
+                        "bool"
+                      ]
+                    },
                     "role": {
                       "bsonType": [
                         "null",
@@ -3325,7 +3346,8 @@
               "values": [
                 "bid",
                 "auction",
-                "comment"
+                "comment",
+                "review"
               ]
             },
             "NotificationTone": {
@@ -3349,7 +3371,7 @@
         "kind": "mongo-database"
       }
     },
-    "storageHash": "dd2f97f5d1027215bd001e2e8d59262d83a8a5f2bd30fea69885558c4260fd2c"
+    "storageHash": "7c74269446816da6387e91a468c8e80d9d4f270f80ae9c0cee32295ee0067d02"
   },
   "execution": {
     "executionHash": "cae9bf47fa46800937a10e07ab2b7ad0c63254bebba7fc85b4557c02a75d1df4",

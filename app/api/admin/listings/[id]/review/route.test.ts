@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { installFakeRealtime } from "@/server/realtime/testing";
 import { TransactionRetryLimitError } from "@/prisma/native/transaction-errors";
 
-const mocks = vi.hoisted(() => ({ user: vi.fn(), findUnique: vi.fn(), updateMany: vi.fn(), create: vi.fn(), transaction: vi.fn() }));
+const mocks = vi.hoisted(() => ({ user: vi.fn(), findUnique: vi.fn(), updateMany: vi.fn(), create: vi.fn(), insertOnce: vi.fn(), transaction: vi.fn() }));
 vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));
 vi.mock("@/server/platform/read-repositories", () => ({ getReadRepositories: () => { throw new Error("Unexpected overview query"); } }));
 vi.mock("@/server/platform/logger", () => ({ logger: { error: vi.fn() } }));
@@ -13,11 +14,16 @@ const submit = (body: unknown = { revision: 3, decision: "APPROVED" }) => POST(n
 
 beforeEach(() => {
   vi.clearAllMocks();
+  const realtime = installFakeRealtime();
   mocks.user.mockResolvedValue({ id: "admin", role: "ADMIN", name: "Reviewer" });
   mocks.findUnique.mockResolvedValue({ id, userId: "seller", status: "UPCOMING", reviewRevision: 3, reviewStatus: "PENDING" });
   mocks.updateMany.mockResolvedValue({ count: 1 });
   mocks.create.mockResolvedValue({ id: "review" });
-  mocks.transaction.mockImplementation(async (callback) => callback({ listingAuthoring: { find: mocks.findUnique, setReview: mocks.updateMany, addReview: mocks.create } }));
+  mocks.transaction.mockImplementation(async (callback) => callback({
+    listingAuthoring: { find: mocks.findUnique, setReview: mocks.updateMany, addReview: mocks.create },
+    notifications: { insertOnce: mocks.insertOnce },
+  }));
+  return realtime.uninstall;
 });
 
 describe("Review decisions", () => {
@@ -30,6 +36,7 @@ describe("Review decisions", () => {
     expect((await submit()).status).toBe(200);
     expect(mocks.updateMany).toHaveBeenCalledWith(id, { revision: 3, decision: "APPROVED", reason: "" }, expect.any(Date));
     expect(mocks.create).toHaveBeenCalledWith(id, { revision: 3, decision: "APPROVED", reason: "" }, { id: "admin", name: "Reviewer" }, expect.any(Date));
+    expect(mocks.insertOnce).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ kind: "review", userId: "seller" }));
   });
   it("saves actionable feedback and revokes approval when changes are requested", async () => {
     mocks.findUnique.mockResolvedValue({ id, userId: "seller", status: "UPCOMING", reviewRevision: 3, reviewStatus: "APPROVED" });

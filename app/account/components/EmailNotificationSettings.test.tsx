@@ -25,6 +25,14 @@ describe("email notification settings", () => {
     expect(mocks.patch).toHaveBeenCalledExactlyOnceWith("/api/account/notification-preferences", { endingSoonEmailsEnabled: false });
     expect(screen.getByRole("checkbox")).toHaveProperty("checked", false);
   });
+  it("saves the listing review email opt-out separately", async () => {
+    mocks.patch.mockResolvedValue({ data: { reviewEmailsEnabled: false } });
+    render(<EmailNotificationSettings initialEnabled preference="reviewEmailsEnabled" />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Email me when my listing is reviewed" }));
+    await act(async () => { fireEvent.click(screen.getByRole("button")); });
+    expect(mocks.patch).toHaveBeenCalledExactlyOnceWith("/api/account/notification-preferences", { reviewEmailsEnabled: false });
+    expect(screen.getByRole("checkbox")).toHaveProperty("checked", false);
+  });
   it("retains an unsaved change for retry after failure", async () => {
     mocks.patch.mockRejectedValueOnce(new ApiRequestError("Request failed", { status: 400, data: { error: "Could not save" } }));
     render(<EmailNotificationSettings initialEnabled={true} />);

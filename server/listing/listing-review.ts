@@ -8,6 +8,8 @@ import { getNativeRepositories } from "@/server/platform/native-repositories";
 import { checkAdmin } from "@/server/auth/admin";
 import { auctionPhase } from "@/domain/auction/auction-lifecycle";
 import { listingCapabilities } from "@/domain/listing/listing-capabilities";
+import { reviewNotifications } from "@/domain/notifications/notifications";
+import { publishNotificationChanges, saveNotifications } from "@/server/notifications/notifications";
 
 // The visibility rule, Approval requirement and Review labels live in
 // domain/listing/listing-review-rules, and who may see a Listing before
@@ -42,8 +44,9 @@ const refuse = (reason: ReviewRefusal["reason"]): ReviewRefusal => ({ ok: false,
 
 // Transaction contention means another change reached the Listing first, so
 // the administrator gets the same reload refusal as for a stale revision.
-export function reviewListing(reviewer: Reviewer, id: string, input: z.output<typeof listingDecisionSchema>): Promise<ReviewOutcome> {
-  return runCommandTransaction(async (tx): Promise<ReviewOutcome> => {
+export async function reviewListing(reviewer: Reviewer, id: string, input: z.output<typeof listingDecisionSchema>): Promise<ReviewOutcome> {
+  const reviewRevision = input.revision + 1;
+  const result = await runCommandTransaction(async (tx) => {
     const now = new Date();
     const listing = await tx.listingAuthoring.find(id);
     if (!listing) return refuse("not-found");
@@ -53,6 +56,11 @@ export function reviewListing(reviewer: Reviewer, id: string, input: z.output<ty
     const updated = await tx.listingAuthoring.setReview(id, input, now);
     if (updated.count !== 1) return refuse("stale");
     await tx.listingAuthoring.addReview(id, input, { id: reviewer.id, name: reviewer.name }, now);
-    return { ok: true, reviewStatus: input.decision, reviewRevision: input.revision + 1 };
-  }, { onContention: () => refuse("stale") });
+    const users = await saveNotifications(tx, reviewNotifications(listing, input.decision, reviewRevision, now));
+    return { ok: true, users } as const;
+  }, {
+    onContention: () => refuse("stale"),
+    afterCommit: ({ users }) => publishNotificationChanges(users),
+  });
+  return result.ok ? { ok: true, reviewStatus: input.decision, reviewRevision } : result;
 }
