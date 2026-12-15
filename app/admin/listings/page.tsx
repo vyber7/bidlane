@@ -47,14 +47,12 @@ export default async function ReviewQueue({ searchParams }: { searchParams: Prom
           <div className="min-w-0">
             <p className="text-xs font-bold text-amber-800">{reviewLabel(listing)}</p>
             <h2 className="mt-1 font-bold">{listingTitle(listing)}</h2>
-          </div>
-          <div className="col-span-2 min-w-0 text-sm text-slate-600 sm:mt-1">
-            <p className="flex gap-1 whitespace-nowrap">
+            <p className="mt-1 flex flex-wrap gap-x-1 text-xs text-slate-600">
               <span className="truncate" title={listing.user.name || undefined}>{listing.user.name || "Seller"}</span>
-              <span className="shrink-0">· Submitted <LocalTime date={listing.createdAt} format="date" /></span>
+              <span>· Submitted <LocalTime date={listing.createdAt} format="date" /></span>
             </p>
-            {listing.reviewNote && <p className="mt-2 whitespace-pre-wrap">{listing.reviewNote}</p>}
           </div>
+          {listing.reviewNote && <p className="col-span-2 min-w-0 whitespace-pre-wrap text-sm text-slate-600 sm:mt-2">{listing.reviewNote}</p>}
         </div>
         <Link href={`/admin/listings/${listing.id}`} className="col-span-2 rounded-lg bg-slate-950 px-4 py-2 text-center text-sm font-bold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 sm:col-span-1">Review Listing <span aria-hidden="true">→</span></Link>
       </li>)}
