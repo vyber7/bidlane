@@ -3,7 +3,8 @@ import type { AccountNotification, NotificationKind } from "@/domain/types/accou
 import { soldAuction, transactionHref } from "@/domain/listing/transaction-completion";
 import { transactionAccess } from "@/domain/listing/listing-capabilities";
 import type { ListingField, ReviewStatus } from "@/domain/listing/listing-codec";
-import { auctionGroup, auctionPhase } from "@/domain/auction/auction-lifecycle";
+import { auctionGroup, auctionPhase, type AuctionResult } from "@/domain/auction/auction-lifecycle";
+import { formatPrice } from "@/domain/utils/format";
 import { listingTitle } from "@/domain/listing/listing-display";
 import { buildNotificationEmail, buildOutbidEmail, type NotificationEmail } from "@/domain/notifications/notification-email";
 import type { EmailDelivery } from "@/domain/email/email-outbox";
@@ -79,9 +80,11 @@ export function outbidNotifications(
   ];
 }
 
+const resultEventKey = (id: string) => `auction-ended:${id}`;
+
 export function auctionResultNotifications(
   listing: Vehicle & Pick<Listing, "highestBidderId" | "biddersIds">,
-  result: "SOLD" | "RESERVE_NOT_MET",
+  result: AuctionResult,
   createdAt: Date,
 ): NotificationDraft[] {
   const sold = result === "SOLD";
@@ -89,14 +92,14 @@ export function auctionResultNotifications(
   const sellerCanComplete = transactionAccess(transaction, listing.userId)?.canComplete;
   const completionHref = transactionHref(listing.id);
   const base = {
-    eventKey: `auction-ended:${listing.id}`,
-    kind: "auction" as const,
+    eventKey: resultEventKey(listing.id),
     createdAt,
     href: `/listing/${listing.id}`,
   };
   const notifications: NotificationDraft[] = [
     {
       ...base,
+      ...emailedAs("result", listing),
       userId: listing.userId,
       title: sold ? "Your vehicle sold" : "Your auction ended",
       message: sellerCanComplete
@@ -117,6 +120,7 @@ export function auctionResultNotifications(
     const won = transactionAccess(transaction, userId)?.role === "buyer";
     notifications.push({
       ...base,
+      ...(won ? emailedAs("result", listing) : { kind: "auction" as const }),
       userId,
       title: won ? "You won the auction" : "Auction ended",
       message: won
@@ -221,7 +225,11 @@ export const emailedListingFields = [
 export type EmailedListing = Pick<Listing, "id" | (typeof emailedListingFields)[number]>;
 
 /** The user preference flags that allow a kind's emails. */
-export type EmailPreference = "outbidEmailsEnabled" | "endingSoonEmailsEnabled" | "reviewEmailsEnabled";
+export type EmailPreference =
+  | "outbidEmailsEnabled"
+  | "endingSoonEmailsEnabled"
+  | "reviewEmailsEnabled"
+  | "auctionResultEmailsEnabled";
 
 /** The delivery attempt an email's relevance is judged for. */
 export interface EmailAttempt {
@@ -246,6 +254,7 @@ export interface NotificationEmailPolicy {
   email(
     listing: EmailedListing,
     delivery: EmailDelivery & { to: string },
+    userId: string,
   ): NotificationEmail;
 }
 
@@ -300,7 +309,62 @@ const reviewEmail = {
   },
 } as const satisfies NotificationEmailPolicy;
 
-const emailedNotifications = { outbid: outbidEmail, endingSoon: endingSoonEmail, review: reviewEmail };
+/** Goes with `auctionResultNotifications`. Only a Sold Auction has a buyer. */
+const resultEmail = {
+  kind: "result",
+  preference: "auctionResultEmailsEnabled",
+  namespace: "auction-result",
+  isRelevant(listing, { userId, eventKey, read }) {
+    if (read || eventKey !== resultEventKey(listing.id) || auctionGroup(listing) !== "results") return false;
+    if (listing.result === "RESERVE_NOT_MET") return userId === listing.userId;
+    return transactionAccess(listing, userId) !== null;
+  },
+  email(listing, delivery, userId) {
+    const vehicle = listingTitle(listing);
+    const price = listing.currentBid === null ? null : formatPrice(listing.currentBid);
+    const base = { ...delivery, vehicle, preference: "auction result" };
+    const listingHref = `/listing/${listing.id}`;
+    if (listing.result === "RESERVE_NOT_MET") {
+      return buildNotificationEmail({
+        ...base,
+        title: "Your auction ended",
+        message: price
+          ? `Your ${vehicle} didn’t sell. The highest bid of ${price} didn’t meet your reserve.`
+          : `Your ${vehicle} didn’t sell because the auction received no bids.`,
+        href: listingHref,
+        actionLabel: "View Result",
+        reason: "you listed this vehicle",
+      });
+    }
+
+    const access = transactionAccess(listing, userId);
+    if (!access) throw new Error("A sale email requires a seller or winning buyer");
+    const won = access.role === "buyer";
+    const result = won
+      ? `You won the ${vehicle}${price ? ` with a bid of ${price}` : ""}.`
+      : `Your ${vehicle} sold${price ? ` for ${price}` : ""}.`;
+    const contact = won ? "seller" : "buyer";
+    return buildNotificationEmail({
+      ...base,
+      title: won ? "You won the auction" : "Your vehicle sold",
+      message: access.canComplete
+        ? `${result} Contact the ${contact} to arrange payment, paperwork, and pickup.`
+        : result,
+      href: access.canComplete
+        ? `/signin?callbackUrl=${encodeURIComponent(transactionHref(listing.id))}`
+        : listingHref,
+      actionLabel: access.canComplete ? (won ? "Contact Seller" : "Contact Buyer") : "View Result",
+      reason: won ? "you won this auction" : "you listed this vehicle",
+    });
+  },
+} as const satisfies NotificationEmailPolicy;
+
+const emailedNotifications = {
+  outbid: outbidEmail,
+  endingSoon: endingSoonEmail,
+  review: reviewEmail,
+  result: resultEmail,
+};
 
 declare const emailable: unique symbol;
 /** A Listing id that makes a Notification emailable under its kind's policy. */
@@ -375,6 +439,6 @@ export function notificationEmailVerdict(
   return {
     send: true,
     namespace: policy.namespace,
-    email: savedEmail ?? policy.email(listing, { ...delivery, to: recipient.email }),
+    email: savedEmail ?? policy.email(listing, { ...delivery, to: recipient.email }, notification.userId),
   };
 }

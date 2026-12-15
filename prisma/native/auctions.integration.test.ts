@@ -51,6 +51,9 @@ import * as provider from "@/server/platform/native-repositories";
 import { withNativeTransaction } from "@/server/platform/native-repositories";
 import { outbidNotifications } from "@/domain/notifications/notifications";
 import { saveNotifications } from "@/server/notifications/notifications";
+import { sendNotificationEmails } from "@/server/notifications/notification-email-delivery";
+import { EmailProviderError } from "@/server/email/email";
+import { installFakeEmail } from "@/server/email/testing";
 import { installServerTransport } from "@/server/realtime/server";
 
 // Real-time updates reach the spy through the event channel's transport,
@@ -834,6 +837,67 @@ describe.skipIf(!url)(
       expect(
         await connection.database.collection("Notification").countDocuments({}),
       ).toBe(2);
+    });
+
+    it("emails the seller and winner once and leaves other bidders' Results in-app", async () => {
+      const listing = await seed({
+        auctionEndsAt: new Date(Date.now() - 1000),
+        currentBid: 1200,
+        highestBidderId: buyer.id,
+        biddersIds: [other.id, buyer.id, buyer.id],
+      });
+      const email = installFakeEmail();
+      vi.stubEnv("NEXTAUTH_URL", "https://bidlane.example");
+      try {
+        await finalizeAuction(listing.id);
+        const [sale] = await repositories.notifications.list(seller.id, true, null);
+        const [win] = await repositories.notifications.list(buyer.id, true, null);
+        expect(await repositories.notifications.unreadCount(other.id)).toBe(1);
+        email.failNext(new EmailProviderError("network_error", true));
+        expect(await sendNotificationEmails()).toMatchObject({ checked: 2, sent: 1, retried: 1 });
+        await connection.database.collection("Notification").updateOne(
+          { emailStatus: "PENDING" }, { $set: { emailNextAttemptAt: new Date(0) } },
+        );
+        expect(await sendNotificationEmails()).toMatchObject({ sent: 1 });
+        expect(email.attempted[2]).toEqual(email.attempted[0]);
+        expect(email.sent).toEqual(expect.arrayContaining([
+          expect.objectContaining({
+            idempotencyKey: `auction-result/${sale.id}`,
+            message: expect.objectContaining({ to: [seller.email], subject: "Your vehicle sold — 2020 Porsche 911" }),
+          }),
+          expect.objectContaining({
+            idempotencyKey: `auction-result/${win.id}`,
+            message: expect.objectContaining({ to: [buyer.email], subject: "You won the auction — 2020 Porsche 911" }),
+          }),
+        ]));
+        await finalizeAuction(listing.id);
+        expect(await sendNotificationEmails()).toMatchObject({ checked: 0 });
+      } finally {
+        email.uninstall();
+      }
+    });
+
+    it("queues an Unsold Result only for the seller and respects an opt-out after Finalization", async () => {
+      const listing = await seed({
+        auctionEndsAt: new Date(Date.now() - 1000),
+        currentBid: 1200,
+        reservePrice: 1500,
+        highestBidderId: buyer.id,
+        biddersIds: [buyer.id],
+      });
+      const email = installFakeEmail();
+      vi.stubEnv("NEXTAUTH_URL", "https://bidlane.example");
+      try {
+        await finalizeAuction(listing.id);
+        await repositories.users.updatePreferences(seller.id, { auctionResultEmailsEnabled: false });
+        expect(await repositories.users.preferences(seller.id)).toMatchObject({ auctionResultEmailsEnabled: false });
+        expect(await sendNotificationEmails()).toMatchObject({ checked: 1, skipped: 1 });
+        expect(email.attempted).toHaveLength(0);
+        expect(await repositories.notifications.unreadCount(seller.id)).toBe(1);
+        expect(await repositories.notifications.unreadCount(buyer.id)).toBe(1);
+      } finally {
+        email.uninstall();
+      }
     });
 
     it("rolls back finalization on a notification failure and retries on the next run", async () => {

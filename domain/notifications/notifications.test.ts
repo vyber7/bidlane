@@ -70,6 +70,7 @@ describe("notification events", () => {
       tone: "success",
     });
     expect(items[2]).toMatchObject({ title: "Auction ended", tone: "neutral" });
+    expect(items.map((item) => item.emailListingId)).toEqual([listing.id, listing.id, undefined]);
     expect(
       items.every(
         (item) =>
@@ -90,6 +91,7 @@ describe("notification events", () => {
       "Auction ended",
     ]);
     expect(items.every((item) => item.tone === "neutral")).toBe(true);
+    expect(items.filter((item) => item.emailListingId).map((item) => item.userId)).toEqual(["seller"]);
     expect(
       auctionResultNotifications(makeListing(), "RESERVE_NOT_MET", auctionNow),
     ).toHaveLength(1);
@@ -182,12 +184,12 @@ describe("notification email policies", () => {
 
   it("builds each kind's email for its recipient", () => {
     const delivery = { from: "alerts@example.com", origin: "https://bidlane.example", to: "buyer@example.com" };
-    expect(emailPolicy(outbid.kind)!.email(makeListing(), delivery)).toMatchObject({
+    expect(emailPolicy(outbid.kind)!.email(makeListing(), delivery, outbid.userId)).toMatchObject({
       from: "alerts@example.com",
       to: ["buyer@example.com"],
       subject: "You’ve been outbid — 2020 Porsche 911",
     });
-    expect(emailPolicy(endingSoon.kind)!.email(makeListing(), delivery).subject).toBe(
+    expect(emailPolicy(endingSoon.kind)!.email(makeListing(), delivery, endingSoon.userId).subject).toBe(
       "Auction ending soon — 2020 Porsche 911",
     );
   });
@@ -195,7 +197,7 @@ describe("notification email policies", () => {
 
 describe("whether a Notification email is still worth sending", () => {
   const delivery = { from: "alerts@example.com", origin: "https://bidlane.example" };
-  const recipient = { email: "buyer@example.com", outbidEmailsEnabled: true, endingSoonEmailsEnabled: true, reviewEmailsEnabled: true };
+  const recipient = { email: "buyer@example.com", outbidEmailsEnabled: true, endingSoonEmailsEnabled: true, reviewEmailsEnabled: true, auctionResultEmailsEnabled: true };
   const notification = (overrides: Partial<Parameters<typeof notificationEmailVerdict>[0]> = {}) => ({
     userId: "buyer",
     eventKey: "outbid:bid-1",
@@ -249,6 +251,69 @@ describe("whether a Notification email is still worth sending", () => {
       }
       expect(verdict({ ...attempt, read: true }, reviewed)).toMatchObject({ send: false });
       expect(verdict({ ...attempt, recipient: { ...recipient, reviewEmailsEnabled: false } }, reviewed))
+        .toEqual({ send: false, reason: "email_disabled_or_missing" });
+    }
+  });
+
+  const sold = makeListing({ status: "ENDED", result: "SOLD", highestBidderId: "buyer", currentBid: 12_500 });
+  const [sale, win] = auctionResultNotifications(sold, "SOLD", auctionNow);
+
+  it.each([
+    { draft: sale, title: "Your vehicle sold", action: "Contact Buyer" },
+    { draft: win, title: "You won the auction", action: "Contact Seller" },
+  ])("emails the winning price and next steps to the $draft.userId", ({ draft, title, action }) => {
+    const email = `${draft.userId}@example.com`;
+    const result = verdict({ ...draft, recipient: { ...recipient, email, endingSoonEmailsEnabled: false } }, sold);
+    expect(result).toMatchObject({ send: true, namespace: "auction-result", email: { to: [email], subject: `${title} — 2020 Porsche 911` } });
+    if (!result.send) return;
+    for (const message of [result.email.html, result.email.text]) {
+      expect(message).toContain("$12,500");
+      expect(message).toContain(action);
+      expect(message).toContain(`https://bidlane.example/signin?callbackUrl=${encodeURIComponent(draft.href)}`);
+      expect(message).toContain("https://bidlane.example/account/notifications");
+    }
+  });
+
+  it("offers no private handoff when a Sold Auction has no distinct buyer", () => {
+    const listing = { ...sold, highestBidderId: sold.userId };
+    const drafts = auctionResultNotifications(listing, "SOLD", auctionNow);
+    expect(drafts).toHaveLength(1);
+    const result = verdict(drafts[0], listing);
+    expect(result.send).toBe(true);
+    if (!result.send) return;
+    expect(result.email.text).toContain(`View Result: https://bidlane.example/listing/${listing.id}`);
+    expect(result.email.text).not.toMatch(/Contact buyer|transaction-/i);
+  });
+
+  it.each([
+    [null, "received no bids"],
+    [12_500, "highest bid of $12,500 didn’t meet your reserve"],
+  ] as const)("explains an Unsold Result to the seller with a highest bid of %s", (currentBid, reason) => {
+    const unsold = { ...sold, result: "RESERVE_NOT_MET" as const, currentBid, highestBidderId: currentBid ? "buyer" : null };
+    const [draft] = auctionResultNotifications(unsold, unsold.result, auctionNow);
+    const result = verdict(draft, unsold);
+    expect(result.send).toBe(true);
+    if (!result.send) return;
+    for (const message of [result.email.html, result.email.text]) {
+      expect(message).toContain(reason);
+      expect(message).toContain(`https://bidlane.example/listing/${unsold.id}`);
+      expect(message).not.toMatch(/Contact buyer|Contact seller|transaction-|won the auction/i);
+    }
+    expect(verdict(win, unsold)).toMatchObject({ send: false });
+  });
+
+  it("rechecks the Result, participant, read status and preference before each send", () => {
+    const saved = { from: delivery.from, to: [recipient.email], subject: "Saved", text: "Saved", html: "Saved" };
+    for (const savedEmail of [null, saved]) {
+      const attempt = { ...win, savedEmail };
+      expect(verdict(attempt, sold)).toMatchObject({ send: true, ...(savedEmail && { email: savedEmail }) });
+      for (const changed of [
+        { status: "LIVE" }, { id: "different" }, { result: null }, { highestBidderId: "other" },
+      ] as const) {
+        expect(verdict(attempt, { ...sold, ...changed })).toEqual({ send: false, reason: "alert_no_longer_relevant" });
+      }
+      expect(verdict({ ...attempt, read: true }, sold)).toMatchObject({ send: false });
+      expect(verdict({ ...attempt, recipient: { ...recipient, auctionResultEmailsEnabled: false } }, sold))
         .toEqual({ send: false, reason: "email_disabled_or_missing" });
     }
   });

@@ -109,6 +109,10 @@
               {
                 "name": "review",
                 "value": "review"
+              },
+              {
+                "name": "result",
+                "value": "result"
               }
             ]
           },
@@ -1783,6 +1787,13 @@
                   "kind": "scalar"
                 }
               },
+              "auctionResultEmailsEnabled": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/bool@1",
+                  "kind": "scalar"
+                }
+              },
               "createdAt": {
                 "nullable": false,
                 "type": {
@@ -2048,6 +2059,9 @@
               "fields": {
                 "BidOnListIds": {
                   "field": "BidOnListIds"
+                },
+                "auctionResultEmailsEnabled": {
+                  "field": "auctionResultEmailsEnabled"
                 },
                 "createdAt": {
                   "field": "createdAt"
@@ -3137,7 +3151,8 @@
                         "bid",
                         "auction",
                         "comment",
-                        "review"
+                        "review",
+                        "result"
                       ]
                     },
                     "message": {
@@ -3212,6 +3227,12 @@
                     },
                     "_id": {
                       "bsonType": "objectId"
+                    },
+                    "auctionResultEmailsEnabled": {
+                      "bsonType": [
+                        "null",
+                        "bool"
+                      ]
                     },
                     "createdAt": {
                       "bsonType": "date"
@@ -3347,7 +3368,8 @@
                 "bid",
                 "auction",
                 "comment",
-                "review"
+                "review",
+                "result"
               ]
             },
             "NotificationTone": {
@@ -3371,7 +3393,7 @@
         "kind": "mongo-database"
       }
     },
-    "storageHash": "7c74269446816da6387e91a468c8e80d9d4f270f80ae9c0cee32295ee0067d02"
+    "storageHash": "fffdaab559730aa578d990d50dd8107775f106cc681a739887947ece38b97485"
   },
   "execution": {
     "executionHash": "cae9bf47fa46800937a10e07ab2b7ad0c63254bebba7fc85b4557c02a75d1df4",

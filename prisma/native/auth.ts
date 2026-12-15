@@ -22,6 +22,7 @@ type UserDocument = {
   outbidEmailsEnabled?: boolean;
   endingSoonEmailsEnabled?: boolean;
   reviewEmailsEnabled?: boolean;
+  auctionResultEmailsEnabled?: boolean;
   listingsCommentedOnIds: ObjectId[];
   watchListIds: ObjectId[];
   BidOnListIds: ObjectId[];
@@ -187,6 +188,7 @@ export function authRepositories(database: Db, session?: ClientSession) {
           outbidEmailsEnabled: true,
           endingSoonEmailsEnabled: true,
           reviewEmailsEnabled: true,
+          auctionResultEmailsEnabled: true,
           listingsCommentedOnIds: [],
           watchListIds: [],
           BidOnListIds: [],
@@ -233,6 +235,7 @@ export function authRepositories(database: Db, session?: ClientSession) {
                 outbidEmailsEnabled: 1,
                 endingSoonEmailsEnabled: 1,
                 reviewEmailsEnabled: 1,
+                auctionResultEmailsEnabled: 1,
               },
             },
           ));
@@ -241,6 +244,7 @@ export function authRepositories(database: Db, session?: ClientSession) {
               outbidEmailsEnabled: user.outbidEmailsEnabled ?? true,
               endingSoonEmailsEnabled: user.endingSoonEmailsEnabled ?? true,
               reviewEmailsEnabled: user.reviewEmailsEnabled ?? true,
+              auctionResultEmailsEnabled: user.auctionResultEmailsEnabled ?? true,
             }
           : null;
       },
@@ -252,6 +256,7 @@ export function authRepositories(database: Db, session?: ClientSession) {
           "outbidEmailsEnabled",
           "endingSoonEmailsEnabled",
           "reviewEmailsEnabled",
+          "auctionResultEmailsEnabled",
         ] as const) {
           if (typeof data[key] === "boolean") changes[key] = data[key];
         }
