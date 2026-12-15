@@ -121,6 +121,7 @@ const Listing = async (props: Params) => {
         )}
         {review && (
           <section
+            id="listing-review"
             className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-5"
             aria-label="Listing review status"
           >
@@ -130,6 +131,11 @@ const Listing = async (props: Params) => {
               <p className="mt-3 whitespace-pre-wrap break-words text-sm font-semibold">
                 {review.note}
               </p>
+            )}
+            {sections.editor && listing.reviewStatus === "CHANGES_REQUESTED" && (
+              <a href="#listing-correction" className="mt-3 inline-block text-sm font-bold underline">
+                Edit Listing <span aria-hidden="true">→</span>
+              </a>
             )}
             {review.reviewHref && (
               <Link

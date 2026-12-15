@@ -198,6 +198,25 @@ describe.skipIf(!suppliedUrl)(
         await connection.database.command({ collMod: name, validator: { $jsonSchema: jsonSchema }, validationLevel: "strict", validationAction: "error" });
       };
 
+      it("adopts seller Review notifications without rewriting existing users or notifications", async () => {
+        await connection.database.collection("User").updateMany({}, { $unset: { reviewEmailsEnabled: "" } });
+        expect((await manageDatabase("apply", connection.database, url)).applied).toBe(true);
+        const user = contractValidator("User");
+        delete user.jsonSchema.properties.reviewEmailsEnabled;
+        const notification = contractValidator("Notification");
+        notification.jsonSchema.properties.kind = { bsonType: "string", enum: ["bid", "auction", "comment"] };
+        await installValidator("User", user.jsonSchema);
+        await installValidator("Notification", notification.jsonSchema);
+        const before = await fingerprint(connection.database, ["User", "Notification"]);
+        const report = await manageDatabase("apply", connection.database, url);
+        expect(report.blockedOperations).toEqual([]);
+        expect(report.applied).toBe(true);
+        for (const name of ["User", "Notification"]) {
+          expect(await liveValidator(name)).toEqual({ $jsonSchema: contractValidator(name).jsonSchema });
+        }
+        expect(await fingerprint(connection.database, ["User", "Notification"])).toEqual(before);
+      }, 120_000);
+
       it("is widened when the contract only adds optional properties", async () => {
         expect((await manageDatabase("apply", connection.database, url)).applied).toBe(true);
         const older = contractValidator("Comment");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildOutbidEmail } from "./outbid-email";
+import { buildOutbidEmail } from "./notification-email";
 
 describe("outbid email", () => {
   it("escapes listing content and includes plain text, auction and preference links", () => {

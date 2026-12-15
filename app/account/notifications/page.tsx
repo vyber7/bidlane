@@ -22,8 +22,16 @@ export default async function Notifications({ searchParams }: {
   if (!first.ok) throw new Error(`Unable to load notifications: ${first.reason}`);
   return (
     <div key={currentUser.id}>
-      <EmailNotificationSettings initialEnabled={preferences?.outbidEmailsEnabled ?? true} />
-      <EmailNotificationSettings preference="endingSoonEmailsEnabled" initialEnabled={preferences?.endingSoonEmailsEnabled ?? true} />
+      <details className="mb-5">
+        <summary className="cursor-pointer rounded-xl border border-slate-200 bg-white px-5 py-4 font-bold text-slate-950">
+          Email Preferences
+        </summary>
+        <div className="mt-3">
+          <EmailNotificationSettings initialEnabled={preferences?.outbidEmailsEnabled ?? true} />
+          <EmailNotificationSettings preference="endingSoonEmailsEnabled" initialEnabled={preferences?.endingSoonEmailsEnabled ?? true} />
+          <EmailNotificationSettings preference="reviewEmailsEnabled" initialEnabled={preferences?.reviewEmailsEnabled ?? true} />
+        </div>
+      </details>
       <NotificationsCenter initialFeed={first.feed} initialView={initialView} userId={currentUser.id} />
     </div>
   );

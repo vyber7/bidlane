@@ -95,7 +95,7 @@ The Listings a user is watching.
 _Avoid_: Favourites, saved listings
 
 **Notification**:
-A message saved to a user's account about an Auction they bid on, sell or watch, such as being outbid, an ending-soon reminder or a Result.
+A message saved to a user's account about a Listing they submitted or an Auction they bid on, sell or watch, such as a Review decision, being outbid, an ending-soon reminder or a Result.
 _Avoid_: Alert; notification (when you mean a Real-time update)
 
 **Email outbox**:

@@ -35,7 +35,7 @@ vi.mock("@/server/platform/logger", () => ({
 import { sendNotificationEmails } from "@/server/notifications/notification-email-delivery";
 import { sendRecoveryEmails } from "@/server/notifications/recovery-email-delivery";
 import { emailedAs } from "@/domain/notifications/notifications";
-import { buildOutbidEmail } from "@/domain/notifications/outbid-email";
+import { buildOutbidEmail } from "@/domain/notifications/notification-email";
 import type { EmailOutboxStore, LeasedEmail } from "@/domain/email/email-outbox";
 import { EmailProviderError } from "@/server/email/email";
 import type { EmailBatchSummary } from "@/server/email/email-outbox";
@@ -937,12 +937,14 @@ describe.skipIf(!url)("the Email outbox on a local replica set", () => {
                   $unset: {
                     outbidEmailsEnabled: "",
                     endingSoonEmailsEnabled: "",
+                    reviewEmailsEnabled: "",
                   },
                 }
               : {
                   $set: {
                     outbidEmailsEnabled: null,
                     endingSoonEmailsEnabled: null,
+                    reviewEmailsEnabled: null,
                   },
                 },
           );
@@ -954,6 +956,7 @@ describe.skipIf(!url)("the Email outbox on a local replica set", () => {
           email: buyer.email,
           outbidEmailsEnabled: true,
           endingSoonEmailsEnabled: true,
+          reviewEmailsEnabled: true,
         });
         await update(id, { emailLockedUntil: new Date(0) });
         expect(await sendNotificationEmails()).toMatchObject({ sent: 1 });

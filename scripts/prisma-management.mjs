@@ -48,8 +48,8 @@ export async function auditDatabase(database) {
 /**
  * The operations in a plan that the guard refuses. It permits, on declared
  * managed collections only: a new collection, a validator on a collection that
- * has none, and an update to an existing validator that only adds optional
- * properties (see isOptionalPropertyWidening). Nothing is dropped, converted,
+ * has none, and an update that only adds optional properties or the reviewed
+ * Notification kind below. Nothing is dropped, converted,
  * replaced or narrowed, and no index is touched.
  *
  * `liveValidators` maps a collection name to the validator the database holds
@@ -70,8 +70,20 @@ export function checkPlan(plan, liveValidators = {}) {
     if (change === "add") return false;
     if (change !== "update") return true;
     const live = Object.hasOwn(liveValidators, collection) ? liveValidators[collection] : undefined;
+    if (collection === "Notification" && addsReviewKind(live, definition.validator)) return false;
     return !isOptionalPropertyWidening(live, definition.validator);
   }).map((operation) => ({ id: operation.id, operationClass: operation.operationClass }));
+}
+
+// Permit exactly the old Notification validator plus the seller Review kind.
+// Other enum changes, even additions, still need their own review.
+function addsReviewKind(current, next) {
+  if (!current || current.validationLevel !== next.validationLevel || current.validationAction !== next.validationAction) return false;
+  const previous = structuredClone(next.jsonSchema);
+  const kind = previous.properties.kind;
+  if (!sameJson(kind.enum, ["bid", "auction", "comment", "review"])) return false;
+  kind.enum.pop();
+  return sameJson(current.jsonSchema, previous);
 }
 
 /**

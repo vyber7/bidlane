@@ -9,7 +9,7 @@ BidLane is a vehicle auction app built with Next.js, React, TypeScript, and Mong
 - **Live bidding:** Pusher broadcasts bids, auction status changes, comments, and countdown extensions.
 - **Seller tools:** Submit vehicle specifications, service history, modifications, and known flaws through a guided details → condition → photos → preview flow; set reserve prices, manage photos, and start auctions with a starting bid, bid increment, and end time.
 - **Accounts:** Email/password registration and sign-in, plus GitHub and Google OAuth.
-- **Personal dashboards:** Manage listings and watchlists, review bids and wins, edit profiles, and view saved auction activity notifications with read status shared across devices and a live unread badge. Optional outbid emails include an account-level opt-out.
+- **Personal dashboards:** Manage listings and watchlists, review bids and wins, edit profiles, and view saved auction activity notifications with read status shared across devices and a live unread badge. Set separate email preferences for listing reviews, outbid notifications, and ending-soon reminders.
 - **Post-auction coordination:** Buyers and sellers can find sold auction results and counterparty contact details under **Account → Purchases & sales**, with guidance for agreeing payment, paperwork, and pickup. The existing `/account/shipments` URL remains valid for saved links and notifications.
 - **Responsive interface:** Tailwind CSS styling for desktop and mobile layouts.
 
@@ -67,7 +67,7 @@ PUSHER_SECRET="your-app-secret"
 # Authenticates scheduled auction finalization and notification email delivery
 CRON_SECRET="replace-with-another-random-secret"
 
-# Resend: required for the contact form; optional for outbid emails
+# Resend: required for the contact form; optional for notification emails
 RESEND_API_KEY="re_your-api-key"
 EMAIL_FROM="BidLane <alerts@your-verified-domain.com>"
 
@@ -281,6 +281,18 @@ and all photos. Admins can approve or request changes; requesting changes
 requires a reason of up to 2,000 characters, shown to the seller in Account →
 Listings and on their listing page.
 
+Each decision creates one notification for the seller under **Account → Notifications**.
+**Start Auction** opens the auction setup form. **View Feedback** opens the
+private reviewer note, where **Edit Listing** takes the seller to the correction form.
+The note stays out of the inbox and email. The seller can turn off review emails
+under **Email Preferences → Listing Reviews** without losing inbox notifications.
+
+The existing notification worker checks the seller, review decision and revision
+before every send, including retries. It skips read notifications, disabled emails,
+superseded decisions, and auctions that have started. An email already accepted
+by the provider can still arrive later. Email links return the seller to the
+listing after sign-in.
+
 Unapproved upcoming listings are hidden from the homepage, seller profiles,
 watchlists, and other visitors' direct listing/image requests. Comments open
 only after approval. Sellers can use **Edit listing & submit for review** to
@@ -292,9 +304,11 @@ content edits are frozen after bidding opens.
 
 `POST /api/admin/listings/[id]/review` accepts `{ revision, decision, reason }`
 with `decision` equal to `APPROVED` or `CHANGES_REQUESTED`. It checks the current
-admin role, upcoming auction status, and expected revision. The decision and
+admin role, upcoming auction status, and expected revision. The decision,
 `ListingReview` audit entry (reviewer ID/name, decision, reason, revision, and
-timestamp) commit in one MongoDB transaction. Stale reviews and conflicting
+timestamp), and seller notification with its queued email commit in one
+MongoDB transaction. The seller’s unread count updates after commit.
+Stale reviews and conflicting
 edits return `409`. `PATCH /api/listing/[id]` accepts `{ revision, data,
 coverImage }` from the owner to save and resubmit a complete corrected listing,
 including its photos, cover, VIN and records. It is the only Correction
@@ -302,13 +316,15 @@ endpoint and answers `{ saved, reviewStatus, reviewRevision }`.
 
 Before deploying, follow the [audited adoption flow](docs/prisma-8-migration.md#database-management-rehearsal) against the
 intended database to add the `ListingReview` collection/history index and the
-listing review queue index, then deploy the updated contract and app together.
+listing review queue index. For seller notifications, apply the updated
+`Notification.kind` validator (adds `review`) and the optional
+`User.reviewEmailsEnabled` field before deploying the app. A missing preference
+defaults to enabled. Existing decisions do not generate retroactive notifications.
 No listing backfill runs: **existing upcoming listings require review and are
 hidden until approved**. Existing live auctions and completed results remain
 public and cannot be moderated through this workflow. This feature reviews
 submissions; it does not certify ownership or vehicle condition, cancel active
-auctions, delete listings, or suspend accounts. Review status and seller
-feedback update on a page refresh; moderation does not send email alerts.
+auctions, delete listings, or suspend accounts. An already open listing shows updated feedback on refresh.
 
 ## Auction lifecycle
 
@@ -356,7 +372,7 @@ domain/
 ├── auction/         # Auction lifecycle, phase, display, guidance and inventory
 ├── email/           # Email outbox lease contract; recovery email eligibility and content
 ├── listing/         # Listing codec, capabilities, Review rules, vehicle details and facts, completion
-├── notifications/   # Notification shapes, email policies and outbid email content
+├── notifications/   # Notification shapes, email policies and message content
 ├── schemas/         # Validation schemas and the CSP-safe zod entry point
 ├── types/           # Shared domain types and stored row types
 ├── uploads/         # Upload policy
@@ -492,21 +508,21 @@ Before deploying, follow the [audited adoption flow](docs/prisma-8-migration.md#
 
 ## Notifications
 
-Outbid alerts, auction results for sellers and bidders, watched-auction starts, and comments from buyers are saved in MongoDB alongside their originating state changes. Each recipient/event pair has a unique key, so replaying an event preserves its original contents and read timestamp. An outbid alert goes only to the previous leader; increasing your own bid does not create one. A win or sale is recorded only when the reserve is met.
+Listing review decisions, outbid alerts, auction results for sellers and bidders, watched-auction starts, and comments from buyers are saved in MongoDB alongside their originating state changes. Each recipient/event pair has a unique key, so replaying an event preserves its original contents and read timestamp. An outbid alert goes only to the previous leader; increasing your own bid does not create one. A win or sale is recorded only when the reserve is met.
 
 The inbox loads 50 records at a time and stores read timestamps on the server. “Mark all as read” applies through the newest event currently shown, leaving newer arrivals unread. The header and inbox refresh on private Pusher events, reconnect, window focus, and every 30 seconds while the page is visible. Live delivery failures do not discard saved notifications or fail a committed bid or result.
 
 Follow the [audited adoption flow](docs/prisma-8-migration.md#database-management-rehearsal) before deploying this feature; this creates the `Notification` collection and its unique and query indexes. Notifications are recorded for new events after deployment. Previously generated activity cards and browser-local read receipts are not imported.
 
-### Outbid email delivery
+### Notification email delivery
 
 Configure a [Resend](https://resend.com/docs/api-reference/emails/send-email) API key and a sender on a verified domain using `RESEND_API_KEY` and `EMAIL_FROM`. `NEXTAUTH_URL` supplies the public origin for auction and preference links; use HTTPS in production. Never use a `NEXT_PUBLIC_` variable for the API key. Without this configuration the worker returns `503` and leaves the email queue untouched.
 
-New outbid events enter the email queue in the same transaction as the bid and in-app notification. The second schedule in `vercel.json` calls `/api/cron/send-notification-emails` every minute, independently of auction finalization. It uses the existing `CRON_SECRET` bearer header, processes up to 20 records within a 40-second work budget, and returns `checked`, `sent`, `skipped`, `retried`, `failed`, and `hasMore`. Typical notification latency is up to a scheduler interval plus provider processing. On other hosts, schedule this endpoint alongside the finalization endpoint. Local development requires an explicit authenticated request to exercise the worker.
+Listing reviews, outbid events, and ending-soon reminders enter the email queue in the same transaction as the in-app notification. The second schedule in `vercel.json` calls `/api/cron/send-notification-emails` every minute, independently of auction finalization. It uses the existing `CRON_SECRET` bearer header, processes up to 20 records within a 40-second work budget, and returns `checked`, `sent`, `skipped`, `retried`, `failed`, and `hasMore`. Typical notification latency is up to a scheduler interval plus provider processing. On other hosts, schedule this endpoint alongside the finalization endpoint. Local development requires an explicit authenticated request to exercise the worker.
 
-Outbid emails are enabled by default and can be disabled under **Account → Notifications → Email notifications**. The worker checks that preference before sending, including queued retries. Before a first attempt it also skips missing recipients, already-read alerts, closed or expired auctions, and bidders who have regained the lead. Only outbid alerts are emailed; other notification types remain in the inbox.
+Each email preference defaults to enabled and can be disabled independently under **Account → Notifications → Email Preferences**. The worker checks the relevant preference before every attempt. For outbid emails, the first attempt also skips missing recipients, already-read alerts, closed or expired auctions, and bidders who have regained the lead.
 
-Workers claim records with a two-minute lease. Before contacting Resend, the worker saves an immutable message payload and uses `outbid/<notification-id>` as its [idempotency key](https://resend.com/docs/dashboard/emails/idempotency-keys). Retried requests retain the original recipient and content; a changed recipient address cancels the queued message. Temporary failures retry with exponential delays from one minute to 30 minutes, honoring longer provider retry delays up to an hour, with at most eight claimed attempts. Rate-limit and authorization errors pause the rest of the batch. To stay inside Resend’s 24-hour duplicate-protection window, previously attempted messages stop retrying after 23 hours. A crashed worker can resume using the same request without creating a new event or key.
+Workers claim records with a two-minute lease. Before contacting Resend, the worker saves an immutable message payload and uses a key such as `outbid/<notification-id>` or `listing-review/<notification-id>` as its [idempotency key](https://resend.com/docs/dashboard/emails/idempotency-keys). Retried requests retain the original recipient and content; a changed recipient address cancels the queued message. Temporary failures retry with exponential delays from one minute to 30 minutes, honoring longer provider retry delays up to an hour, with at most eight claimed attempts. Rate-limit and authorization errors pause the rest of the batch. To stay inside Resend’s 24-hour duplicate-protection window, previously attempted messages stop retrying after 23 hours. A crashed worker can resume using the same request without creating a new event or key.
 
 Delivery state is stored on the notification (`emailStatus`, attempt count, next attempt time, provider ID, and a sanitized failure code). `SENT` means Resend accepted the request; this feature does not consume delivery/bounce webhooks. Retries use the original message, so an alert first attempted while an auction was live may arrive after its status changes. Failed or skipped mail does not remove the in-app notification. No historical email backfill runs during deployment.
 
@@ -517,7 +533,7 @@ Authenticated endpoints:
 | `/api/notifications`                    | GET    | Current account's paginated inbox; `view=unread` filters unread records; `cursor=<id>` loads older events; `summary=1` returns only account ID and unread count |
 | `/api/notifications`                    | PATCH  | Mark owned records read using `{ "ids": ["<id>"] }`, or mark older records using `{ "all": true, "before": "<ISO timestamp>" }`                                 |
 | `/api/pusher/auth`                      | POST   | Authorize the signed-in account's `private-user-<id>` channel; accepts Pusher's form-encoded `socket_id` and `channel_name`                                     |
-| `/api/account/notification-preferences` | PATCH  | Save the current account’s `{ "outbidEmailsEnabled": true/false }` preference                                                                                   |
+| `/api/account/notification-preferences` | PATCH  | Save boolean preferences for the current account (`outbidEmailsEnabled`, `endingSoonEmailsEnabled`, `reviewEmailsEnabled`)                                       |
 
 ### Ending-soon reminders
 
@@ -533,7 +549,7 @@ Before deploying, follow the [audited adoption flow](docs/prisma-8-migration.md#
 2. Ensure the deployment can reach MongoDB, Cloudinary, and Pusher.
 3. Build the app with `npm run build`, which emits only the v8 contract offline before running the Next.js production build. On Vercel, use `npm run build` as the Build Command. Rehearse and audit database adoption before using the guarded `npm run db:push`; do not run raw CLI updates against a shared database.
 4. On a Node.js host, run `npm start` to serve the build.
-5. Configure scheduled auction finalization. For Vercel, the included configuration declares the jobs at one-minute intervals; use a plan that supports that frequency. On another host, schedule authenticated GET requests to `/api/cron/finalize-auctions` and `/api/cron/ending-soon-reminders` every minute. To enable optional outbid emails, configure Resend, apply the updated Prisma schema, and also schedule `/api/cron/send-notification-emails` every minute. If email delivery is disabled, remove its entry from `vercel.json` to avoid scheduled `503` responses.
+5. Configure scheduled auction finalization. For Vercel, the included configuration declares the jobs at one-minute intervals; use a plan that supports that frequency. On another host, schedule authenticated GET requests to `/api/cron/finalize-auctions` and `/api/cron/ending-soon-reminders` every minute. To enable optional notification emails, configure Resend, apply the updated Prisma schema, and also schedule `/api/cron/send-notification-emails` every minute. If email delivery is disabled, remove its entry from `vercel.json` to avoid scheduled `503` responses.
 
 Local development does not run the Vercel schedule automatically. To exercise the cron route locally, send the same authenticated GET request using your configured `CRON_SECRET`.
 

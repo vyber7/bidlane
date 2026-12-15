@@ -17,7 +17,7 @@ import type {
 } from '@prisma/orm-mongo/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'dd2f97f5d1027215bd001e2e8d59262d83a8a5f2bd30fea69885558c4260fd2c'>;
+  StorageHashBase<'7c74269446816da6387e91a468c8e80d9d4f270f80ae9c0cee32295ee0067d02'>;
 export type ExecutionHash =
   ExecutionHashBase<'cae9bf47fa46800937a10e07ab2b7ad0c63254bebba7fc85b4557c02a75d1df4'>;
 export type ProfileHash =
@@ -48,8 +48,8 @@ type FieldTypeOverrides = {
           readonly input: 'PENDING' | 'SENDING' | 'SENT' | 'SKIPPED' | 'FAILED';
         };
         readonly kind: {
-          readonly output: 'bid' | 'auction' | 'comment';
-          readonly input: 'bid' | 'auction' | 'comment';
+          readonly output: 'bid' | 'auction' | 'comment' | 'review';
+          readonly input: 'bid' | 'auction' | 'comment' | 'review';
         };
         readonly tone: {
           readonly output: 'success' | 'warning' | 'neutral';
@@ -260,6 +260,7 @@ export namespace Models {
     listingsCommentedOnIds: FieldOutputTypes['__unbound__']['User']['listingsCommentedOnIds'];
     name: FieldOutputTypes['__unbound__']['User']['name'];
     outbidEmailsEnabled: FieldOutputTypes['__unbound__']['User']['outbidEmailsEnabled'];
+    reviewEmailsEnabled: FieldOutputTypes['__unbound__']['User']['reviewEmailsEnabled'];
     role: FieldOutputTypes['__unbound__']['User']['role'];
     seenListIds: FieldOutputTypes['__unbound__']['User']['seenListIds'];
     sessionVersion: FieldOutputTypes['__unbound__']['User']['sessionVersion'];
@@ -848,7 +849,7 @@ type ContractBase = Omit<
                     readonly href: { readonly bsonType: 'string' };
                     readonly kind: {
                       readonly bsonType: 'string';
-                      readonly enum: readonly ['bid', 'auction', 'comment'];
+                      readonly enum: readonly ['bid', 'auction', 'comment', 'review'];
                     };
                     readonly message: { readonly bsonType: 'string' };
                     readonly readAt: { readonly bsonType: readonly ['null', 'date'] };
@@ -915,6 +916,7 @@ type ContractBase = Omit<
                     };
                     readonly name: { readonly bsonType: readonly ['null', 'string'] };
                     readonly outbidEmailsEnabled: { readonly bsonType: 'bool' };
+                    readonly reviewEmailsEnabled: { readonly bsonType: readonly ['null', 'bool'] };
                     readonly role: {
                       readonly bsonType: readonly ['null', 'string'];
                       readonly enum: readonly ['USER', 'ADMIN', null];
@@ -1952,6 +1954,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/bool@1' };
               };
+              readonly reviewEmailsEnabled: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/bool@1' };
+              };
               readonly role: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/string@1' };
@@ -2080,6 +2086,7 @@ type ContractBase = Omit<
                 readonly listingsCommentedOnIds: { readonly field: 'listingsCommentedOnIds' };
                 readonly name: { readonly field: 'name' };
                 readonly outbidEmailsEnabled: { readonly field: 'outbidEmailsEnabled' };
+                readonly reviewEmailsEnabled: { readonly field: 'reviewEmailsEnabled' };
                 readonly role: { readonly field: 'role' };
                 readonly seenListIds: { readonly field: 'seenListIds' };
                 readonly sessionVersion: { readonly field: 'sessionVersion' };
@@ -2114,6 +2121,7 @@ type ContractBase = Omit<
               { readonly name: 'bid'; readonly value: 'bid' },
               { readonly name: 'auction'; readonly value: 'auction' },
               { readonly name: 'comment'; readonly value: 'comment' },
+              { readonly name: 'review'; readonly value: 'review' },
             ];
           };
           readonly NotificationTone: {
@@ -2149,6 +2157,7 @@ type ContractBase = Omit<
             { readonly name: 'bid'; readonly value: 'bid' },
             { readonly name: 'auction'; readonly value: 'auction' },
             { readonly name: 'comment'; readonly value: 'comment' },
+            { readonly name: 'review'; readonly value: 'review' },
           ];
           readonly NotificationTone: readonly [
             { readonly name: 'success'; readonly value: 'success' },

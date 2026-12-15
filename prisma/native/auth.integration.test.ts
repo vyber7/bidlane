@@ -178,6 +178,7 @@ describe.skipIf(!url)(
         sessionVersion: null,
         outbidEmailsEnabled: true,
         endingSoonEmailsEnabled: true,
+        reviewEmailsEnabled: true,
         listingsCommentedOnIds: [],
         watchListIds: [],
         BidOnListIds: [],
@@ -462,6 +463,7 @@ describe.skipIf(!url)(
       expect(await repositories.users.preferences(user.id)).toEqual({
         outbidEmailsEnabled: false,
         endingSoonEmailsEnabled: true,
+        reviewEmailsEnabled: true,
       });
       const safe = await getCurrentUser();
       expect(safe).toMatchObject({

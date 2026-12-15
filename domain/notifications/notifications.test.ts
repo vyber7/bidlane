@@ -15,10 +15,11 @@ import {
   outbidNotifications,
   notificationEmailVerdict,
   policiesByKind,
+  reviewNotifications,
   type EmailedListing,
   type NotificationDraft,
 } from "./notifications";
-import type { NotificationEmail } from "./outbid-email";
+import type { NotificationEmail } from "./notification-email";
 
 describe("notification events", () => {
   it("alerts only the displaced bidder, without a self-outbid or first-bid alert", () => {
@@ -146,7 +147,7 @@ describe("notification email policies", () => {
     expect(draft.kind).toBe("bid");
   });
 
-  const first = { userId: "buyer", read: false, retry: false };
+  const first = { userId: "buyer", eventKey: outbid.eventKey, read: false, retry: false };
   const retry = { ...first, retry: true };
 
   it("keeps an outbid email relevant only while the Auction is Open and the recipient is not leading", () => {
@@ -194,9 +195,10 @@ describe("notification email policies", () => {
 
 describe("whether a Notification email is still worth sending", () => {
   const delivery = { from: "alerts@example.com", origin: "https://bidlane.example" };
-  const recipient = { email: "buyer@example.com", outbidEmailsEnabled: true, endingSoonEmailsEnabled: true };
+  const recipient = { email: "buyer@example.com", outbidEmailsEnabled: true, endingSoonEmailsEnabled: true, reviewEmailsEnabled: true };
   const notification = (overrides: Partial<Parameters<typeof notificationEmailVerdict>[0]> = {}) => ({
     userId: "buyer",
+    eventKey: "outbid:bid-1",
     kind: "bid" as const,
     read: false,
     savedEmail: null,
@@ -206,6 +208,50 @@ describe("whether a Notification email is still worth sending", () => {
   const listing = makeListing({ highestBidderId: "rival" });
   const verdict = (overrides: Partial<Parameters<typeof notificationEmailVerdict>[0]> = {}, emailed: EmailedListing | null = listing) =>
     notificationEmailVerdict(notification(overrides), emailed, delivery, auctionNow);
+
+  it.each([
+    ["APPROVED", "Your listing was approved", "Start Auction", "start-auction"],
+    ["CHANGES_REQUESTED", "Changes requested", "View Feedback", "listing-review"],
+  ] as const)("emails the seller the %s action through sign-in without exposing private feedback", (decision, title, action, section) => {
+    const reviewed = makeListing({
+      status: "UPCOMING", reviewStatus: decision, reviewRevision: 3,
+      reviewNote: "Private feedback", model: "<Coupe>\r\n911",
+    });
+    const [draft] = reviewNotifications(reviewed, decision, 3, auctionNow);
+    const result = verdict({ ...draft, recipient: { ...recipient, email: "seller@example.com" } }, reviewed);
+    expect(result.send).toBe(true);
+    if (!result.send) return;
+    const url = `https://bidlane.example/signin?callbackUrl=${encodeURIComponent(`/listing/${reviewed.id}#${section}`)}`;
+    expect(result.namespace).toBe("listing-review");
+    expect(result.email.to).toEqual(["seller@example.com"]);
+    expect(result.email.subject).toContain(title);
+    expect(result.email.subject).not.toMatch(/[\r\n]/);
+    expect(result.email.html).toContain("&lt;Coupe&gt;");
+    for (const message of [result.email.html, result.email.text]) {
+      expect(message).toContain(url);
+      expect(message).toContain(action);
+      expect(message).not.toContain("Private feedback");
+    }
+  });
+
+  it("checks the seller, exact decision, revision, phase, read status and preference on every Review attempt", () => {
+    const reviewed = makeListing({ status: "UPCOMING", reviewStatus: "APPROVED", reviewRevision: 1 });
+    const [draft] = reviewNotifications(reviewed, "APPROVED", 1, auctionNow);
+    const saved = { from: delivery.from, to: [recipient.email], subject: "Saved", text: "Saved", html: "Saved" };
+    for (const savedEmail of [null, saved]) {
+      const attempt = { ...draft, savedEmail };
+      expect(verdict(attempt, reviewed)).toMatchObject({ send: true });
+      for (const changed of [
+        { userId: "other" }, { status: "LIVE" }, { status: "ENDED" },
+        { reviewStatus: "PENDING" }, { reviewStatus: "CHANGES_REQUESTED" }, { reviewRevision: 3 },
+      ] as const) {
+        expect(verdict(attempt, { ...reviewed, ...changed })).toEqual({ send: false, reason: "alert_no_longer_relevant" });
+      }
+      expect(verdict({ ...attempt, read: true }, reviewed)).toMatchObject({ send: false });
+      expect(verdict({ ...attempt, recipient: { ...recipient, reviewEmailsEnabled: false } }, reviewed))
+        .toEqual({ send: false, reason: "email_disabled_or_missing" });
+    }
+  });
 
   it("builds a first outbid email under the outbid namespace", () => {
     expect(verdict()).toEqual({

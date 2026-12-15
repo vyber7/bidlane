@@ -2,10 +2,10 @@ import type { Listing } from "@/domain/types/database";
 import type { AccountNotification, NotificationKind } from "@/domain/types/account";
 import { soldAuction, transactionHref } from "@/domain/listing/transaction-completion";
 import { transactionAccess } from "@/domain/listing/listing-capabilities";
-import type { ListingField } from "@/domain/listing/listing-codec";
-import { auctionPhase } from "@/domain/auction/auction-lifecycle";
+import type { ListingField, ReviewStatus } from "@/domain/listing/listing-codec";
+import { auctionGroup, auctionPhase } from "@/domain/auction/auction-lifecycle";
 import { listingTitle } from "@/domain/listing/listing-display";
-import { buildOutbidEmail, type NotificationEmail } from "@/domain/notifications/outbid-email";
+import { buildNotificationEmail, buildOutbidEmail, type NotificationEmail } from "@/domain/notifications/notification-email";
 import type { EmailDelivery } from "@/domain/email/email-outbox";
 
 type Vehicle = Pick<Listing, "id" | "year" | "make" | "model" | "userId">;
@@ -19,6 +19,44 @@ export type NotificationDraft = Omit<
   /** Makes the Notification emailable. Only `emailedAs` makes one, so a builder always names its email policy. */
   emailListingId?: EmailListingId;
 };
+
+type ReviewDecision = Exclude<ReviewStatus, "PENDING">;
+
+// The same decision can recur after a Correction. Only its own revision may be emailed.
+const reviewEventKey = (id: string, revision: number, decision: ReviewDecision) =>
+  `listing-review:${id}:${revision}:${decision}`;
+
+// Keep the reviewer's private note on the Listing, out of emails and inbox history.
+function reviewContent(listing: Vehicle, decision: ReviewDecision) {
+  const vehicle = listingTitle(listing);
+  return decision === "APPROVED" ? {
+    title: "Your listing was approved",
+    message: `Your ${vehicle} is public. Set the starting bid, bid increment, and end time to open bidding.`,
+    href: `/listing/${listing.id}#start-auction`,
+    actionLabel: "Start Auction",
+  } : {
+    title: "Changes requested",
+    message: `Read the reviewer’s feedback on your ${vehicle}, then update your listing and submit it for review.`,
+    href: `/listing/${listing.id}#listing-review`,
+    actionLabel: "View Feedback",
+  };
+}
+
+export function reviewNotifications(
+  listing: Vehicle,
+  decision: ReviewDecision,
+  revision: number,
+  createdAt: Date,
+): NotificationDraft[] {
+  return [{
+    userId: listing.userId,
+    eventKey: reviewEventKey(listing.id, revision, decision),
+    ...emailedAs("review", listing),
+    ...reviewContent(listing, decision),
+    tone: decision === "APPROVED" ? "success" : "warning",
+    createdAt,
+  }];
+}
 
 export function outbidNotifications(
   listing: Vehicle & Pick<Listing, "highestBidderId">,
@@ -165,6 +203,9 @@ export function commentNotifications(
 
 /** What an email policy reads about the Listing behind a Notification. */
 export const emailedListingFields = [
+  "userId",
+  "reviewStatus",
+  "reviewRevision",
   "year",
   "make",
   "model",
@@ -180,11 +221,12 @@ export const emailedListingFields = [
 export type EmailedListing = Pick<Listing, "id" | (typeof emailedListingFields)[number]>;
 
 /** The user preference flags that allow a kind's emails. */
-export type EmailPreference = "outbidEmailsEnabled" | "endingSoonEmailsEnabled";
+export type EmailPreference = "outbidEmailsEnabled" | "endingSoonEmailsEnabled" | "reviewEmailsEnabled";
 
 /** The delivery attempt an email's relevance is judged for. */
 export interface EmailAttempt {
   userId: string;
+  eventKey: string;
   /** The recipient has read the Notification. */
   read: boolean;
   /** The content is frozen: the provider may already have accepted this email. */
@@ -233,7 +275,32 @@ const endingSoonEmail = {
   email: auctionEmail(true),
 } as const satisfies NotificationEmailPolicy;
 
-const emailedNotifications = { outbid: outbidEmail, endingSoon: endingSoonEmail };
+const reviewEmail = {
+  kind: "review",
+  preference: "reviewEmailsEnabled",
+  namespace: "listing-review",
+  isRelevant: (listing, { userId, eventKey, read }) =>
+    !read && userId === listing.userId && auctionGroup(listing) === "upcoming" &&
+    (listing.reviewStatus === "APPROVED" || listing.reviewStatus === "CHANGES_REQUESTED") &&
+    listing.reviewRevision !== null &&
+    eventKey === reviewEventKey(listing.id, listing.reviewRevision, listing.reviewStatus),
+  email(listing, delivery) {
+    if (listing.reviewStatus !== "APPROVED" && listing.reviewStatus !== "CHANGES_REQUESTED")
+      throw new Error("A review email requires a decision");
+    const content = reviewContent(listing, listing.reviewStatus);
+    return buildNotificationEmail({
+      ...delivery,
+      ...content,
+      vehicle: listingTitle(listing),
+      // Both the feedback and the auction form require the seller's session.
+      href: `/signin?callbackUrl=${encodeURIComponent(content.href)}`,
+      reason: "you submitted this listing for review",
+      preference: "listing review",
+    });
+  },
+} as const satisfies NotificationEmailPolicy;
+
+const emailedNotifications = { outbid: outbidEmail, endingSoon: endingSoonEmail, review: reviewEmail };
 
 declare const emailable: unique symbol;
 /** A Listing id that makes a Notification emailable under its kind's policy. */
@@ -264,6 +331,7 @@ export function emailPolicy(kind: NotificationKind | null): NotificationEmailPol
 /** What the Notification email kind reads about one Notification on each delivery attempt. */
 export interface EmailedNotification {
   userId: string;
+  eventKey: string;
   kind: NotificationKind | null;
   /** The recipient has read the Notification. */
   read: boolean;
@@ -302,7 +370,7 @@ export function notificationEmailVerdict(
   if (!recipient?.email || recipient[policy.preference] === false)
     return { send: false, reason: "email_disabled_or_missing" };
   if (savedEmail && savedEmail.to[0] !== recipient.email) return { send: false, reason: "recipient_changed" };
-  const attempt = { userId: notification.userId, read: notification.read, retry: savedEmail !== null };
+  const attempt = { userId: notification.userId, eventKey: notification.eventKey, read: notification.read, retry: savedEmail !== null };
   if (!listing || !policy.isRelevant(listing, attempt, now)) return { send: false, reason: "alert_no_longer_relevant" };
   return {
     send: true,

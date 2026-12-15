@@ -13,7 +13,7 @@ const pixel = Buffer.from(
   "base64",
 );
 
-async function signIn(browser: Browser, email: string) {
+async function signIn(browser: Browser, email: string, callbackUrl?: string) {
   const context = await browser.newContext();
   await context.route("https://res.cloudinary.com/**", (route) =>
     route.fulfill({ contentType: "image/png", body: pixel }),
@@ -23,11 +23,11 @@ async function signIn(browser: Browser, email: string) {
   );
   await context.routeWebSocket(/pusher\.com/, (socket) => socket.close());
   const page = await context.newPage();
-  await page.goto("/signin");
+  await page.goto(callbackUrl ? `/signin?callbackUrl=${encodeURIComponent(callbackUrl)}` : "/signin");
   await page.getByLabel(/email/i).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign In", exact: true }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(callbackUrl ?? "/");
   return page;
 }
 
@@ -107,7 +107,33 @@ test("seller submission through auction close and buyer/seller handoff", async (
     const id = new ObjectId(listingPath.split("/").pop());
     const listings = database.collection<{ auctionEndsAt: Date }>("Listing");
 
-    await test.step("Admin approves and seller starts the auction", async () => {
+    await test.step("Seller opens private feedback from a Review notification and submits a Correction", async () => {
+      const feedback = "Please include the date of the last service.";
+      await adminPage.goto(`/admin/listings/${id}`);
+      await adminPage.getByRole("textbox", { name: /Feedback \(required/ }).fill(feedback);
+      await adminPage.getByRole("button", { name: "Request Changes" }).click();
+      await expect(adminPage.getByText("Changes requested · Upcoming", { exact: true })).toBeVisible();
+
+      await sellerPage.goto("/account/notifications");
+      await expect(sellerPage.getByText(feedback)).toHaveCount(0);
+      await sellerPage.getByText("Email Preferences", { exact: true }).filter({ visible: true }).click();
+      await expect(sellerPage.getByRole("checkbox", { name: "Email me when my listing is reviewed" })).toBeChecked();
+      await sellerPage.getByRole("link", { name: "View Feedback" }).click();
+      await expect(sellerPage).toHaveURL(`${listingPath}#listing-review`);
+      await expect(sellerPage.getByText(feedback, { exact: true })).toBeVisible();
+
+      // A seller following the email on another device must sign in before seeing feedback.
+      const returning = await signIn(browser, seller.email, `${listingPath}#listing-review`);
+      await expect(returning.getByText(feedback, { exact: true }).filter({ visible: true })).toBeVisible();
+      await returning.context().close();
+
+      await sellerPage.getByRole("link", { name: "Edit Listing" }).click();
+      await sellerPage.getByRole("textbox", { name: "Service history" }).fill("Annual oil service, last completed in September 2026.");
+      await sellerPage.getByRole("button", { name: "Save & Submit for Review" }).click();
+      await expect(sellerPage.getByText("Awaiting review", { exact: true })).toBeVisible();
+    });
+
+    await test.step("Seller opens auction setup from the Approval notification and starts bidding", async () => {
       await adminPage.goto(`/admin/listings/${id}`);
       const approval = adminPage.waitForResponse((response) =>
         new URL(response.url()).pathname === `/api/admin/listings/${id}/review` &&
@@ -116,7 +142,9 @@ test("seller submission through auction close and buyer/seller handoff", async (
       await adminPage.getByRole("button", { name: "Approve Listing" }).click();
       expect((await approval).status(), "Admin approval response").toBe(200);
       await expect(adminPage.getByText("Approved · Upcoming", { exact: true })).toBeVisible();
-      await sellerPage.reload();
+      await sellerPage.goto("/account/notifications");
+      await sellerPage.getByRole("link", { name: "Start Auction" }).click();
+      await expect(sellerPage).toHaveURL(`${listingPath}#start-auction`);
       await sellerPage.getByLabel("End Time").fill(new Date(Date.now() + 600_000).toISOString().slice(0, 16));
       await sellerPage.getByLabel("Starting Bid").fill("10000");
       await sellerPage.getByLabel("Bid Increment").fill("500");
