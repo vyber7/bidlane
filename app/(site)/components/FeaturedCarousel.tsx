@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { FiChevronLeft, FiChevronRight } from "react-icons/fi";
+import CarouselArrows from "@/app/components/CarouselArrows";
 import useHorizontalSwipe from "@/app/hooks/useHorizontalSwipe";
 import type { PublicListing } from "@/domain/listing/listing-codec";
 import { listingTitle } from "@/domain/listing/listing-display";
 import FeaturedAuction from "./FeaturedAuction";
-import styles from "./FeaturedCarousel.module.css";
+import styles from "@/app/components/Carousel.module.css";
 
 const motionQuery = "(prefers-reduced-motion: reduce)";
 
@@ -26,7 +26,6 @@ export default function FeaturedCarousel({ listings, currentUserId }: {
   const reducedMotion = useSyncExternalStore(subscribeMotion, () => window.matchMedia?.(motionQuery).matches ?? false, () => false);
   const rotating = !reducedMotion && pointer === null && !focused;
   const showArrows = focused || pointer === "mouse" || pointer === "pen";
-  const arrowClass = `grid size-11 place-items-center rounded-full bg-slate-950/75 text-white hover:bg-slate-950 hover:text-amber-300 focus-visible:outline-amber-400 motion-safe:transition-opacity ${showArrows ? "pointer-events-auto" : "opacity-0"}`;
 
   // A server refresh can reorder or remove a featured Listing.
   const index = Math.max(0, listings.findIndex((listing) => listing.id === selection.id));
@@ -74,25 +73,22 @@ export default function FeaturedCarousel({ listings, currentUserId }: {
           </div>
         ))}
       </div>
-      <div
-        className="pointer-events-none absolute inset-x-3 top-1/2 z-10 flex -translate-y-1/2 justify-between"
+      <CarouselArrows
+        previousLabel="Previous featured auction"
+        nextLabel="Next featured auction"
+        visible={showArrows}
+        onPrevious={showPrevious}
+        onNext={showNext}
         onKeyDown={(event) => {
           if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
           event.preventDefault();
           if (event.key === "ArrowLeft") showPrevious();
           else showNext();
         }}
-      >
-        <button type="button" aria-label="Previous featured auction" onClick={showPrevious} className={arrowClass}>
-          <FiChevronLeft size={26} aria-hidden="true" />
-        </button>
-        <span className="sr-only" aria-live={rotating ? "off" : "polite"} aria-atomic="true">
-          {listingTitle(listings[index])}, auction {index + 1} of {listings.length}
-        </span>
-        <button type="button" aria-label="Next featured auction" onClick={showNext} className={arrowClass}>
-          <FiChevronRight size={26} aria-hidden="true" />
-        </button>
-      </div>
+      />
+      <span className="sr-only" aria-live={rotating ? "off" : "polite"} aria-atomic="true">
+        {listingTitle(listings[index])}, auction {index + 1} of {listings.length}
+      </span>
     </section>
   );
 }

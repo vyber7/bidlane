@@ -1,5 +1,8 @@
 .track {
   overflow: clip;
+}
+
+.track:focus-within {
   overflow-clip-margin: 6px; /* Keep the Listing link's focus outline visible. */
 }
 
@@ -16,7 +19,7 @@
     --enter-from: -100%;
   }
 
-  /* Only the outgoing card stays visible during the slide, including at wraparound. */
+  /* Keep the outgoing slide visible during the transition, including at wraparound. */
   .track[data-direction] > [aria-hidden="true"] {
     transform: translateX(calc(-1 * var(--enter-from)));
     transition: transform 300ms ease-out, visibility 300ms;
