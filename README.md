@@ -9,7 +9,7 @@ BidLane is a vehicle auction app built with Next.js, React, TypeScript, and Mong
 - **Live bidding:** Pusher broadcasts bids, auction status changes, comments, and countdown extensions.
 - **Seller tools:** Submit vehicle specifications, service history, modifications, and known flaws through a guided details → condition → photos → preview flow; set reserve prices, manage photos, and start auctions with a starting bid, bid increment, and end time.
 - **Accounts:** Email/password registration and sign-in, plus GitHub and Google OAuth.
-- **Personal dashboards:** Manage listings and watchlists, review bids and wins, edit profiles, and view saved auction activity notifications with read status shared across devices and a live unread badge. Set separate email preferences for listing reviews, outbid notifications, and ending-soon reminders.
+- **Personal dashboards:** Manage listings and watchlists, review bids and wins, edit profiles, and view saved auction activity notifications with read status shared across devices and a live unread badge. Set separate email preferences for listing reviews, outbid notifications, ending-soon reminders, and auction results.
 - **Post-auction coordination:** Buyers and sellers can find sold auction results and counterparty contact details under **Account → Purchases & sales**, with guidance for agreeing payment, paperwork, and pickup. The existing `/account/shipments` URL remains valid for saved links and notifications.
 - **Responsive interface:** Tailwind CSS styling for desktop and mobile layouts.
 
@@ -518,7 +518,7 @@ Follow the [audited adoption flow](docs/prisma-8-migration.md#database-managemen
 
 Configure a [Resend](https://resend.com/docs/api-reference/emails/send-email) API key and a sender on a verified domain using `RESEND_API_KEY` and `EMAIL_FROM`. `NEXTAUTH_URL` supplies the public origin for auction and preference links; use HTTPS in production. Never use a `NEXT_PUBLIC_` variable for the API key. Without this configuration the worker returns `503` and leaves the email queue untouched.
 
-Listing reviews, outbid events, and ending-soon reminders enter the email queue in the same transaction as the in-app notification. The second schedule in `vercel.json` calls `/api/cron/send-notification-emails` every minute, independently of auction finalization. It uses the existing `CRON_SECRET` bearer header, processes up to 20 records within a 40-second work budget, and returns `checked`, `sent`, `skipped`, `retried`, `failed`, and `hasMore`. Typical notification latency is up to a scheduler interval plus provider processing. On other hosts, schedule this endpoint alongside the finalization endpoint. Local development requires an explicit authenticated request to exercise the worker.
+Listing reviews, outbid events, ending-soon reminders, and auction results enter the email queue in the same transaction as the in-app notification. The second schedule in `vercel.json` calls `/api/cron/send-notification-emails` every minute, independently of auction finalization. It uses the existing `CRON_SECRET` bearer header, processes up to 20 records within a 40-second work budget, and returns `checked`, `sent`, `skipped`, `retried`, `failed`, and `hasMore`. Typical notification latency is up to a scheduler interval plus provider processing. On other hosts, schedule this endpoint alongside the finalization endpoint. Local development requires an explicit authenticated request to exercise the worker.
 
 Each email preference defaults to enabled and can be disabled independently under **Account → Notifications → Email Preferences**. The worker checks the relevant preference before every attempt. For outbid emails, the first attempt also skips missing recipients, already-read alerts, closed or expired auctions, and bidders who have regained the lead.
 
@@ -533,7 +533,15 @@ Authenticated endpoints:
 | `/api/notifications`                    | GET    | Current account's paginated inbox; `view=unread` filters unread records; `cursor=<id>` loads older events; `summary=1` returns only account ID and unread count |
 | `/api/notifications`                    | PATCH  | Mark owned records read using `{ "ids": ["<id>"] }`, or mark older records using `{ "all": true, "before": "<ISO timestamp>" }`                                 |
 | `/api/pusher/auth`                      | POST   | Authorize the signed-in account's `private-user-<id>` channel; accepts Pusher's form-encoded `socket_id` and `channel_name`                                     |
-| `/api/account/notification-preferences` | PATCH  | Save boolean preferences for the current account (`outbidEmailsEnabled`, `endingSoonEmailsEnabled`, `reviewEmailsEnabled`)                                       |
+| `/api/account/notification-preferences` | PATCH  | Save boolean preferences for the current account (`outbidEmailsEnabled`, `endingSoonEmailsEnabled`, `reviewEmailsEnabled`, `auctionResultEmailsEnabled`)         |
+
+### Auction result emails
+
+Finalization queues a result email for the seller and, on a sale, the winning bidder. Other bidders still receive their in-app notification. Sold emails include the winning price and link through sign-in to **Purchases & sales** for contact details. Unsold emails tell the seller whether the auction received no bids or the highest bid fell short of the reserve, with a link to the listing.
+
+The notification worker checks the recorded result, recipient, unread status, and **Auction Results** preference on every attempt. Turning this preference off also suppresses queued result emails. Ending-soon preferences are independent. The provider key is `auction-result/<notification-id>`.
+
+Before deploying, use the [audited adoption flow](docs/prisma-8-migration.md#database-management-rehearsal) to add `result` to the `Notification.kind` validator and the optional `User.auctionResultEmailsEnabled` field. Missing preferences default to enabled. Existing results are not emailed retroactively.
 
 ### Ending-soon reminders
 

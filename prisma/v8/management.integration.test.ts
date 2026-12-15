@@ -198,13 +198,16 @@ describe.skipIf(!suppliedUrl)(
         await connection.database.command({ collMod: name, validator: { $jsonSchema: jsonSchema }, validationLevel: "strict", validationAction: "error" });
       };
 
-      it("adopts seller Review notifications without rewriting existing users or notifications", async () => {
-        await connection.database.collection("User").updateMany({}, { $unset: { reviewEmailsEnabled: "" } });
+      it.each([false, true])("adopts Result emails without rewriting users or notifications (Review installed: %s)", async (hasReview) => {
+        await connection.database.collection("User").updateMany({}, { $unset: { auctionResultEmailsEnabled: "", reviewEmailsEnabled: "" } });
         expect((await manageDatabase("apply", connection.database, url)).applied).toBe(true);
         const user = contractValidator("User");
-        delete user.jsonSchema.properties.reviewEmailsEnabled;
+        delete user.jsonSchema.properties.auctionResultEmailsEnabled;
+        if (!hasReview) delete user.jsonSchema.properties.reviewEmailsEnabled;
         const notification = contractValidator("Notification");
-        notification.jsonSchema.properties.kind = { bsonType: "string", enum: ["bid", "auction", "comment"] };
+        const kinds = ["bid", "auction", "comment"];
+        if (hasReview) kinds.push("review");
+        notification.jsonSchema.properties.kind = { bsonType: "string", enum: kinds };
         await installValidator("User", user.jsonSchema);
         await installValidator("Notification", notification.jsonSchema);
         const before = await fingerprint(connection.database, ["User", "Notification"]);

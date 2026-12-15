@@ -30,6 +30,7 @@ export default async function Notifications({ searchParams }: {
           <EmailNotificationSettings initialEnabled={preferences?.outbidEmailsEnabled ?? true} />
           <EmailNotificationSettings preference="endingSoonEmailsEnabled" initialEnabled={preferences?.endingSoonEmailsEnabled ?? true} />
           <EmailNotificationSettings preference="reviewEmailsEnabled" initialEnabled={preferences?.reviewEmailsEnabled ?? true} />
+          <EmailNotificationSettings preference="auctionResultEmailsEnabled" initialEnabled={preferences?.auctionResultEmailsEnabled ?? true} />
         </div>
       </details>
       <NotificationsCenter initialFeed={first.feed} initialView={initialView} userId={currentUser.id} />

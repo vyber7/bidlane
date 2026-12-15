@@ -179,6 +179,7 @@ describe.skipIf(!url)(
         outbidEmailsEnabled: true,
         endingSoonEmailsEnabled: true,
         reviewEmailsEnabled: true,
+        auctionResultEmailsEnabled: true,
         listingsCommentedOnIds: [],
         watchListIds: [],
         BidOnListIds: [],
@@ -464,6 +465,7 @@ describe.skipIf(!url)(
         outbidEmailsEnabled: false,
         endingSoonEmailsEnabled: true,
         reviewEmailsEnabled: true,
+        auctionResultEmailsEnabled: true,
       });
       const safe = await getCurrentUser();
       expect(safe).toMatchObject({

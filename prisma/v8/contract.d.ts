@@ -17,7 +17,7 @@ import type {
 } from '@prisma/orm-mongo/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'7c74269446816da6387e91a468c8e80d9d4f270f80ae9c0cee32295ee0067d02'>;
+  StorageHashBase<'fffdaab559730aa578d990d50dd8107775f106cc681a739887947ece38b97485'>;
 export type ExecutionHash =
   ExecutionHashBase<'cae9bf47fa46800937a10e07ab2b7ad0c63254bebba7fc85b4557c02a75d1df4'>;
 export type ProfileHash =
@@ -48,8 +48,8 @@ type FieldTypeOverrides = {
           readonly input: 'PENDING' | 'SENDING' | 'SENT' | 'SKIPPED' | 'FAILED';
         };
         readonly kind: {
-          readonly output: 'bid' | 'auction' | 'comment' | 'review';
-          readonly input: 'bid' | 'auction' | 'comment' | 'review';
+          readonly output: 'bid' | 'auction' | 'comment' | 'review' | 'result';
+          readonly input: 'bid' | 'auction' | 'comment' | 'review' | 'result';
         };
         readonly tone: {
           readonly output: 'success' | 'warning' | 'neutral';
@@ -249,6 +249,7 @@ export namespace Models {
   };
   export type unbound_User = {
     BidOnListIds: FieldOutputTypes['__unbound__']['User']['BidOnListIds'];
+    auctionResultEmailsEnabled: FieldOutputTypes['__unbound__']['User']['auctionResultEmailsEnabled'];
     createdAt: FieldOutputTypes['__unbound__']['User']['createdAt'];
     email: FieldOutputTypes['__unbound__']['User']['email'];
     emailVerified: FieldOutputTypes['__unbound__']['User']['emailVerified'];
@@ -849,7 +850,7 @@ type ContractBase = Omit<
                     readonly href: { readonly bsonType: 'string' };
                     readonly kind: {
                       readonly bsonType: 'string';
-                      readonly enum: readonly ['bid', 'auction', 'comment', 'review'];
+                      readonly enum: readonly ['bid', 'auction', 'comment', 'review', 'result'];
                     };
                     readonly message: { readonly bsonType: 'string' };
                     readonly readAt: { readonly bsonType: readonly ['null', 'date'] };
@@ -900,6 +901,9 @@ type ContractBase = Omit<
                       readonly items: { readonly bsonType: 'objectId' };
                     };
                     readonly _id: { readonly bsonType: 'objectId' };
+                    readonly auctionResultEmailsEnabled: {
+                      readonly bsonType: readonly ['null', 'bool'];
+                    };
                     readonly createdAt: { readonly bsonType: 'date' };
                     readonly email: { readonly bsonType: readonly ['null', 'string'] };
                     readonly emailVerified: { readonly bsonType: readonly ['null', 'date'] };
@@ -1908,6 +1912,10 @@ type ContractBase = Omit<
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/objectId@1' };
                 readonly many: { readonly elementNullable: false };
               };
+              readonly auctionResultEmailsEnabled: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/bool@1' };
+              };
               readonly createdAt: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/date@1' };
@@ -2075,6 +2083,9 @@ type ContractBase = Omit<
               readonly collection: 'User';
               readonly fields: {
                 readonly BidOnListIds: { readonly field: 'BidOnListIds' };
+                readonly auctionResultEmailsEnabled: {
+                  readonly field: 'auctionResultEmailsEnabled';
+                };
                 readonly createdAt: { readonly field: 'createdAt' };
                 readonly email: { readonly field: 'email' };
                 readonly emailVerified: { readonly field: 'emailVerified' };
@@ -2122,6 +2133,7 @@ type ContractBase = Omit<
               { readonly name: 'auction'; readonly value: 'auction' },
               { readonly name: 'comment'; readonly value: 'comment' },
               { readonly name: 'review'; readonly value: 'review' },
+              { readonly name: 'result'; readonly value: 'result' },
             ];
           };
           readonly NotificationTone: {
@@ -2158,6 +2170,7 @@ type ContractBase = Omit<
             { readonly name: 'auction'; readonly value: 'auction' },
             { readonly name: 'comment'; readonly value: 'comment' },
             { readonly name: 'review'; readonly value: 'review' },
+            { readonly name: 'result'; readonly value: 'result' },
           ];
           readonly NotificationTone: readonly [
             { readonly name: 'success'; readonly value: 'success' },

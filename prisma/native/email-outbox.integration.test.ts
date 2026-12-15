@@ -938,6 +938,7 @@ describe.skipIf(!url)("the Email outbox on a local replica set", () => {
                     outbidEmailsEnabled: "",
                     endingSoonEmailsEnabled: "",
                     reviewEmailsEnabled: "",
+                    auctionResultEmailsEnabled: "",
                   },
                 }
               : {
@@ -945,6 +946,7 @@ describe.skipIf(!url)("the Email outbox on a local replica set", () => {
                     outbidEmailsEnabled: null,
                     endingSoonEmailsEnabled: null,
                     reviewEmailsEnabled: null,
+                    auctionResultEmailsEnabled: null,
                   },
                 },
           );
@@ -957,6 +959,7 @@ describe.skipIf(!url)("the Email outbox on a local replica set", () => {
           outbidEmailsEnabled: true,
           endingSoonEmailsEnabled: true,
           reviewEmailsEnabled: true,
+          auctionResultEmailsEnabled: true,
         });
         await update(id, { emailLockedUntil: new Date(0) });
         expect(await sendNotificationEmails()).toMatchObject({ sent: 1 });

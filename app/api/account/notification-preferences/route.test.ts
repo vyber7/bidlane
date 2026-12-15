@@ -21,10 +21,10 @@ describe("email preferences", () => {
     expect(mocks.update).toHaveBeenCalledWith("buyer", { endingSoonEmailsEnabled: false });
     expect((await patch({ endingSoonEmailsEnabled: "false" })).status).toBe(400);
   });
-  it("only accepts a boolean for listing review emails", async () => {
-    await patch({ reviewEmailsEnabled: false });
-    expect(mocks.update).toHaveBeenCalledWith("buyer", { reviewEmailsEnabled: false });
-    expect((await patch({ reviewEmailsEnabled: "false" })).status).toBe(400);
+  it.each(["reviewEmailsEnabled", "auctionResultEmailsEnabled"])("only accepts a boolean for %s", async (key) => {
+    await patch({ [key]: false });
+    expect(mocks.update).toHaveBeenCalledWith("buyer", { [key]: false });
+    expect((await patch({ [key]: "false" })).status).toBe(400);
   });
   it("reports persistence failures", async () => { mocks.update.mockRejectedValueOnce(new Error("offline")); expect((await patch({ outbidEmailsEnabled: true })).status).toBe(500); });
 });

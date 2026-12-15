@@ -27,6 +27,7 @@ const NotificationKind = enumType(
   member("auction", "auction"),
   member("comment", "comment"),
   member("review", "review"),
+  member("result", "result"),
 );
 
 const NotificationTone = enumType(
@@ -101,6 +102,7 @@ const User = model("User", {
     outbidEmailsEnabled: field.scalar(type.Bool()),
     endingSoonEmailsEnabled: field.scalar(type.Bool()),
     reviewEmailsEnabled: field.scalar(type.Bool()).optional(),
+    auctionResultEmailsEnabled: field.scalar(type.Bool()).optional(),
     listingsCommentedOnIds: field.scalar(type.ObjectId()).many(),
     watchListIds: field.scalar(type.ObjectId()).many(),
     BidOnListIds: field.scalar(type.ObjectId()).many(),

@@ -25,6 +25,12 @@ const settings = {
     label: "Email me when my listing is reviewed",
     topic: "listing review",
   },
+  auctionResultEmailsEnabled: {
+    title: "Auction Results",
+    description: "Find out whether your vehicle sold or see the next steps when you win.",
+    label: "Email me when my auction ends or I win an auction",
+    topic: "auction result",
+  },
 };
 
 export default function EmailNotificationSettings({
