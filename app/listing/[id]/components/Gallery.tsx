@@ -2,6 +2,9 @@
 
 import useHorizontalSwipe from "@/app/hooks/useHorizontalSwipe";
 import AuctionPhoto from "@/app/components/AuctionPhoto";
+import CarouselArrows, { carouselButtonClass } from "@/app/components/CarouselArrows";
+import styles from "@/app/components/Carousel.module.css";
+import { FiX } from "react-icons/fi";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Image from "next/image";
@@ -14,8 +17,6 @@ interface GalleryProps {
   initialImages: readonly string[];
 }
 
-const dialogButtonClass = "rounded-lg px-3 py-2 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 aria-disabled:cursor-default aria-disabled:opacity-30 aria-disabled:hover:bg-transparent";
-
 const Gallery: React.FC<GalleryProps> = ({
   vehicleName = "Vehicle",
   initialImages,
@@ -24,15 +25,24 @@ const Gallery: React.FC<GalleryProps> = ({
   const [thumbnailSources, setThumbnailSources] = useState<
     Record<string, string>
   >({});
+  const images = Array.from(new Set(initialImages));
   const requestedPhoto = Number(useSearchParams()?.get("photo"));
-  const linkedPhoto = Number.isInteger(requestedPhoto) && requestedPhoto >= 1 && requestedPhoto <= initialImages.length ? requestedPhoto - 1 : null;
+  const linkedPhoto = Number.isInteger(requestedPhoto) && requestedPhoto >= 1 && requestedPhoto <= images.length ? requestedPhoto - 1 : null;
   const [isOpen, setIsOpen] = useState(linkedPhoto !== null);
   const [preparedImage, setPreparedImage] = useState<string | null>(null);
-  const [selectedImage, setSelectedImage] = useState(linkedPhoto ?? 0);
-  const images = Array.from(new Set(initialImages));
-  const previewImages = isOpen
-    ? images.slice(Math.max(0, selectedImage - 1), selectedImage + 2)
-    : images.filter((image) => image === preparedImage);
+  const [{ index: selectedImage, direction }, setSelection] = useState<{
+    index: number;
+    direction?: "previous" | "next";
+  }>({ index: linkedPhoto ?? 0 });
+
+  // Keep the two adjacent previews warm, including across the ends of the carousel.
+  const previous = selectedImage === 0 ? images.length - 1 : selectedImage - 1;
+  const next = selectedImage + 1 < images.length ? selectedImage + 1 : 0;
+  const previewImages = images.filter((image, index) =>
+    isOpen
+      ? index === selectedImage || index === previous || index === next
+      : image === preparedImage,
+  );
 
   // Deep-link the open photo as ?photo=N so it can be shared or reloaded.
   useEffect(() => {
@@ -49,8 +59,12 @@ const Gallery: React.FC<GalleryProps> = ({
     if (url.href !== window.location.href) window.history.replaceState(window.history.state, "", url);
   }, [isOpen, selectedImage]);
 
-  const showPrevious = () => setSelectedImage((i) => Math.max(0, i - 1));
-  const showNext = () => setSelectedImage((i) => (i < images.length - 1 ? i + 1 : i));
+  const showPrevious = () => {
+    if (images.length > 1) setSelection({ index: previous, direction: "previous" });
+  };
+  const showNext = () => {
+    if (images.length > 1) setSelection({ index: next, direction: "next" });
+  };
   const swipe = useHorizontalSwipe(showPrevious, showNext);
 
   return (
@@ -75,7 +89,7 @@ const Gallery: React.FC<GalleryProps> = ({
             onPointerEnter={() => setPreparedImage(imageUrl)}
             onFocus={() => setPreparedImage(imageUrl)}
             onClick={() => {
-              setSelectedImage(index);
+              setSelection({ index });
               setIsOpen(true);
               dialogRef.current?.showModal();
             }}
@@ -100,8 +114,6 @@ const Gallery: React.FC<GalleryProps> = ({
           </button>
         ))}
       </div>
-      {/* Limit width by available height so the photo stays 4:3 above the navigation.
-          Allow 9rem for controls and padding, plus 2rem outside the dialog. */}
       <dialog
         ref={dialogRef}
         onClose={() => {
@@ -118,24 +130,31 @@ const Gallery: React.FC<GalleryProps> = ({
           }
         }}
         aria-label={`${vehicleName} photos`}
-        className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[clamp(14rem,calc((100dvh-11rem)*4/3+2rem),64rem)] overflow-y-auto overscroll-contain rounded-2xl bg-slate-950 p-4 text-white backdrop:bg-black/80"
+        className="fixed inset-0 m-0 h-dvh w-full max-h-none max-w-none overflow-hidden overscroll-contain bg-transparent p-0 text-white backdrop:bg-black/80"
       >
-        <div className="mb-4 flex items-center justify-between gap-2">
-          <p aria-live="polite" aria-atomic="true" className="text-sm tabular-nums">
-            Photo {selectedImage + 1} of {images.length}
+        <div className="absolute inset-x-3 top-3 z-10 flex items-center justify-between">
+          <p
+            aria-live="polite"
+            aria-atomic="true"
+            className="rounded-full bg-slate-950/75 px-3 py-2 text-sm font-medium tabular-nums"
+          >
+            {selectedImage + 1} of {images.length}
           </p>
           <button
             type="button"
+            aria-label="Close"
             onClick={() => dialogRef.current?.close()}
-            className={dialogButtonClass}
+            className={carouselButtonClass}
           >
-            Close <span aria-hidden="true">×</span>
+            <FiX size={26} aria-hidden="true" />
           </button>
         </div>
+        {/* Fit the 4:3 frame to the viewport and clip slides at the photo edges. */}
         <div
           data-swipe-area
+          data-direction={direction}
           {...swipe}
-          className="touch-pan-y touch-pinch-zoom select-none"
+          className={`${styles.track} mx-auto grid h-full max-w-[calc(100dvh*4/3)] grid-cols-1 touch-pan-y touch-pinch-zoom select-none items-center`}
         >
           {previewImages.map((imageUrl) => (
             <GalleryPreview
@@ -147,24 +166,14 @@ const Gallery: React.FC<GalleryProps> = ({
             />
           ))}
         </div>
-        <div className="mt-4 flex justify-between">
-          <button
-            type="button"
-            aria-disabled={selectedImage === 0}
-            onClick={showPrevious}
-            className={dialogButtonClass}
-          >
-            <span aria-hidden="true">←</span> Previous
-          </button>
-          <button
-            type="button"
-            aria-disabled={selectedImage >= images.length - 1}
-            onClick={showNext}
-            className={dialogButtonClass}
-          >
-            Next <span aria-hidden="true">→</span>
-          </button>
-        </div>
+        {images.length > 1 && (
+          <CarouselArrows
+            previousLabel="Previous"
+            nextLabel="Next"
+            onPrevious={showPrevious}
+            onNext={showNext}
+          />
+        )}
       </dialog>
     </section>
   );
@@ -187,7 +196,7 @@ function GalleryPreview({
 
   return (
     <div
-      className={active ? "relative" : "hidden"}
+      className="relative col-start-1 row-start-1"
       aria-hidden={!active}
     >
       {active && status !== "loaded" && thumbnailSrc && (
@@ -201,7 +210,7 @@ function GalleryPreview({
         />
       )}
       <AuctionPhoto
-        sizes="(min-width: 1024px) 992px, calc(100vw - 64px)"
+        sizes="(min-aspect-ratio: 4/3) calc(100dvh * 4 / 3), 100vw"
         src={src}
         alt={active ? alt : ""}
         loading="eager"

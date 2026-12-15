@@ -84,7 +84,7 @@ describe("gallery preview loading", () => {
     expect(previews).toHaveLength(3);
     expect(selected.getAttribute("fetchpriority")).toBe("high");
     expect(selected.getAttribute("loading")).toBe("eager");
-    expect(selected.getAttribute("sizes")).toContain("calc(100vw - 64px)");
+    expect(selected.getAttribute("sizes")).toContain("100vw");
     expect(previews.map((image) => image.getAttribute("src"))).toEqual(imageUrls.slice(0, 3));
     expect(previews.every((image) => image.getAttribute("sizes") === selected.getAttribute("sizes"))).toBe(true);
 
@@ -126,23 +126,32 @@ describe("gallery preview loading", () => {
     expect(dialog.querySelector('img[alt=""]')!.getAttribute("src")).toBe(savedUrl);
   });
 
-  it("updates the live photo counter and keeps focus on the navigation button at the end", () => {
+  it("wraps with the arrows, preserving focus and updating the counter and photo link", () => {
     const { dialog } = setup();
     fireEvent.click(photos()[2]);
-    const counter = within(dialog).getByText("Photo 3 of 4");
+    const counter = within(dialog).getByText("3 of 4");
     const next = within(dialog).getByRole("button", { name: "Next" });
     expect(counter.getAttribute("aria-live")).toBe("polite");
     expect(counter.getAttribute("aria-atomic")).toBe("true");
     next.focus();
 
     fireEvent.click(next);
-    expect(counter.textContent).toBe("Photo 4 of 4");
-    expect(next.getAttribute("aria-disabled")).toBe("true");
-    expect(document.activeElement).toBe(next);
+    expect(counter.textContent).toBe("4 of 4");
     fireEvent.click(next);
-    expect(counter.textContent).toBe("Photo 4 of 4");
+    expect(counter.textContent).toBe("1 of 4");
+    expect(window.location.search).toBe("?photo=1");
+    expect(document.activeElement).toBe(next);
+    expect(dialog.querySelector("[data-swipe-area]")?.getAttribute("data-direction")).toBe("next");
+    expect(Array.from(dialog.querySelectorAll("img"), (img) => img.getAttribute("src"))).toEqual([
+      imageUrls[0], imageUrls[1], imageUrls[3],
+    ]);
     fireEvent.click(within(dialog).getByRole("button", { name: "Previous" }));
-    expect(counter.textContent).toBe("Photo 3 of 4");
+    expect(counter.textContent).toBe("4 of 4");
+    expect(window.location.search).toBe("?photo=4");
+    expect(dialog.querySelector("[data-swipe-area]")?.getAttribute("data-direction")).toBe("previous");
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(window.location.search).toBe("");
   });
 });
 
@@ -154,13 +163,11 @@ describe("gallery keyboard browsing", () => {
     fireEvent.click(photos()[1]);
 
     fireEvent.keyDown(dialog, { key: "ArrowRight" });
-    expect(within(dialog).getByText("Photo 3 of 3")).toBeDefined();
+    expect(within(dialog).getByText("3 of 3")).toBeDefined();
     fireEvent.keyDown(dialog, { key: "ArrowRight" });
-    expect(within(dialog).getByText("Photo 3 of 3")).toBeDefined();
+    expect(within(dialog).getByText("1 of 3")).toBeDefined();
     fireEvent.keyDown(dialog, { key: "ArrowLeft" });
-    fireEvent.keyDown(dialog, { key: "ArrowLeft" });
-    fireEvent.keyDown(dialog, { key: "ArrowLeft" });
-    expect(within(dialog).getByText("Photo 1 of 3")).toBeDefined();
+    expect(within(dialog).getByText("3 of 3")).toBeDefined();
   });
 
   it("moves between photos by swiping the preview, ignoring short and mostly vertical swipes", () => {
@@ -175,24 +182,40 @@ describe("gallery keyboard browsing", () => {
     };
 
     swipe([300, 200], [100, 210]);
-    expect(within(dialog).getByText("Photo 3 of 3")).toBeDefined();
+    expect(within(dialog).getByText("3 of 3")).toBeDefined();
     swipe([300, 200], [100, 200]);
-    expect(within(dialog).getByText("Photo 3 of 3")).toBeDefined();
+    expect(within(dialog).getByText("1 of 3")).toBeDefined();
 
     swipe([100, 200], [300, 190]);
-    expect(within(dialog).getByText("Photo 2 of 3")).toBeDefined();
+    expect(within(dialog).getByText("3 of 3")).toBeDefined();
+
+    swipe([100, 200], [300, 190]);
+    expect(within(dialog).getByText("2 of 3")).toBeDefined();
 
     swipe([100, 200], [130, 200]);
     swipe([100, 100], [180, 400]);
-    expect(within(dialog).getByText("Photo 2 of 3")).toBeDefined();
+    expect(within(dialog).getByText("2 of 3")).toBeDefined();
   });
 
-  it("keeps the close and arrow glyphs out of button names", () => {
+  it("gives the icon-only controls accessible names", () => {
+    render(<Gallery initialImages={[savedUrl, uploadedUrl]} />);
+    const dialog = document.querySelector("dialog")!;
+    dialog.showModal = vi.fn(() => dialog.setAttribute("open", ""));
+    fireEvent.click(photos()[0]);
+    for (const name of ["Close", "Previous", "Next"]) {
+      const button = within(dialog).getByRole("button", { name });
+      expect(button.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+    }
+  });
+
+  it("only offers Close when the Listing has one photo", () => {
     render(<Gallery initialImages={[savedUrl]} />);
     const dialog = document.querySelector("dialog")!;
-    for (const glyph of ["×", "←", "→"]) {
-      expect(within(dialog).getByText(glyph).getAttribute("aria-hidden")).toBe("true");
-    }
+    dialog.showModal = vi.fn(() => dialog.setAttribute("open", ""));
+    fireEvent.click(photos()[0]);
+    expect(within(dialog).getAllByRole("button")).toEqual([within(dialog).getByRole("button", { name: "Close" })]);
+    fireEvent.keyDown(dialog, { key: "ArrowLeft" });
+    expect(within(dialog).getByText("1 of 1")).toBeDefined();
   });
 });
 
