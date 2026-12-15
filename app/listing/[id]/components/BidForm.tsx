@@ -15,31 +15,10 @@ import Link from "next/link";
 import { EXTENSION_WINDOW_MS } from "@/domain/auction/auction-lifecycle";
 import { awaitingRetry, uncertainWriteMessage, useClientWrite } from "@/app/hooks/client-write";
 import UncertainWriteActions from "@/app/hooks/UncertainWriteActions";
+import AuctionInput from "./AuctionInput";
+import { parseBidAmount } from "./bid-input";
 
 const extensionMinutes = EXTENSION_WINDOW_MS / 60_000;
-
-function parseBidAmount(text: string) {
-  return /^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(text) ? Number(text.replaceAll(",", "")) : NaN;
-}
-
-function formatBidInput(input: HTMLInputElement, event: InputEvent) {
-  const { value, selectionStart } = input;
-  // A digit edit can move existing separators. Never reinterpret malformed pasted amounts.
-  const editingDigits = event.inputType?.startsWith("delete") || /^\d+$/.test(event.data ?? "");
-  const amount = parseBidAmount(editingDigits ? value.replaceAll(",", "") : value);
-  if (!Number.isSafeInteger(amount) || selectionStart === null) return;
-
-  const formatted = formatAmount(amount);
-  if (formatted === value) return;
-  const digitsBefore = value.slice(0, selectionStart).replaceAll(",", "").length;
-  let caret = 0;
-  for (let digits = 0; digits < digitsBefore && caret < formatted.length; caret++) {
-    if (formatted[caret] !== ",") digits++;
-  }
-  if (formatted[caret] === "," && event.inputType === "deleteContentForward") caret++;
-  input.value = formatted;
-  input.setSelectionRange(caret, caret);
-}
 
 const primaryButton = "rounded-lg bg-amber-400 px-5 py-3 text-sm font-bold text-slate-950 hover:bg-amber-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 disabled:cursor-not-allowed disabled:opacity-50";
 
@@ -135,22 +114,17 @@ export default function BidForm({ emailVerified = false }: { emailVerified?: boo
           setReview({ amount: parseBidAmount(bidAmount), minimumBid });
         })(event);
       }}>
-        <label htmlFor="bidAmount" className="block text-sm font-semibold text-slate-950">Your bid amount in dollars</label>
+        <label htmlFor="bidAmount" className="mb-2 block text-sm font-semibold text-slate-950">Your Bid</label>
         {minimumBid !== null && (
-          <p id="bid-minimum" className="mb-2 mt-1 text-sm text-slate-600">{`Minimum next bid: ${formatPrice(minimumBid)}`}</p>
+          <span id="bid-minimum" className="sr-only">Minimum bid of {formatPrice(minimumBid)}</span>
         )}
         <div className="flex flex-col gap-2 sm:flex-row">
-          <input
-            id="bidAmount" type="text" inputMode="numeric" autoComplete="off"
-            placeholder={canBid ? `e.g. ${formatAmount(minimumBid)}…` : undefined}
-            aria-invalid={!!errors.bidAmount} aria-describedby={[minimumBid !== null && "bid-minimum", errors.bidAmount && "bid-error"].filter(Boolean).join(" ") || undefined}
-            {...bidAmountField}
-            onChange={(event) => {
-              formatBidInput(event.currentTarget, event.nativeEvent as InputEvent);
-              void bidAmountField.onChange(event);
-            }}
+          <AuctionInput
+            field={bidAmountField}
+            placeholder={canBid ? formatAmount(minimumBid) : undefined}
+            invalid={!!errors.bidAmount}
+            describedBy={[canBid && "bid-minimum", errors.bidAmount && "bid-error"].filter(Boolean).join(" ") || undefined}
             disabled={!canBid || !emailVerified || review !== null || isLoading}
-            className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-3 font-semibold text-slate-950 focus:border-amber-500 focus:ring-amber-500 disabled:bg-slate-100 disabled:text-slate-500"
           />
           <button type="submit" disabled={!canBid || !emailVerified || review !== null || isLoading} className={primaryButton}>Review Bid</button>
         </div>
