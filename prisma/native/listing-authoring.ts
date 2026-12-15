@@ -68,7 +68,7 @@ const authoredFields = [
   "bidIncrement",
 ] as const satisfies readonly ListingField[];
 const projection = listingProjection(authoredFields);
-const queuedFields = ["year", "make", "model", "createdAt", "reviewStatus", "reviewNote"] as const satisfies readonly ListingField[];
+const queuedFields = ["year", "make", "model", "coverImage", "images", "createdAt", "reviewStatus", "reviewNote"] as const satisfies readonly ListingField[];
 const listing = (document: Document) => decodeListing(document, authoredFields);
 /** A Listing as its seller and administrators load it. */
 export type AuthoredListing = ReturnType<typeof listing>;
@@ -202,12 +202,8 @@ export function listingAuthoringRepository(
             { $limit: 21 },
             {
               $project: {
-                year: 1,
-                make: 1,
-                model: 1,
-                createdAt: 1,
-                reviewStatus: 1,
-                reviewNote: 1,
+                ...listingProjection(queuedFields),
+                images: { $slice: ["$images", 1] },
                 userId: 1,
               },
             },

@@ -17,13 +17,14 @@ export default function Loading() {
       </div>
       <ul className="mt-6 divide-y rounded-2xl border border-slate-200 bg-white">
         {Array.from({ length: 4 }, (_, index) => (
-          <li key={index} className="flex flex-wrap items-center justify-between gap-4 p-5">
-            <div>
+          <li key={index} className="grid grid-cols-[auto_1fr] items-center gap-3 p-4 sm:grid-cols-[auto_1fr_auto] sm:gap-4 sm:p-5">
+            <Bone className="aspect-auction w-20 self-start rounded-lg sm:w-24" />
+            <div className="min-w-0">
               <Line className="h-4"><Bone className="h-3 w-24 bg-amber-100" /></Line>
               <Line className="mt-1 h-6"><Bone className="h-4 w-48" /></Line>
               <Line className="mt-1"><Bone className="h-4 w-56 max-w-full bg-slate-100" /></Line>
             </div>
-            <span className="rounded-lg bg-slate-950 px-4 py-2 text-sm font-bold text-white">Review Listing <span aria-hidden="true">→</span></span>
+            <span className="col-span-2 rounded-lg bg-slate-950 px-4 py-2 text-center text-sm font-bold text-white sm:col-span-1">Review Listing <span aria-hidden="true">→</span></span>
           </li>
         ))}
       </ul>

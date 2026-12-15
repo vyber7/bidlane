@@ -1162,11 +1162,15 @@ describe.skipIf(!url)(
             )
           ).id,
         );
+      const cover = "https://res.cloudinary.com/demo/image/upload/cover.jpg";
       await connection.database
         .collection("Listing")
         .updateOne(
           { _id: new ObjectId(ids[0]) },
-          { $unset: { status: "", reviewStatus: "" } },
+          {
+            $unset: { status: "", reviewStatus: "" },
+            $set: { coverImage: cover, images: [image, cover] },
+          },
         );
       await connection.database
         .collection("Listing")
@@ -1187,6 +1191,7 @@ describe.skipIf(!url)(
       expect(first.listings.map((item) => item.id)).toEqual(ids.slice(0, 20));
       expect(first.hasMore).toBe(true);
       expect(first.listings[0].user).toEqual({ name: "Seller" });
+      expect(first.listings[0]).toMatchObject({ coverImage: cover, images: [image] });
       expect(
         (await reviewQueue(2)).listings.map((item) => item.id),
       ).toEqual(ids.slice(20));

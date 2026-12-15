@@ -1,5 +1,6 @@
 import { listingTitle } from "@/domain/listing/listing-display";
 import type { Metadata } from "next";
+import AuctionPhoto from "@/app/components/AuctionPhoto";
 import LocalTime from "@/app/components/LocalTime";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -27,9 +28,17 @@ export default async function ReviewQueue({ searchParams }: { searchParams: Prom
     <p className="mt-3 text-sm text-slate-600">Review upcoming listings before buyers can see them or bidding can open. Oldest submissions appear first.</p>
     <nav aria-label="Review filters" className="mt-6 flex flex-wrap gap-2">{Object.entries(reviewLabels).map(([status, label]) => <Link key={status} href={`/admin/listings?review=${status}`} aria-current={filter === status ? "page" : undefined} className={`rounded-full border px-4 py-2 text-sm font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 ${filter === status ? "bg-slate-950 text-white" : "bg-white text-slate-700 hover:border-slate-400 hover:text-slate-950"}`}>{label}</Link>)}</nav>
     {result.listings.length ? <ul className="mt-6 divide-y rounded-2xl border border-slate-200 bg-white">
-      {result.listings.map((listing) => <li key={listing.id} className="flex flex-wrap items-center justify-between gap-4 p-5">
-        <div><p className="text-xs font-bold text-amber-800">{reviewLabel(listing)}</p><h2 className="mt-1 font-bold">{listingTitle(listing)}</h2><p className="mt-1 text-sm text-slate-600">{listing.user.name || "Seller"} · Submitted <LocalTime date={listing.createdAt} format="date" /></p>{listing.reviewNote && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-slate-600">{listing.reviewNote}</p>}</div>
-        <Link href={`/admin/listings/${listing.id}`} className="rounded-lg bg-slate-950 px-4 py-2 text-sm font-bold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950">Review Listing <span aria-hidden="true">→</span></Link>
+      {result.listings.map((listing) => <li key={listing.id} className="grid grid-cols-[auto_1fr] items-center gap-3 p-4 sm:grid-cols-[auto_1fr_auto] sm:gap-4 sm:p-5">
+        <div className="w-20 self-start sm:w-24">
+          <AuctionPhoto src={listing.coverImage || listing.images[0]} alt="" sizes="(min-width: 640px) 96px, 80px" className="rounded-lg" />
+        </div>
+        <div className="min-w-0 break-words">
+          <p className="text-xs font-bold text-amber-800">{reviewLabel(listing)}</p>
+          <h2 className="mt-1 font-bold">{listingTitle(listing)}</h2>
+          <p className="mt-1 text-sm text-slate-600">{listing.user.name || "Seller"} · Submitted <LocalTime date={listing.createdAt} format="date" className="whitespace-nowrap" /></p>
+          {listing.reviewNote && <p className="mt-2 whitespace-pre-wrap text-sm text-slate-600">{listing.reviewNote}</p>}
+        </div>
+        <Link href={`/admin/listings/${listing.id}`} className="col-span-2 rounded-lg bg-slate-950 px-4 py-2 text-center text-sm font-bold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 sm:col-span-1">Review Listing <span aria-hidden="true">→</span></Link>
       </li>)}
     </ul> : <p className="mt-6 text-sm text-slate-600">No listings in this review category.</p>}
     <nav aria-label="Review pages" className="mt-6 flex gap-5 text-sm font-bold">
