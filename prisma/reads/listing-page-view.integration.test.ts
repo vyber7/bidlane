@@ -81,7 +81,7 @@ describe.skipIf(!url)("the Listing page view", () => {
   }, 30_000);
 
   beforeEach(async () => {
-    for (const name of ["Listing", "Bid", "Comment", "User"])
+    for (const name of ["Listing", "ListingDraft", "Bid", "Comment", "User"])
       await connection.database.collection(name).deleteMany({});
     await connection.database.collection("User").insertMany([
       { _id: new ObjectId(sellerId), name: "Sam Seller", email: "seller@example.com", emailVerified: new Date(now - hour) },
@@ -122,6 +122,18 @@ describe.skipIf(!url)("the Listing page view", () => {
   async function viewAs(viewer: ViewerName, phase: Phase, reviewStatus: ReviewState, overrides?: Partial<Listing>) {
     return getListingPageView(await store(phase, reviewStatus, overrides), viewers[viewer], now);
   }
+
+  it("keeps the successor of an Unsold Auction private to its seller", async () => {
+    const id = await store("unsold", "APPROVED");
+    const draft = new ObjectId();
+    await connection.database.collection("ListingDraft").insertOne({
+      _id: draft, relistedFromId: new ObjectId(id), userId: new ObjectId(sellerId), deletedAt: null, publishedListingId: null,
+    });
+    expect((await getListingPageView(id, viewers.seller, now))?.relisting).toEqual({ draftId: draft.toHexString(), publishedListingId: null });
+    for (const viewer of [null, viewers.administrator, viewers["winning buyer"]]) {
+      expect((await getListingPageView(id, viewer, now))?.relisting).toBeUndefined();
+    }
+  });
 
   async function bid(listingId: string, amount: number, createdAt: Date) {
     await connection.database.collection("Bid").insertOne({

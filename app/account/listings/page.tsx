@@ -8,6 +8,7 @@ import { getReadRepositories } from "@/server/platform/read-repositories";
 import { toSellerListing } from "@/domain/listing/listing-codec";
 import { reviewLabel } from "@/domain/listing/listing-review-rules";
 import { listingTitle } from "@/domain/listing/listing-display";
+import { canRelist } from "@/domain/listing/listing-capabilities";
 
 const MyListings = async () => {
   const currentUser = await getAccountUser();
@@ -18,6 +19,8 @@ const MyListings = async () => {
     getNativeRepositories().engagement.watchlist(currentUser.id),
     getNativeRepositories().drafts.list(currentUser.id),
   ]);
+  const unsoldIds = uploaded.filter((listing) => canRelist(listing, currentUser.id)).map(({ id }) => id);
+  const relistings = unsoldIds.length ? await getNativeRepositories().drafts.relistings(currentUser.id, unsoldIds) : null;
 
   return (
     <div>
@@ -26,7 +29,11 @@ const MyListings = async () => {
         return { id: saved.id, revision: saved.revision, title: listingTitle(saved.payload.details), photoCount: saved.payload.images.length, updatedAt: saved.updatedAt };
       })} />
       <ListingsDashboard
-        uploaded={uploaded.map((listing) => ({ ...toSellerListing(listing, currentUser), reviewLabel: reviewLabel(listing) }))}
+        uploaded={uploaded.map((listing) => ({
+          ...toSellerListing(listing, currentUser),
+          reviewLabel: reviewLabel(listing),
+          relisting: relistings?.get(listing.id),
+        }))}
         initialWatching={watching}
         currentUserId={currentUser.id}
       />

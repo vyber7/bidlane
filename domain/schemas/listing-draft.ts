@@ -33,6 +33,7 @@ export const updateDraftSchema = createDraftSchema.omit({ id: true }).extend({ r
 // Strict: Submission takes only the saved Draft, never listing data sent with it.
 export const submitDraftSchema = z.strictObject({ draftId: listingIdSchema, revision: draftRevisionSchema });
 export type DraftPayload = z.output<typeof draftPayloadSchema>;
+export type Relisting = { draftId: string; publishedListingId: string | null };
 export type ListingDraftDTO = {
   id: string;
   revision: number;

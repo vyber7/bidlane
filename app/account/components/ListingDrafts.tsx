@@ -3,6 +3,7 @@
 import LocalTime from "@/app/components/LocalTime";
 import { api, getApiErrorMessage } from "@/app/hooks/api-client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { FiLoader } from "react-icons/fi";
 import { formatAmount, formatCount } from "@/domain/utils/format";
@@ -12,6 +13,7 @@ export type DraftSummary = { id: string; revision: number; title: string; photoC
 const focusRing = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900";
 
 export default function ListingDrafts({ drafts: initialDrafts }: { drafts: DraftSummary[] }) {
+  const router = useRouter();
   const [removed, setRemoved] = useState<ReadonlySet<string>>(() => new Set());
   const drafts = initialDrafts.filter((draft) => !removed.has(draft.id));
   const [selected, setSelected] = useState<DraftSummary | null>(null);
@@ -59,6 +61,7 @@ export default function ListingDrafts({ drafts: initialDrafts }: { drafts: Draft
       setRemoved((current) => new Set(current).add(selected.id));
       closeConfirmation(true);
       setNotice("Draft deleted.");
+      router.refresh();
     } catch (failure) {
       setError(getApiErrorMessage(failure, "Could not delete this draft."));
     } finally {

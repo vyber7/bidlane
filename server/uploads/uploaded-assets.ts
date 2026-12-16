@@ -1,3 +1,4 @@
+import type { VehicleRecord } from "@/domain/schemas/vehicle-trust";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
 import type { UploadKind } from "@/domain/uploads/upload-policy";
 
@@ -48,4 +49,26 @@ export async function checkListingAssets(userId: string, media: { images: readon
   const photos = await checkOwnedAssets({ userId, kind: "PHOTO", urls: media.images, existingUrls: existing?.images, listingId: existing?.listingId });
   if (!photos.ok) return photos;
   return checkOwnedAssets({ userId, kind: "RECORD", urls: recordUrls(media.vehicleRecords), existingUrls: recordUrls(existing?.vehicleRecords), listingId: existing?.listingId });
+}
+
+/** Only registered uploads on the seller's source Listing can follow it into a new Draft. */
+export async function relistingMedia(userId: string, listingId: string, images: string[], records: VehicleRecord[]) {
+  const cloud = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME?.trim();
+  if (!cloud && (images.length || records.length)) return { ok: false, reason: "uploads-unavailable" } as const;
+
+  async function registered(kind: UploadKind, candidates: string[]) {
+    const urls = candidates.filter((url) => cloud && isOwnCloudUrl(url, cloud));
+    if (!urls.length) return new Set<string>();
+    const owned = await getNativeRepositories().assets.findOwned({ userId, listingId, kind, urls });
+    return new Set(owned.map(({ url }) => url));
+  }
+  const [photos, documents] = await Promise.all([
+    registered("PHOTO", images),
+    registered("RECORD", recordUrls(records)),
+  ]);
+  return {
+    ok: true,
+    images: images.filter((url) => photos.has(url)),
+    vehicleRecords: records.filter(({ url }) => documents.has(url)),
+  } as const;
 }

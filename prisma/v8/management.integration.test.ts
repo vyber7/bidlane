@@ -198,6 +198,17 @@ describe.skipIf(!suppliedUrl)(
         await connection.database.command({ collMod: name, validator: { $jsonSchema: jsonSchema }, validationLevel: "strict", validationAction: "error" });
       };
 
+      it("allows a relisting source without rewriting older Drafts", async () => {
+        expect((await manageDatabase("apply", connection.database, url)).applied).toBe(true);
+        const previous = contractValidator("ListingDraft");
+        delete previous.jsonSchema.properties.relistedFromId;
+        await installValidator("ListingDraft", previous.jsonSchema);
+        const before = await fingerprint(connection.database, ["ListingDraft"]);
+        expect((await manageDatabase("apply", connection.database, url)).applied).toBe(true);
+        expect(await liveValidator("ListingDraft")).toEqual({ $jsonSchema: contractValidator("ListingDraft").jsonSchema });
+        expect(await fingerprint(connection.database, ["ListingDraft"])).toEqual(before);
+      }, 120_000);
+
       it("adopts completion reminders without backfilling historical sales or notifications", async () => {
         const names = ["Listing", "Notification", "User"];
         await connection.database.collection("Listing").updateMany({}, { $unset: { completionReminderDueAt: "", completionReminderClaimedFor: "" } });

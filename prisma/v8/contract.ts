@@ -386,6 +386,7 @@ const ListingDraft = model("ListingDraft", {
     payload: field.scalar(type.Json()),
     revision: field.scalar(type.Int64Number()),
     lastSaveKey: field.scalar(type.String()),
+    relistedFromId: field.scalar(type.ObjectId()).optional(),
     publishedListingId: field.scalar(type.ObjectId()).optional(),
     deletedAt: field.scalar(type.DateTime()).optional(),
     createdAt: field.scalar(type.DateTime()).onCreate(gen.now()),
@@ -399,6 +400,14 @@ const ListingDraft = model("ListingDraft", {
       { userId: 1, deletedAt: 1, publishedListingId: 1, updatedAt: 1 },
       {
         name: "ListingDraft_userId_deletedAt_publishedListingId_updatedAt_idx",
+      },
+    ),
+    index(
+      { relistedFromId: 1 },
+      {
+        name: "ListingDraft_relistedFromId_key",
+        unique: true,
+        partialFilterExpression: { relistedFromId: { $exists: true } },
       },
     ),
   ],

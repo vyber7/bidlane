@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ remove: vi.fn() }));
+const mocks = vi.hoisted(() => ({ remove: vi.fn(), refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
 vi.mock("@/app/hooks/api-client", async (importOriginal) => { const actual = await importOriginal<typeof import("@/app/hooks/api-client")>(); return { ...actual, api: { ...actual.api, delete: mocks.remove } }; });
 import ListingDrafts from "./ListingDrafts";
 import { ApiRequestError } from "@/app/hooks/api-client";
@@ -33,6 +34,7 @@ describe("saved draft management", () => {
     expect(mocks.remove).toHaveBeenCalledWith("/api/listing-drafts/draft-one", { revision: 3 }); expect(screen.queryByText(draft.title)).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole("link", { name: "Start a New Draft" }));
     expect(screen.getByRole("status").textContent).toBe("Draft deleted.");
+    expect(mocks.refresh).toHaveBeenCalledOnce();
   });
   it("focuses Cancel first and returns focus when Escape dismisses the dialog", () => {
     render(<ListingDrafts drafts={[draft]} />);

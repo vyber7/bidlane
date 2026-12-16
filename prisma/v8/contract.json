@@ -1372,6 +1372,13 @@
                   "kind": "scalar"
                 }
               },
+              "relistedFromId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/objectId@1",
+                  "kind": "scalar"
+                }
+              },
               "revision": {
                 "nullable": false,
                 "type": {
@@ -1432,6 +1439,9 @@
                 },
                 "publishedListingId": {
                   "field": "publishedListingId"
+                },
+                "relistedFromId": {
+                  "field": "relistedFromId"
                 },
                 "revision": {
                   "field": "revision"
@@ -2984,6 +2994,22 @@
                   ],
                   "kind": "mongo-index",
                   "name": "ListingDraft_userId_deletedAt_publishedListingId_updatedAt_idx"
+                },
+                {
+                  "keys": [
+                    {
+                      "direction": 1,
+                      "field": "relistedFromId"
+                    }
+                  ],
+                  "kind": "mongo-index",
+                  "name": "ListingDraft_relistedFromId_key",
+                  "partialFilterExpression": {
+                    "relistedFromId": {
+                      "$exists": true
+                    }
+                  },
+                  "unique": true
                 }
               ],
               "kind": "mongo-collection",
@@ -3020,6 +3046,12 @@
                       ]
                     },
                     "publishedListingId": {
+                      "bsonType": [
+                        "null",
+                        "objectId"
+                      ]
+                    },
+                    "relistedFromId": {
                       "bsonType": [
                         "null",
                         "objectId"
@@ -3563,7 +3595,7 @@
         "kind": "mongo-database"
       }
     },
-    "storageHash": "f975299e00271bb123333561a5c0c3a485e999345f935e75fa51c861ef79c37d"
+    "storageHash": "32cc4da7a84383d92ea770cce06bdc4af7b9d20a4f4d8d1197189d3c1a0d956a"
   },
   "execution": {
     "executionHash": "cae9bf47fa46800937a10e07ab2b7ad0c63254bebba7fc85b4557c02a75d1df4",

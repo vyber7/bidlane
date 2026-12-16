@@ -78,6 +78,11 @@ export function canViewListing(listing: Pick<DecodedListing, "userId" | "status"
 
 type TransactionListing = Pick<DecodedListing, "userId" | "status" | "result" | "highestBidderId">;
 
+/** Both no bids and a missed Reserve must have a recorded Unsold Result. */
+export function canRelist(listing: Pick<DecodedListing, "userId" | "status" | "result">, viewerId?: string | null) {
+  return viewerId === listing.userId && listing.status === "ENDED" && listing.result === "RESERVE_NOT_MET";
+}
+
 /**
  * Who may complete the transaction on a Sold Auction: its buyer, and its seller
  * when there is a buyer who is not the seller. Narrower than

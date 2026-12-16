@@ -73,6 +73,9 @@ _Avoid_: Listing (before Submission), unpublished listing
 Handing in a Draft, which creates the Listing and sends it to Review. A Draft can be submitted once.
 _Avoid_: Publishing (the Listing is not public until Approval)
 
+**Relisting**:
+Starting a private Draft from the seller’s own Unsold Auction. Submission creates a separate Listing for Review. The original Auction keeps its Result and bids.
+
 **Review**:
 An administrator's check of a submitted Listing, ending in Approval or Changes requested.
 _Avoid_: Moderation

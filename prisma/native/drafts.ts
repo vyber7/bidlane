@@ -1,5 +1,5 @@
 import { Long, ObjectId, type ClientSession, type Db } from "mongodb";
-import type { DraftPayload } from "@/domain/schemas/listing-draft";
+import type { DraftPayload, Relisting } from "@/domain/schemas/listing-draft";
 
 type DraftDocument = {
   _id: ObjectId;
@@ -7,6 +7,7 @@ type DraftDocument = {
   payload: unknown;
   revision?: Long | number | null;
   lastSaveKey: string;
+  relistedFromId?: ObjectId;
   publishedListingId?: ObjectId | null;
   deletedAt?: Date | null;
   createdAt: Date;
@@ -33,6 +34,7 @@ function draft(document: DraftDocument) {
     payload: document.payload,
     revision,
     lastSaveKey: document.lastSaveKey,
+    relistedFromId: document.relistedFromId?.toHexString(),
     publishedListingId: document.publishedListingId?.toHexString() ?? null,
     deletedAt: document.deletedAt ?? null,
     createdAt: document.createdAt,
@@ -58,6 +60,23 @@ export function draftRepository(database: Db, session?: ClientSession) {
     publishedListingId: explicitNull,
   });
   return {
+    /** A submitted Draft keeps its source so later clicks find the new Listing. */
+    async relistings(userId: string, listingIds: string[]) {
+      const result = new Map<string, Relisting>();
+      if (!listingIds.length) return result;
+      const cursor = collection.find({
+        userId: new ObjectId(userId),
+        relistedFromId: { $in: listingIds.map((id) => new ObjectId(id)) },
+        deletedAt: explicitNull,
+      }, { ...options, projection: { relistedFromId: 1, publishedListingId: 1 } });
+      for await (const row of cursor) {
+        result.set(row.relistedFromId!.toHexString(), {
+          draftId: row._id.toHexString(),
+          publishedListingId: row.publishedListingId?.toHexString() ?? null,
+        });
+      }
+      return result;
+    },
     async find(id: string) {
       if (!ObjectId.isValid(id)) return null;
       const document = await collection.findOne(
@@ -95,6 +114,7 @@ export function draftRepository(database: Db, session?: ClientSession) {
         userId: string;
         payload: DraftPayload;
         lastSaveKey: string;
+        relistedFromId?: string;
       },
       now: Date,
     ) {
@@ -111,6 +131,7 @@ export function draftRepository(database: Db, session?: ClientSession) {
         payload: data.payload,
         revision: Long.ONE,
         lastSaveKey: data.lastSaveKey,
+        ...(data.relistedFromId && { relistedFromId: new ObjectId(data.relistedFromId) }),
         publishedListingId: null,
         deletedAt: null,
         createdAt: now,
@@ -151,6 +172,8 @@ export function draftRepository(database: Db, session?: ClientSession) {
         writable(id, userId, revision),
         {
           $set: { deletedAt: now, updatedAt: now, payload: emptyPayload },
+          // Free the source for a fresh Draft while retaining the deleted ID.
+          $unset: { relistedFromId: "" },
           $inc: { revision: Long.ONE },
         },
         options,

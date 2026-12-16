@@ -10,6 +10,12 @@ export const nativeIndexes = {
   ],
   ListingDraft: [
     {
+      key: { relistedFromId: 1 },
+      name: "ListingDraft_relistedFromId_key",
+      unique: true,
+      partialFilterExpression: { relistedFromId: { $exists: true } },
+    },
+    {
       key: { userId: 1, deletedAt: 1, publishedListingId: 1, updatedAt: 1 },
       name: "ListingDraft_userId_deletedAt_publishedListingId_updatedAt_idx",
     },

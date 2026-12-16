@@ -102,7 +102,7 @@ const storedFields = {
     json: "payload",
     int64Number: "revision",
     string: "lastSaveKey",
-    "objectId?": "publishedListingId",
+    "objectId?": "publishedListingId relistedFromId",
     "date?": "deletedAt",
     date: "createdAt updatedAt",
   },
@@ -199,6 +199,13 @@ describe("Prisma 8 storage compatibility", () => {
   });
 
   it("preserves existing unique index names and keys used for authentication and idempotency", () => {
+    expect(collections.ListingDraft.indexes).toContainEqual({
+      kind: "mongo-index",
+      name: "ListingDraft_relistedFromId_key",
+      unique: true,
+      partialFilterExpression: { relistedFromId: { $exists: true } },
+      keys: [{ field: "relistedFromId", direction: 1 }],
+    });
     expect(collections.Account.indexes).toContainEqual({
       kind: "mongo-index",
       name: "Account_provider_providerAccountId_key",

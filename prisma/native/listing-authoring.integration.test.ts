@@ -56,6 +56,7 @@ import {
 } from "@/domain/schemas/listing-draft";
 import { listingSchema } from "@/domain/schemas/listing";
 import { POST as submit } from "@/app/api/new-listing/route";
+import { POST as relist } from "@/app/api/listing/[id]/relist/route";
 import { POST as review } from "@/app/api/admin/listings/[id]/review/route";
 import { PATCH as correction } from "@/app/api/listing/[id]/route";
 import { GET as gallery } from "@/app/api/cloudinary-images/route";
@@ -330,6 +331,94 @@ describe.skipIf(!url)(
       expect(await repositories.notifications.list(seller.id, true, null)).toContainEqual(
         expect.objectContaining({ title: "Your auction schedule was cancelled" }),
       );
+    });
+
+    const openRelisting = (id: string, actor: AuthUser | null = seller) =>
+      asUser(actor, () => relist(request({}), context(id)));
+
+    it("opens one private Draft, preserves edits on retry and submits a fresh Listing for Review", async () => {
+      const { id } = await repositories.listingAuthoring.create(seller.id, validated(), new Date());
+      const listings = connection.database.collection("Listing");
+      const original = { _id: new ObjectId(id) };
+      const cover = image.replace("car.jpg", "cover.jpg");
+      const receipt = image.replace("car.jpg", "service.pdf");
+      for (const [url, kind, format] of [[cover, "PHOTO", "jpg"], [receipt, "RECORD", "pdf"]] as const) {
+        await repositories.assets.register({ id: url, userId: seller.id, listingId: id, kind, url, bytes: 1024, format });
+      }
+      const records = [{ label: "Service", url: receipt }];
+      await listings.updateOne(original, { $set: {
+        status: "ENDED", result: "RESERVE_NOT_MET", reviewStatus: "APPROVED", reviewRevision: Long.ONE,
+        currentBid: Long.fromNumber(9000), reservePrice: Long.fromNumber(10000), highestBidderId: new ObjectId(other.id),
+        images: [image, cover], coverImage: cover, vehicleRecords: records, vin: "TEST-123",
+        watchersIds: [new ObjectId(other.id)], biddersIds: [new ObjectId(other.id)],
+      } });
+      const before = await listings.findOne(original);
+      const bid = { listingId: original._id, userId: new ObjectId(other.id), amount: Long.fromNumber(9000) };
+      await connection.database.collection("Bid").insertOne(bid);
+
+      const responses = await Promise.all([openRelisting(id), openRelisting(id)]);
+      expect(responses.map(({ status }) => status)).toEqual([200, 200]);
+      const [{ draftId, mediaSkipped }, retry] = await Promise.all(responses.map((response) => response.json()));
+      expect(retry.draftId).toBe(draftId);
+      expect(mediaSkipped).toBe(false);
+      const drafts = await repositories.drafts.list(seller.id);
+      expect(drafts).toHaveLength(1);
+      const payload = serializeDraft(drafts[0]).payload;
+      expect(payload).toEqual({
+        ...complete, details: { ...complete.details, reservePrice: "10000", vin: "TEST-123" },
+        images: [cover, image], vehicleRecords: records,
+      });
+      expect(await repositories.drafts.owned(draftId, other.id)).toBeNull();
+      expect(await listings.countDocuments()).toBe(1);
+      payload.details.reservePrice = "";
+      payload.details.miles = "1500";
+      expect(await updateDraft(seller.id, draftId, { revision: 1, saveKey: randomUUID(), payload })).toMatchObject({ ok: true });
+      expect(await (await openRelisting(id)).json()).toMatchObject({ draftId });
+      const submission = await submitDraft(seller, draftId, 2);
+      if (!submission.ok) throw new Error(submission.reason);
+      const newId = submission.listingId;
+      expect(newId).not.toBe(id);
+      expect(await listings.findOne({ _id: new ObjectId(newId) })).toMatchObject({
+        status: "UPCOMING", reviewStatus: "PENDING", reviewRevision: 0, reviewNote: null,
+        reservePrice: null, miles: 1500, images: [cover, image], coverImage: cover, vehicleRecords: records,
+        result: null, currentBid: null, highestBidderId: null, startingBid: null, bidIncrement: null,
+        auctionStartsAt: null, auctionEndsAt: null, watchersIds: [], biddersIds: [], commentsIds: [],
+      });
+      expect(await (await openRelisting(id)).json()).toMatchObject({ draftId, publishedListingId: newId });
+      expect(await repositories.drafts.list(seller.id)).toEqual([]);
+      expect(await listings.findOne(original)).toEqual(before);
+      expect(await connection.database.collection("Bid").find().toArray()).toEqual([{ ...bid, amount: 9000 }]);
+      expect((await decide(newId)).status).toBe(200);
+    });
+
+    it("allows a fresh attempt after deletion and skips unregistered media on a no-bid Auction", async () => {
+      const { id } = await repositories.listingAuthoring.create(seller.id, validated(), new Date());
+      await connection.database.collection("Listing").updateOne({ _id: new ObjectId(id) }, { $set: {
+        status: "ENDED", result: "RESERVE_NOT_MET", images: [image, image.replace("car", "legacy")],
+        vehicleRecords: [{ label: "Wrong purpose", url: image }],
+      } });
+      const { draftId, mediaSkipped } = await (await openRelisting(id)).json();
+      expect(mediaSkipped).toBe(true);
+      expect((await repositories.drafts.owned(draftId, seller.id))?.payload).toEqual(complete);
+      expect(await deleteDraft(seller.id, draftId, 1)).toEqual({ ok: true });
+      const next = await (await openRelisting(id)).json();
+      expect(next.draftId).not.toBe(draftId);
+      expect(await repositories.drafts.owned(draftId, seller.id)).toBeNull();
+      expect(await repositories.drafts.list(seller.id)).toHaveLength(1);
+    });
+
+    it("only accepts the owner of a finalized Unsold Auction and takes no client vehicle data", async () => {
+      const { id } = await repositories.listingAuthoring.create(seller.id, validated(), new Date());
+      expect((await openRelisting(id, null)).status).toBe(401);
+      expect((await openRelisting("bad")).status).toBe(400);
+      expect((await openRelisting(new ObjectId().toHexString())).status).toBe(404);
+      for (const [status, result] of [["UPCOMING", null], ["LIVE", null], ["ENDED", null], ["ENDED", "SOLD"], ["ENDED", "RESERVE_NOT_MET"]]) {
+        await connection.database.collection("Listing").updateOne({ _id: new ObjectId(id) }, { $set: { status, result } });
+        if (result !== "RESERVE_NOT_MET") expect((await openRelisting(id)).status).toBe(404);
+      }
+      for (const actor of [other, admin]) expect((await openRelisting(id, actor)).status).toBe(404);
+      expect((await asUser(seller, () => relist(request({ images: [image] }), context(id)))).status).toBe(400);
+      expect(await connection.database.collection("ListingDraft").countDocuments()).toBe(0);
     });
 
     it("persists incomplete drafts with BSON defaults and returns an explicit owner-free DTO", async () => {

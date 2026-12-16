@@ -202,6 +202,7 @@ const Listing = async (props: Params) => {
               />
               <VehicleRecords records={listing.vehicleRecords} />
               <Bids
+                relisting={view.relisting}
                 sellerName={seller?.name}
                 emailVerified={Boolean(viewer?.emailVerified)}
               />
