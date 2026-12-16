@@ -10,13 +10,17 @@ import {
 } from "@/domain/utils/format";
 import { useAuctionView } from "@/app/context/AuctionContext";
 import BidForm from "./BidForm";
+import { canRelist } from "@/domain/listing/listing-capabilities";
+import type { Relisting } from "@/domain/schemas/listing-draft";
+import RelistVehicle from "@/app/components/RelistVehicle";
 
 interface BidsProps {
   sellerName?: string | null;
   emailVerified?: boolean;
+  relisting?: Relisting;
 }
 
-const Bids: React.FC<BidsProps> = ({ sellerName, emailVerified = false }) => {
+const Bids: React.FC<BidsProps> = ({ sellerName, emailVerified = false, relisting }) => {
   const { listing, bids, viewerId, display } = useAuctionView();
   const { price, result } = display;
   const highestBidderName = formatDisplayName(
@@ -107,6 +111,15 @@ const Bids: React.FC<BidsProps> = ({ sellerName, emailVerified = false }) => {
         display.message && (
           <p className="mt-2 text-sm text-slate-500">{display.message}</p>
         )}
+      {canRelist(listing, viewerId) && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
+          <p className="max-w-md text-sm text-slate-600">
+            {relisting?.publishedListingId ? "You’ve submitted this vehicle for another auction."
+              : "Review your vehicle details, photos and reserve in a private draft before submitting for approval."}
+          </p>
+          <RelistVehicle listingId={listing.id} existing={relisting} />
+        </div>
+      )}
       {viewerId && listing.userId !== viewerId ? (
         <BidForm
           key={`${listing.id}:${viewerId ?? ""}`}

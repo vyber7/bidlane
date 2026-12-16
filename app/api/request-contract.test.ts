@@ -83,6 +83,7 @@ const endpoints: Record<string, Endpoint> = {
   "PATCH listing/[id]": write("user", { revision: 1, correctionKey: "correction-key-0001", data: correctionDetails, coverImage: correctionPhoto }),
   "GET listing/[id]/completion": read("user"),
   "PATCH listing/[id]/completion": write("user", { step: "payment", completed: true }),
+  "POST listing/[id]/relist": write("user", {}),
   "POST new-listing": write("user", { draftId: listingId, revision: 1 }),
   "GET notifications": read("user"),
   "PATCH notifications": write("user", { ids: [listingId] }),

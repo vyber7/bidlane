@@ -2,7 +2,9 @@ import { cache } from "react";
 import { getReadRepositories } from "@/server/platform/read-repositories";
 import { auctionSidebarLimit } from "@/domain/auction/auction-inventory";
 import { toPublicListing, toSellerListing, type DecodedListing, type PublicListing, type SellerListing } from "@/domain/listing/listing-codec";
-import { listingCapabilities } from "@/domain/listing/listing-capabilities";
+import { canRelist, listingCapabilities } from "@/domain/listing/listing-capabilities";
+import { getNativeRepositories } from "@/server/platform/native-repositories";
+import type { Relisting } from "@/domain/schemas/listing-draft";
 import { isApproved, isPublicListing, reviewLabel, type ReviewLabel } from "@/domain/listing/listing-review-rules";
 import { transactionHref } from "@/domain/listing/transaction-completion";
 import { listingIdSchema } from "@/domain/schemas/common";
@@ -36,6 +38,7 @@ export interface ListingPageView {
   review: { label: ReviewLabel; copy: string; note: string | null; reviewHref: string | null } | null;
   /** The one link to the transaction handoff, for a participant who has a checklist to complete. */
   transaction: { role: "buyer" | "seller"; href: string } | null;
+  relisting?: Relisting;
   /** The Listing's Bids, highest first. */
   bids: BidWithAuthor[];
   /** The Listing's comments, newest first. */
@@ -73,11 +76,12 @@ export async function getListingPageView(id: string, viewer: ListingPageViewer, 
   if (!can.view) return null;
 
   // Only a viewer who may see the Listing gets anything else read for them.
-  const [comments, bids, seller, related] = await Promise.all([
+  const [comments, bids, seller, related, relistings] = await Promise.all([
     getComments(listing.id),
     getBids(listing.id),
     getReadRepositories().sellers.identity(listing.userId),
     relatedAuctions(listing.id),
+    canRelist(listing, viewer?.id) ? getNativeRepositories().drafts.relistings(listing.userId, [listing.id]) : null,
   ]);
   const listed = isPublicListing(listing);
   const transaction = can.completeTransaction?.canComplete ? can.completeTransaction : null;
@@ -99,6 +103,7 @@ export async function getListingPageView(id: string, viewer: ListingPageViewer, 
       reviewHref: viewer?.role === "ADMIN" ? `/admin/listings/${listing.id}` : null,
     } : null,
     transaction: transaction && { role: transaction.role, href: transactionHref(listing.id) },
+    relisting: relistings?.get(listing.id),
     bids,
     comments,
     seller,

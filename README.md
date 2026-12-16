@@ -456,6 +456,7 @@ vitest.config.ts     # Test configuration
 | `/api/uploads`                  | GET, POST | Check upload policy or upload one authorized file         |
 | `/api/cloudinary-images`        | GET       | Read saved listing images                                  |
 | `/api/listing/[id]`             | PATCH     | Correct a listing and return it to review                  |
+| `/api/listing/[id]/relist`      | POST      | Create or reopen the seller’s Draft for an Unsold Auction |
 | `/api/listing/[id]/reports` | POST | Submit a private problem report for a Sold Auction |
 | `/api/admin/reports` | PATCH | Start review, add an internal note, or resolve a problem report |
 | `/api/listing/[id]/completion` | GET, PATCH | Read shared progress or confirm a transaction step as the current participant |
@@ -515,6 +516,14 @@ Draft endpoints are `POST /api/listing-drafts` and `GET`, `PATCH`, `DELETE /api/
 The photo step provides an optional private checklist for exterior, interior, engine bay, underside, wheels/tires, and known damage/flaws, plus safe capture guidance. It is a seller planning tool, not automatic photo or condition verification. The existing **20-photo** limit applies to drafts, listing creation, and later gallery uploads. Sellers can choose the cover, move photos earlier, or remove them; order and cover persist through resume and publication.
 
 Before deploying, follow the [audited adoption flow](docs/prisma-8-migration.md#database-management-rehearsal) against the target database to create `ListingDraft` and its owner/status/update index, then deploy the updated contract and app together. MongoDB transactions are required for draft creation/publication. Existing listings need no backfill. Tests mock database and uploads; verify a real save, cross-device resume, and publication after setup.
+
+### Relisting an Unsold Auction
+
+The seller can choose **Relist Vehicle** from **Account → Listings → My Vehicles** or the original Listing once Finalization records no bids or a missed Reserve. The private Draft starts at Details with the previous Reserve, vehicle details, disclosures, registered photos and records. The cover moves to the front and the photo checklist starts empty. Files must be registered to the seller for the correct purpose and either unbound or bound to the source Listing. The seller can upload missing files again and change or remove the Reserve before Submission.
+
+`POST /api/listing/[id]/relist` takes an empty JSON object. The server reads the source, and a unique partial index on `ListingDraft.relistedFromId` ensures concurrent requests open the same Draft. Deleting the Draft releases the source. Submission keeps the link so the original points to the new Listing, which starts Awaiting review with fresh Auction and engagement data. The original bids, comments and Result stay in place.
+
+Before deployment, add and verify `ListingDraft_relistedFromId_key` using `npm run db:native:indexes -- apply` and `npm run db:native:indexes`. Follow the [audited adoption flow](docs/prisma-8-migration.md#database-management-rehearsal) to widen the ListingDraft validator for the optional source ID. Existing Drafts require no backfill.
 
 ## Password recovery
 

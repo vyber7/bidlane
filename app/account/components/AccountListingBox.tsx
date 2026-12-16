@@ -13,7 +13,9 @@ import { FiArrowUpRight, FiClock, FiEye, FiMapPin } from "react-icons/fi";
 import useAuction from "@/app/hooks/useAuction";
 import type { AuctionDisplay } from "@/domain/auction/auction-display";
 import { transactionHref } from "@/domain/listing/transaction-completion";
-import { transactionAccess } from "@/domain/listing/listing-capabilities";
+import { canRelist, transactionAccess } from "@/domain/listing/listing-capabilities";
+import type { Relisting } from "@/domain/schemas/listing-draft";
+import RelistVehicle from "@/app/components/RelistVehicle";
 
 const chipClasses: Record<AuctionDisplay["tone"], string> = {
   live: "bg-red-50 text-red-700 ring-red-100",
@@ -23,10 +25,10 @@ const chipClasses: Record<AuctionDisplay["tone"], string> = {
 };
 
 /** A seller's own Listing, with its Review label worked out on the server. */
-export type AccountListing = SellerListing & { reviewLabel: ReviewLabel };
+export type AccountListing = SellerListing & { reviewLabel: ReviewLabel; relisting?: Relisting };
 
 interface AccountListingBoxProps {
-  listing: PublicListing & Partial<Pick<AccountListing, "reviewLabel" | "reviewNote">>;
+  listing: PublicListing & Partial<Pick<AccountListing, "reviewLabel" | "reviewNote" | "relisting">>;
   currentUserId?: string | null;
   uploaded: boolean;
   /** Removes a watched Listing from the Watchlist; the dashboard owns undo. */
@@ -42,6 +44,7 @@ const AccountListingBox: React.FC<AccountListingBoxProps> = ({
   const { listing, display, timeLeft, openingLabel } = useAuction(initialListing, { viewerId: currentUserId });
   const transaction = uploaded ? transactionAccess(listing, currentUserId) : null;
   const { label: amountLabel, amount } = display.price;
+  const relistable = uploaded && canRelist(listing, currentUserId);
 
   return (
     <article className="p-4 transition-colors hover:bg-gray-50 sm:p-5">
@@ -101,9 +104,9 @@ const AccountListingBox: React.FC<AccountListingBoxProps> = ({
           <div className="mt-4 flex flex-wrap items-end justify-between gap-4 border-t border-gray-100 pt-3">
             <div className="flex flex-wrap gap-x-6 gap-y-2">
               <div>
-                <p className="text-xs text-gray-500">{amountLabel}</p>
+                <p className="text-xs text-gray-500">{display.result && amount === null ? "Result" : amountLabel}</p>
                 <p className="mt-0.5 text-sm font-bold tabular-nums text-gray-950">
-                  {amount !== null ? formatPrice(amount) : "No bids yet"}
+                  {amount !== null ? formatPrice(amount) : display.result ?? "No bids yet"}
                 </p>
               </div>
               <div>
@@ -127,12 +130,15 @@ const AccountListingBox: React.FC<AccountListingBoxProps> = ({
                 </div>
               )}
             </div>
-            <Link
-              href={transaction?.canComplete ? transactionHref(listing.id) : `/listing/${listing.id}`}
-              className="inline-flex items-center gap-1 text-sm font-bold text-gray-950 hover:underline"
-            >
-              {transaction?.canComplete ? "Complete Transaction" : "View Listing"} <FiArrowUpRight aria-hidden="true" />
-            </Link>
+            <div className="flex flex-wrap items-center gap-4">
+              <Link
+                href={transaction?.canComplete ? transactionHref(listing.id) : `/listing/${listing.id}`}
+                className="inline-flex items-center gap-1 text-sm font-bold text-gray-950 hover:underline"
+              >
+                {transaction?.canComplete ? "Complete Transaction" : "View Listing"} <FiArrowUpRight aria-hidden="true" />
+              </Link>
+              {relistable && <RelistVehicle listingId={listing.id} existing={listing.relisting} />}
+            </div>
           </div>
         </div>
       </div>

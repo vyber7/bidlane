@@ -97,6 +97,13 @@ describe("auction description in the bids panel", () => {
     expect(screen.getByText(note)).toBeDefined();
     if (priceLabel) expect(screen.getByText(priceLabel)).toBeDefined();
     expect(screen.queryByText(/No bids were placed|Reserve not met\. Highest bid/)).toBeNull();
+    expect(screen.queryByText("Relist Vehicle")).toBeNull();
+  });
+
+  it.each([null, 9000])("offers the seller a new Draft for an Unsold Auction with bid %s", (currentBid) => {
+    const listing = makeListing({ status: "ENDED", result: "RESERVE_NOT_MET", currentBid });
+    render(<AuctionProvider listing={listing} bids={[]} comments={[]} viewerId="seller"><Bids /></AuctionProvider>);
+    expect(screen.getByRole("button", { name: "Relist Vehicle" })).toBeDefined();
   });
 
   it("stays hidden while the Auction is Upcoming and appears once it starts", () => {

@@ -17,7 +17,7 @@ import type {
 } from '@prisma/orm-mongo/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'f975299e00271bb123333561a5c0c3a485e999345f935e75fa51c861ef79c37d'>;
+  StorageHashBase<'32cc4da7a84383d92ea770cce06bdc4af7b9d20a4f4d8d1197189d3c1a0d956a'>;
 export type ExecutionHash =
   ExecutionHashBase<'cae9bf47fa46800937a10e07ab2b7ad0c63254bebba7fc85b4557c02a75d1df4'>;
 export type ProfileHash =
@@ -209,6 +209,7 @@ export namespace Models {
     lastSaveKey: FieldOutputTypes['__unbound__']['ListingDraft']['lastSaveKey'];
     payload: FieldOutputTypes['__unbound__']['ListingDraft']['payload'];
     publishedListingId: FieldOutputTypes['__unbound__']['ListingDraft']['publishedListingId'];
+    relistedFromId: FieldOutputTypes['__unbound__']['ListingDraft']['relistedFromId'];
     revision: FieldOutputTypes['__unbound__']['ListingDraft']['revision'];
     updatedAt: FieldOutputTypes['__unbound__']['ListingDraft']['updatedAt'];
     userId: FieldOutputTypes['__unbound__']['ListingDraft']['userId'];
@@ -722,6 +723,17 @@ type ContractBase = Omit<
                   readonly kind: 'mongo-index';
                   readonly name: 'ListingDraft_userId_deletedAt_publishedListingId_updatedAt_idx';
                 },
+                {
+                  readonly keys: readonly [
+                    { readonly direction: 1; readonly field: 'relistedFromId' },
+                  ];
+                  readonly kind: 'mongo-index';
+                  readonly name: 'ListingDraft_relistedFromId_key';
+                  readonly partialFilterExpression: {
+                    readonly relistedFromId: { readonly $exists: true };
+                  };
+                  readonly unique: true;
+                },
               ];
               readonly kind: 'mongo-collection';
               readonly validator: {
@@ -748,6 +760,7 @@ type ContractBase = Omit<
                     readonly publishedListingId: {
                       readonly bsonType: readonly ['null', 'objectId'];
                     };
+                    readonly relistedFromId: { readonly bsonType: readonly ['null', 'objectId'] };
                     readonly revision: { readonly bsonType: 'long' };
                     readonly updatedAt: { readonly bsonType: 'date' };
                     readonly userId: { readonly bsonType: 'objectId' };
@@ -1756,6 +1769,10 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/objectId@1' };
               };
+              readonly relistedFromId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/objectId@1' };
+              };
               readonly revision: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/int64Number@1' };
@@ -1792,6 +1809,7 @@ type ContractBase = Omit<
                 readonly lastSaveKey: { readonly field: 'lastSaveKey' };
                 readonly payload: { readonly field: 'payload' };
                 readonly publishedListingId: { readonly field: 'publishedListingId' };
+                readonly relistedFromId: { readonly field: 'relistedFromId' };
                 readonly revision: { readonly field: 'revision' };
                 readonly updatedAt: { readonly field: 'updatedAt' };
                 readonly userId: { readonly field: 'userId' };
