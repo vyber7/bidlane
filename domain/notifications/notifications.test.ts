@@ -20,6 +20,8 @@ import {
   type NotificationDraft,
 } from "./notifications";
 import type { NotificationEmail } from "./notification-email";
+import { completionReminders, confirmationNotification } from "./completion-notifications";
+import { transactionCompletion } from "@/domain/listing/transaction-completion";
 
 describe("notification events", () => {
   it("alerts only the displaced bidder, without a self-outbid or first-bid alert", () => {
@@ -184,12 +186,12 @@ describe("notification email policies", () => {
 
   it("builds each kind's email for its recipient", () => {
     const delivery = { from: "alerts@example.com", origin: "https://bidlane.example", to: "buyer@example.com" };
-    expect(emailPolicy(outbid.kind)!.email(makeListing(), delivery, outbid.userId)).toMatchObject({
+    expect(emailPolicy(outbid.kind)!.email(makeListing(), delivery, { ...first, userId: outbid.userId })).toMatchObject({
       from: "alerts@example.com",
       to: ["buyer@example.com"],
       subject: "You’ve been outbid — 2020 Porsche 911",
     });
-    expect(emailPolicy(endingSoon.kind)!.email(makeListing(), delivery, endingSoon.userId).subject).toBe(
+    expect(emailPolicy(endingSoon.kind)!.email(makeListing(), delivery, { ...first, userId: endingSoon.userId }).subject).toBe(
       "Auction ending soon — 2020 Porsche 911",
     );
   });
@@ -197,7 +199,7 @@ describe("notification email policies", () => {
 
 describe("whether a Notification email is still worth sending", () => {
   const delivery = { from: "alerts@example.com", origin: "https://bidlane.example" };
-  const recipient = { email: "buyer@example.com", outbidEmailsEnabled: true, endingSoonEmailsEnabled: true, reviewEmailsEnabled: true, auctionStartEmailsEnabled: false, auctionResultEmailsEnabled: true };
+  const recipient = { email: "buyer@example.com", outbidEmailsEnabled: true, endingSoonEmailsEnabled: true, reviewEmailsEnabled: true, auctionStartEmailsEnabled: false, auctionResultEmailsEnabled: true, completionEmailsEnabled: false };
   const notification = (overrides: Partial<Parameters<typeof notificationEmailVerdict>[0]> = {}) => ({
     userId: "buyer",
     eventKey: "outbid:bid-1",
@@ -316,6 +318,51 @@ describe("whether a Notification email is still worth sending", () => {
       expect(verdict({ ...attempt, recipient: { ...recipient, auctionResultEmailsEnabled: false } }, sold))
         .toEqual({ send: false, reason: "email_disabled_or_missing" });
     }
+  });
+
+  describe("completion emails", () => {
+    const handoff = {
+      ...sold, highestBidderId: "buyer", paymentSellerConfirmedAt: auctionNow,
+      paperworkBuyerConfirmedAt: auctionNow, completionReminderClaimedFor: auctionNow,
+    };
+    const confirmation = confirmationNotification(handoff, "seller", "payment", auctionNow);
+    const [reminder] = completionReminders(handoff, transactionCompletion(handoff), auctionNow, auctionNow);
+    const optedIn = { ...recipient, completionEmailsEnabled: true, auctionResultEmailsEnabled: false };
+
+    it.each([confirmation, reminder])("links the $title email through sign-in and checks consent on every attempt", draft => {
+      const result = verdict({ ...draft, recipient: optedIn }, handoff);
+      expect(result).toMatchObject({ send: true, namespace: "completion" });
+      if (!result.send) return;
+      expect(result.email.subject).toBe(`${draft.title} — 2020 Porsche 911`);
+      for (const body of [result.email.html, result.email.text]) {
+        expect(body).toContain(draft.message);
+        expect(body).toContain(`https://bidlane.example/signin?callbackUrl=${encodeURIComponent(draft.href)}`);
+        expect(body).toContain("https://bidlane.example/account/notifications");
+      }
+      for (const savedEmail of [null, result.email]) {
+        const attempt = { ...draft, savedEmail, recipient: optedIn };
+        expect(verdict({ ...attempt, recipient }, handoff)).toEqual({ send: false, reason: "email_disabled_or_missing" });
+        expect(verdict({ ...attempt, read: true }, handoff)).toMatchObject({ send: false });
+        for (const change of [
+          { result: "RESERVE_NOT_MET" }, { status: "LIVE" }, { highestBidderId: "other" },
+          { highestBidderId: null }, { userId: "buyer" }, { id: "other" },
+        ]) {
+          expect(verdict(attempt, { ...handoff, ...change })).toEqual({ send: false, reason: "alert_no_longer_relevant" });
+        }
+      }
+    });
+
+    it("skips withdrawn or replaced confirmations and reminders from a previous stall", () => {
+      const later = new Date(auctionNow.getTime() + 1);
+      for (const date of [null, later]) {
+        expect(verdict({ ...confirmation, recipient: optedIn }, { ...handoff, paymentSellerConfirmedAt: date })).toMatchObject({ send: false });
+        expect(verdict({ ...reminder, recipient: optedIn }, { ...handoff, completionReminderClaimedFor: date })).toMatchObject({ send: false });
+      }
+      expect(verdict({ ...confirmation, recipient: optedIn, userId: "seller" }, handoff)).toMatchObject({ send: false });
+      expect(verdict({ ...reminder, recipient: optedIn }, {
+        ...handoff, paymentBuyerConfirmedAt: later, pickupBuyerConfirmedAt: later,
+      })).toMatchObject({ send: false });
+    });
   });
 
   it("builds a first outbid email under the outbid namespace", () => {

@@ -939,6 +939,7 @@ describe.skipIf(!url)("the Email outbox on a local replica set", () => {
                     endingSoonEmailsEnabled: "",
                     reviewEmailsEnabled: "",
                     auctionResultEmailsEnabled: "",
+                    completionEmailsEnabled: "",
                   },
                 }
               : {
@@ -947,6 +948,7 @@ describe.skipIf(!url)("the Email outbox on a local replica set", () => {
                     endingSoonEmailsEnabled: null,
                     reviewEmailsEnabled: null,
                     auctionResultEmailsEnabled: null,
+                    completionEmailsEnabled: null,
                   },
                 },
           );
@@ -960,6 +962,7 @@ describe.skipIf(!url)("the Email outbox on a local replica set", () => {
           endingSoonEmailsEnabled: true,
           reviewEmailsEnabled: true,
           auctionStartEmailsEnabled: false,
+          completionEmailsEnabled: false,
           auctionResultEmailsEnabled: true,
         });
         await update(id, { emailLockedUntil: new Date(0) });

@@ -17,7 +17,7 @@ import type {
 } from '@prisma/orm-mongo/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'347c11d0e98d0bdcf951e3272cdc7d5bc0fd5faef7b00fa7b5bb3a66e29ec064'>;
+  StorageHashBase<'f975299e00271bb123333561a5c0c3a485e999345f935e75fa51c861ef79c37d'>;
 export type ExecutionHash =
   ExecutionHashBase<'cae9bf47fa46800937a10e07ab2b7ad0c63254bebba7fc85b4557c02a75d1df4'>;
 export type ProfileHash =
@@ -147,6 +147,7 @@ export namespace Models {
     biddersIds: FieldOutputTypes['__unbound__']['Listing']['biddersIds'];
     commenterIds: FieldOutputTypes['__unbound__']['Listing']['commenterIds'];
     commentsIds: FieldOutputTypes['__unbound__']['Listing']['commentsIds'];
+    completionReminderClaimedFor: FieldOutputTypes['__unbound__']['Listing']['completionReminderClaimedFor'];
     completionReminderDueAt: FieldOutputTypes['__unbound__']['Listing']['completionReminderDueAt'];
     coverImage: FieldOutputTypes['__unbound__']['Listing']['coverImage'];
     createdAt: FieldOutputTypes['__unbound__']['Listing']['createdAt'];
@@ -256,6 +257,7 @@ export namespace Models {
     BidOnListIds: FieldOutputTypes['__unbound__']['User']['BidOnListIds'];
     auctionResultEmailsEnabled: FieldOutputTypes['__unbound__']['User']['auctionResultEmailsEnabled'];
     auctionStartEmailsEnabled: FieldOutputTypes['__unbound__']['User']['auctionStartEmailsEnabled'];
+    completionEmailsEnabled: FieldOutputTypes['__unbound__']['User']['completionEmailsEnabled'];
     createdAt: FieldOutputTypes['__unbound__']['User']['createdAt'];
     email: FieldOutputTypes['__unbound__']['User']['email'];
     emailVerified: FieldOutputTypes['__unbound__']['User']['emailVerified'];
@@ -587,6 +589,9 @@ type ContractBase = Omit<
                     readonly commentsIds: {
                       readonly bsonType: 'array';
                       readonly items: { readonly bsonType: 'objectId' };
+                    };
+                    readonly completionReminderClaimedFor: {
+                      readonly bsonType: readonly ['null', 'date'];
                     };
                     readonly completionReminderDueAt: {
                       readonly bsonType: readonly ['null', 'date'];
@@ -961,6 +966,9 @@ type ContractBase = Omit<
                       readonly bsonType: readonly ['null', 'bool'];
                     };
                     readonly auctionStartEmailsEnabled: {
+                      readonly bsonType: readonly ['null', 'bool'];
+                    };
+                    readonly completionEmailsEnabled: {
                       readonly bsonType: readonly ['null', 'bool'];
                     };
                     readonly createdAt: { readonly bsonType: 'date' };
@@ -1403,6 +1411,10 @@ type ContractBase = Omit<
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/objectId@1' };
                 readonly many: { readonly elementNullable: false };
               };
+              readonly completionReminderClaimedFor: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/date@1' };
+              };
               readonly completionReminderDueAt: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/date@1' };
@@ -1663,6 +1675,9 @@ type ContractBase = Omit<
                 readonly biddersIds: { readonly field: 'biddersIds' };
                 readonly commenterIds: { readonly field: 'commenterIds' };
                 readonly commentsIds: { readonly field: 'commentsIds' };
+                readonly completionReminderClaimedFor: {
+                  readonly field: 'completionReminderClaimedFor';
+                };
                 readonly completionReminderDueAt: { readonly field: 'completionReminderDueAt' };
                 readonly coverImage: { readonly field: 'coverImage' };
                 readonly createdAt: { readonly field: 'createdAt' };
@@ -1994,6 +2009,10 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/bool@1' };
               };
+              readonly completionEmailsEnabled: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/bool@1' };
+              };
               readonly createdAt: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/date@1' };
@@ -2165,6 +2184,7 @@ type ContractBase = Omit<
                   readonly field: 'auctionResultEmailsEnabled';
                 };
                 readonly auctionStartEmailsEnabled: { readonly field: 'auctionStartEmailsEnabled' };
+                readonly completionEmailsEnabled: { readonly field: 'completionEmailsEnabled' };
                 readonly createdAt: { readonly field: 'createdAt' };
                 readonly email: { readonly field: 'email' };
                 readonly emailVerified: { readonly field: 'emailVerified' };

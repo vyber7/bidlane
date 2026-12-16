@@ -729,6 +729,13 @@
                   "kind": "scalar"
                 }
               },
+              "completionReminderClaimedFor": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/date@1",
+                  "kind": "scalar"
+                }
+              },
               "completionReminderDueAt": {
                 "nullable": true,
                 "type": {
@@ -1173,6 +1180,9 @@
                 },
                 "commentsIds": {
                   "field": "commentsIds"
+                },
+                "completionReminderClaimedFor": {
+                  "field": "completionReminderClaimedFor"
                 },
                 "completionReminderDueAt": {
                   "field": "completionReminderDueAt"
@@ -1839,6 +1849,13 @@
                   "kind": "scalar"
                 }
               },
+              "completionEmailsEnabled": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/bool@1",
+                  "kind": "scalar"
+                }
+              },
               "createdAt": {
                 "nullable": false,
                 "type": {
@@ -2110,6 +2127,9 @@
                 },
                 "auctionStartEmailsEnabled": {
                   "field": "auctionStartEmailsEnabled"
+                },
+                "completionEmailsEnabled": {
+                  "field": "completionEmailsEnabled"
                 },
                 "createdAt": {
                   "field": "createdAt"
@@ -2651,6 +2671,12 @@
                       "items": {
                         "bsonType": "objectId"
                       }
+                    },
+                    "completionReminderClaimedFor": {
+                      "bsonType": [
+                        "null",
+                        "date"
+                      ]
                     },
                     "completionReminderDueAt": {
                       "bsonType": [
@@ -3370,6 +3396,12 @@
                         "bool"
                       ]
                     },
+                    "completionEmailsEnabled": {
+                      "bsonType": [
+                        "null",
+                        "bool"
+                      ]
+                    },
                     "createdAt": {
                       "bsonType": "date"
                     },
@@ -3531,7 +3563,7 @@
         "kind": "mongo-database"
       }
     },
-    "storageHash": "347c11d0e98d0bdcf951e3272cdc7d5bc0fd5faef7b00fa7b5bb3a66e29ec064"
+    "storageHash": "f975299e00271bb123333561a5c0c3a485e999345f935e75fa51c861ef79c37d"
   },
   "execution": {
     "executionHash": "cae9bf47fa46800937a10e07ab2b7ad0c63254bebba7fc85b4557c02a75d1df4",

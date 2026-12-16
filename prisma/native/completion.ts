@@ -20,6 +20,7 @@ type CompletionDocument = CompletionFields & {
   make: string;
   model: string;
   completionReminderDueAt?: Date | null;
+  completionReminderClaimedFor?: Date | null;
 };
 
 const confirmations = Object.values(completionFields).flatMap((roles) => Object.values(roles));
@@ -81,7 +82,7 @@ export function completionRepository(database: Db, session?: ClientSession) {
           [field]: completed ? null : { $type: "date" },
         },
         [
-          { $set: { [field]: completed ? now : null } },
+          { $set: { [field]: completed ? now : null, completionReminderClaimedFor: null } },
           // Evaluate the whole checklist after changing just the caller's field.
           { $set: { completionReminderDueAt: {
             $cond: [{ $and: confirmations.map(key => `$${key}`) }, null, completionReminderDueAt(now)],
@@ -104,7 +105,8 @@ export function completionRepository(database: Db, session?: ClientSession) {
     async claimReminder(id: string, now: Date) {
       const row = await listings.findOneAndUpdate(
         { _id: new ObjectId(id), ...due(now) },
-        { $set: { completionReminderDueAt: null } },
+        // Keep the exact deadline for delivery until the next checklist change.
+        [{ $set: { completionReminderClaimedFor: "$completionReminderDueAt", completionReminderDueAt: null } }],
         { session, projection: saleProjection, returnDocument: "before" },
       );
       if (!row) return null;

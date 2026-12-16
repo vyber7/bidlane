@@ -31,6 +31,12 @@ const settings = {
     label: "Email me about watched auction starts",
     topic: "auction start",
   },
+  completionEmailsEnabled: {
+    title: "Completion Reminders",
+    description: "Get an email when the other party confirms a step or when your handoff has stalled for 72 hours and you still have steps to confirm.",
+    label: "Email me about handoff progress and reminders",
+    topic: "handoff",
+  },
   auctionResultEmailsEnabled: {
     title: "Auction Results",
     description: "Find out whether your vehicle sold or see the next steps when you win.",

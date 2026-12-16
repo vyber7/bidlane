@@ -14,7 +14,7 @@ describe("Sold Auction completion notifications", () => {
       href: transactionHref(sale.id), createdAt: auctionNow,
     });
     expect(item.message).toContain("2020 Porsche 911");
-    expect(item.emailListingId).toBeUndefined();
+    expect(item.emailListingId).toBe(sale.id);
   });
 
   it("names only the recipient’s outstanding steps and keeps the key across runs", () => {

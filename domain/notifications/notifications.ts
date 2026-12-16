@@ -1,6 +1,7 @@
 import type { Listing } from "@/domain/types/database";
 import type { AccountNotification, NotificationKind } from "@/domain/types/account";
-import { soldAuction, transactionHref } from "@/domain/listing/transaction-completion";
+import { completionEmail } from "./completion-email";
+import { completionFields, soldAuction, transactionHref } from "@/domain/listing/transaction-completion";
 import { transactionAccess } from "@/domain/listing/listing-capabilities";
 import type { ListingField, ReviewStatus } from "@/domain/listing/listing-codec";
 import { auctionGroup, auctionPhase, type AuctionResult } from "@/domain/auction/auction-lifecycle";
@@ -270,6 +271,8 @@ export const emailedListingFields = [
   "currentBid",
   "bidIncrement",
   "highestBidderId",
+  "completionReminderClaimedFor",
+  ...Object.values(completionFields).flatMap(roles => Object.values(roles)),
 ] as const satisfies readonly ListingField[];
 export type EmailedListing = Pick<Listing, "id" | (typeof emailedListingFields)[number]>;
 
@@ -279,7 +282,8 @@ export type EmailPreference =
   | "endingSoonEmailsEnabled"
   | "reviewEmailsEnabled"
   | "auctionStartEmailsEnabled"
-  | "auctionResultEmailsEnabled";
+  | "auctionResultEmailsEnabled"
+  | "completionEmailsEnabled";
 
 /** The delivery attempt an email's relevance is judged for. */
 export interface EmailAttempt {
@@ -304,7 +308,7 @@ export interface NotificationEmailPolicy {
   email(
     listing: EmailedListing,
     delivery: EmailDelivery & { to: string },
-    userId: string,
+    attempt: EmailAttempt,
   ): NotificationEmail;
 }
 
@@ -393,7 +397,7 @@ const resultEmail = {
     if (listing.result === "RESERVE_NOT_MET") return userId === listing.userId;
     return transactionAccess(listing, userId) !== null;
   },
-  email(listing, delivery, userId) {
+  email(listing, delivery, { userId }) {
     const vehicle = listingTitle(listing);
     const price = listing.currentBid === null ? null : formatPrice(listing.currentBid);
     const base = { ...delivery, vehicle, preference: "auction result" };
@@ -439,6 +443,7 @@ const emailedNotifications = {
   start: startEmail,
   review: reviewEmail,
   result: resultEmail,
+  completion: completionEmail,
 };
 
 declare const emailable: unique symbol;
@@ -506,7 +511,7 @@ export function notificationEmailVerdict(
   const policy = emailPolicy(notification.kind);
   if (!policy) return { send: false, reason: "not_emailable" };
   const { recipient, savedEmail } = notification;
-  if (!recipient?.email || recipient[policy.preference] === false)
+  if (!recipient?.email || recipient[policy.preference] !== true)
     return { send: false, reason: "email_disabled_or_missing" };
   if (savedEmail && savedEmail.to[0] !== recipient.email) return { send: false, reason: "recipient_changed" };
   const attempt = { userId: notification.userId, eventKey: notification.eventKey, read: notification.read, retry: savedEmail !== null };
@@ -514,6 +519,6 @@ export function notificationEmailVerdict(
   return {
     send: true,
     namespace: policy.namespace,
-    email: savedEmail ?? policy.email(listing, { ...delivery, to: recipient.email }, notification.userId),
+    email: savedEmail ?? policy.email(listing, { ...delivery, to: recipient.email }, attempt),
   };
 }

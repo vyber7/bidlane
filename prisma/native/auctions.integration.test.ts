@@ -1116,7 +1116,7 @@ describe.skipIf(!url)(
       expect(await notifications.countDocuments()).toBe(1);
       expect(await notifications.findOne()).toMatchObject({
         kind: "completion", title: "The buyer confirmed pickup", userId: new ObjectId(seller.id),
-        href: `/account/shipments#transaction-${id}`, emailStatus: null,
+        href: `/account/shipments#transaction-${id}`, emailStatus: "PENDING",
       });
       expect(state.trigger.mock.calls).toEqual([[`private-user-${seller.id}`, "notifications-changed", {}]]);
       await confirm(false);
@@ -1141,6 +1141,60 @@ describe.skipIf(!url)(
       const notices = await connection.database.collection("Notification").find({ kind: "completion" }).toArray();
       expect(notices.map(row => row.userId.toHexString()).sort()).toEqual([buyer.id, seller.id].sort());
       expect(state.trigger).toHaveBeenCalledTimes(2);
+    });
+
+    it("delivers opted-in progress and stall emails through the outbox, preserving the retry payload", async () => {
+      const { id } = await seed({ status: "ENDED", result: "SOLD", highestBidderId: buyer.id });
+      const email = installFakeEmail();
+      vi.stubEnv("NEXTAUTH_URL", "https://bidlane.example");
+      try {
+        await repositories.users.updatePreferences(seller.id, { completionEmailsEnabled: true });
+        expect(await repositories.users.preferences(seller.id)).toMatchObject({ completionEmailsEnabled: true });
+        await confirmCompletion(id, buyer.id, { step: "payment", completed: true });
+        const [notice] = await repositories.notifications.list(seller.id, true, null);
+        email.failNext(new EmailProviderError("network_error", true));
+        expect(await sendNotificationEmails()).toMatchObject({ checked: 1, retried: 1 });
+        await connection.database.collection("Notification").updateOne(
+          { _id: new ObjectId(notice.id) }, { $set: { emailNextAttemptAt: new Date(0) } },
+        );
+        expect(await sendNotificationEmails()).toMatchObject({ sent: 1 });
+        expect(email.attempted[1]).toEqual(email.attempted[0]);
+        expect(email.sent[0]).toMatchObject({
+          idempotencyKey: `completion/${notice.id}`,
+          message: { to: [seller.email], subject: "The buyer confirmed payment — 2020 Porsche 911" },
+        });
+
+        expect(await queueCompletionReminders(new Date(Date.now() + 72 * 3600000))).toMatchObject({ queued: 1 });
+        expect(await sendNotificationEmails()).toMatchObject({ checked: 2, sent: 1, skipped: 1 });
+        expect(email.sent[1].message).toMatchObject({
+          to: [seller.email], subject: "Your handoff checklist is still open — 2020 Porsche 911",
+        });
+        expect(await repositories.notifications.unreadCount(buyer.id)).toBe(1);
+        expect(await sendNotificationEmails()).toMatchObject({ checked: 0 });
+      } finally {
+        email.uninstall();
+      }
+    });
+
+    it("suppresses queued reminders after progress, and suppresses progress emails after opt-out", async () => {
+      const now = new Date();
+      const { id } = await seed({
+        status: "ENDED", result: "SOLD", highestBidderId: buyer.id, completionReminderDueAt: now,
+      });
+      const email = installFakeEmail();
+      vi.stubEnv("NEXTAUTH_URL", "https://bidlane.example");
+      try {
+        await repositories.users.updatePreferences(buyer.id, { completionEmailsEnabled: true });
+        await repositories.users.updatePreferences(seller.id, { completionEmailsEnabled: true });
+        await queueCompletionReminders(now);
+        await confirmCompletion(id, buyer.id, { step: "pickup", completed: true });
+        await repositories.users.updatePreferences(seller.id, { completionEmailsEnabled: false });
+        expect(await sendNotificationEmails()).toMatchObject({ checked: 3, skipped: 3 });
+        expect(email.attempted).toHaveLength(0);
+        expect(await repositories.notifications.unreadCount(seller.id)).toBe(2);
+      } finally {
+        email.uninstall();
+      }
     });
 
     it("rolls back a confirmation or reminder claim when notification storage fails", async () => {

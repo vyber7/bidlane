@@ -1,20 +1,19 @@
-import { listingTitle } from "@/domain/listing/listing-display";
+import { confirmationContent, reminderContent } from "./completion-email";
 import {
-  completionSteps,
   transactionHref,
   type CompletionStep,
   type TransactionCompletion,
   type TransactionRole,
 } from "@/domain/listing/transaction-completion";
 import type { Listing } from "@/domain/types/database";
-import type { NotificationDraft } from "./notifications";
+import { emailedAs, type NotificationDraft } from "./notifications";
 
 type Sale = Pick<Listing, "id" | "year" | "make" | "model" | "userId"> & { highestBidderId: string };
 
 function checklistLink(sale: Sale, role: TransactionRole, createdAt: Date) {
   return {
     userId: role === "buyer" ? sale.highestBidderId : sale.userId,
-    kind: "completion" as const,
+    ...emailedAs("completion", sale),
     href: transactionHref(sale.id),
     actionLabel: "View Checklist",
     createdAt,
@@ -26,9 +25,7 @@ export function confirmationNotification(
 ): NotificationDraft {
   return {
     ...checklistLink(sale, actor === "buyer" ? "seller" : "buyer", confirmedAt),
-    eventKey: `completion:${sale.id}:${actor}:${step}:${confirmedAt.getTime()}`,
-    title: `The ${actor} confirmed ${step}`,
-    message: `Review the shared checklist for the ${listingTitle(sale)}.`,
+    ...confirmationContent(sale, actor, step, confirmedAt),
     tone: "success",
   };
 }
@@ -38,14 +35,11 @@ export function completionReminders(
 ): NotificationDraft[] {
   const reminders: NotificationDraft[] = [];
   for (const role of ["buyer", "seller"] as const) {
-    const missing = completionSteps.filter(({ id }) => !completion[id][role]).map(({ id }) => id);
-    if (!missing.length) continue;
-    const steps = new Intl.ListFormat("en").format(missing);
+    const content = reminderContent(sale, role, completion, dueAt);
+    if (!content) continue;
     reminders.push({
       ...checklistLink(sale, role, createdAt),
-      eventKey: `completion-reminder:${sale.id}:${dueAt.getTime()}`,
-      title: "Your handoff checklist is still open",
-      message: `Review ${steps} for the ${listingTitle(sale)}. Only confirm steps you’ve completed.`,
+      ...content,
       tone: "warning",
     });
   }

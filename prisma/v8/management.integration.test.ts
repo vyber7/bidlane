@@ -199,11 +199,16 @@ describe.skipIf(!suppliedUrl)(
       };
 
       it("adopts completion reminders without backfilling historical sales or notifications", async () => {
-        const names = ["Listing", "Notification"];
-        await connection.database.collection("Listing").updateMany({}, { $unset: { completionReminderDueAt: "" } });
+        const names = ["Listing", "Notification", "User"];
+        await connection.database.collection("Listing").updateMany({}, { $unset: { completionReminderDueAt: "", completionReminderClaimedFor: "" } });
+        await connection.database.collection("User").updateMany({}, { $unset: { completionEmailsEnabled: "" } });
         expect((await manageDatabase("apply", connection.database, url)).applied).toBe(true);
         const listing = contractValidator("Listing");
         delete listing.jsonSchema.properties.completionReminderDueAt;
+        delete listing.jsonSchema.properties.completionReminderClaimedFor;
+        const user = contractValidator("User");
+        delete user.jsonSchema.properties.completionEmailsEnabled;
+        await installValidator("User", user.jsonSchema);
         const notification = contractValidator("Notification");
         notification.jsonSchema.properties.kind = { bsonType: "string", enum: ["bid", "auction", "comment", "review", "result", "start"] };
         await installValidator("Listing", listing.jsonSchema);

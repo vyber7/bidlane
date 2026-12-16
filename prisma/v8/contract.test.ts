@@ -35,7 +35,7 @@ const storedFields = {
     "date?": "emailVerified",
     date: "createdAt updatedAt",
     bool: "outbidEmailsEnabled endingSoonEmailsEnabled",
-    "bool?": "reviewEmailsEnabled auctionResultEmailsEnabled auctionStartEmailsEnabled",
+    "bool?": "reviewEmailsEnabled auctionResultEmailsEnabled auctionStartEmailsEnabled completionEmailsEnabled",
     "objectId[]":
       "listingsCommentedOnIds watchListIds BidOnListIds seenListIds highestBidsIds",
   },
@@ -62,7 +62,7 @@ const storedFields = {
       "reservePrice reviewRevision startingBid currentBid bidIncrement lastCorrectionRevision",
     date: "createdAt",
     "date?":
-      "lastCommentAt updatedAt auctionStartsAt auctionEndsAt startingSoonReminderAt endingSoonReminderAt completionReminderDueAt paymentBuyerConfirmedAt paymentSellerConfirmedAt paperworkBuyerConfirmedAt paperworkSellerConfirmedAt pickupBuyerConfirmedAt pickupSellerConfirmedAt",
+      "lastCommentAt updatedAt auctionStartsAt auctionEndsAt startingSoonReminderAt endingSoonReminderAt completionReminderDueAt completionReminderClaimedFor paymentBuyerConfirmedAt paymentSellerConfirmedAt paperworkBuyerConfirmedAt paperworkSellerConfirmedAt pickupBuyerConfirmedAt pickupSellerConfirmedAt",
     bool: "isFeatured",
     "objectId[]": "biddersIds seenIds watchersIds commentsIds commenterIds",
     "objectId?": "highestBidderId",

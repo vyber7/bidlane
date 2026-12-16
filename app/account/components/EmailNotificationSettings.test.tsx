@@ -41,6 +41,16 @@ describe("email notification settings", () => {
     expect(mocks.patch).toHaveBeenCalledExactlyOnceWith("/api/account/notification-preferences", { auctionResultEmailsEnabled: false });
     expect(screen.getByRole("checkbox")).toHaveProperty("checked", false);
   });
+  it("opts in to handoff emails independently", async () => {
+    mocks.patch.mockResolvedValue({ data: { completionEmailsEnabled: true } });
+    render(<EmailNotificationSettings initialEnabled={false} preference="completionEmailsEnabled" />);
+    const checkbox = screen.getByRole("checkbox", { name: "Email me about handoff progress and reminders" });
+    expect(checkbox).toHaveProperty("checked", false);
+    fireEvent.click(checkbox);
+    await act(async () => { fireEvent.click(screen.getByRole("button")); });
+    expect(mocks.patch).toHaveBeenCalledExactlyOnceWith("/api/account/notification-preferences", { completionEmailsEnabled: true });
+    expect(checkbox).toHaveProperty("checked", true);
+  });
   it("retains an unsaved change for retry after failure", async () => {
     mocks.patch.mockRejectedValueOnce(new ApiRequestError("Request failed", { status: 400, data: { error: "Could not save" } }));
     render(<EmailNotificationSettings initialEnabled={true} />);
