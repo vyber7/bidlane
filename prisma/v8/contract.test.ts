@@ -34,7 +34,7 @@ const storedFields = {
     "date?": "emailVerified",
     date: "createdAt updatedAt",
     bool: "outbidEmailsEnabled endingSoonEmailsEnabled",
-    "bool?": "reviewEmailsEnabled auctionResultEmailsEnabled",
+    "bool?": "reviewEmailsEnabled auctionResultEmailsEnabled auctionStartEmailsEnabled",
     "objectId[]":
       "listingsCommentedOnIds watchListIds BidOnListIds seenListIds highestBidsIds",
   },
@@ -55,13 +55,13 @@ const storedFields = {
     string: "make model location description status",
     "string[]": "images",
     "string?":
-      "transmission drivetrain titleStatus serviceHistory modifications vin knownFlaws coverImage result reviewStatus reviewNote lastCorrectionKey lastCorrectionDigest",
+      "transmission drivetrain titleStatus serviceHistory modifications vin knownFlaws coverImage result reviewStatus reviewNote lastCorrectionKey lastCorrectionDigest scheduleId",
     "json?": "vehicleRecords",
     "int64Number?":
       "reservePrice reviewRevision startingBid currentBid bidIncrement lastCorrectionRevision",
     date: "createdAt",
     "date?":
-      "lastCommentAt updatedAt auctionStartsAt auctionEndsAt endingSoonReminderAt paymentBuyerConfirmedAt paymentSellerConfirmedAt paperworkBuyerConfirmedAt paperworkSellerConfirmedAt pickupBuyerConfirmedAt pickupSellerConfirmedAt",
+      "lastCommentAt updatedAt auctionStartsAt auctionEndsAt startingSoonReminderAt endingSoonReminderAt paymentBuyerConfirmedAt paymentSellerConfirmedAt paperworkBuyerConfirmedAt paperworkSellerConfirmedAt pickupBuyerConfirmedAt pickupSellerConfirmedAt",
     bool: "isFeatured",
     "objectId[]": "biddersIds seenIds watchersIds commentsIds commenterIds",
     "objectId?": "highestBidderId",
@@ -108,7 +108,7 @@ const storedFields = {
 } as const;
 const storedEnums = {
   UserRole: ["USER", "ADMIN"],
-  NotificationKind: ["bid", "auction", "comment", "review", "result"],
+  NotificationKind: ["bid", "auction", "comment", "review", "result", "start"],
   NotificationTone: ["success", "warning", "neutral"],
   EmailDeliveryStatus: ["PENDING", "SENDING", "SENT", "SKIPPED", "FAILED"],
   ListingReviewStatus: ["PENDING", "APPROVED", "CHANGES_REQUESTED"],

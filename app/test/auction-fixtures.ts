@@ -38,6 +38,8 @@ export function makeListing(overrides: Partial<Listing> = {}): Listing {
     lastCommentAt: null,
     views: 1,
     coverImage: null,
+    scheduleId: null,
+    startingSoonReminderAt: null,
     auctionStartsAt: new Date(auctionNow.getTime() - 3600000),
     auctionEndsAt: new Date(auctionNow.getTime() + 60000),
     endingSoonReminderAt: null,

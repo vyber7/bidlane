@@ -959,6 +959,7 @@ describe.skipIf(!url)("the Email outbox on a local replica set", () => {
           outbidEmailsEnabled: true,
           endingSoonEmailsEnabled: true,
           reviewEmailsEnabled: true,
+          auctionStartEmailsEnabled: false,
           auctionResultEmailsEnabled: true,
         });
         await update(id, { emailLockedUntil: new Date(0) });

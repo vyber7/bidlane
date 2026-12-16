@@ -22,7 +22,7 @@ interface ListingBoxProps {
 }
 
 const ListingBox: React.FC<ListingBoxProps> = ({ listing: initialListing, currentUserId }) => {
-  const { listing, display, remainingMs, timeLeft } = useAuction(initialListing, { viewerId: currentUserId });
+  const { listing, display, remainingMs, timeLeft, openingLabel } = useAuction(initialListing, { viewerId: currentUserId });
   const titleId = useId();
   const title = listingTitle(listing, { capitalized: true });
   const href = `/listing/${listing.id}`;
@@ -77,7 +77,10 @@ const ListingBox: React.FC<ListingBoxProps> = ({ listing: initialListing, curren
         </div>
         <div className="flex min-h-10 items-center justify-between bg-slate-950 px-3 py-2 text-xs font-medium text-white">
           {display.group === "upcoming" ? (
-            <div>{display.headline}</div>
+            openingLabel ? <>
+              <span className="font-semibold tabular-nums text-amber-300">{openingLabel}</span>
+              {price.amount !== null && <span className="ml-2 text-right">{price.label} <b>{formatPrice(price.amount)}</b></span>}
+            </> : <div>{display.headline}</div>
           ) : display.group === "results" ? (
             <div>
               {price.label}{price.amount !== null && <> <b className="tabular-nums">{formatPrice(price.amount)}</b></>}

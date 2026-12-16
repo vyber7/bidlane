@@ -75,17 +75,18 @@ export function checkPlan(plan, liveValidators = {}) {
   }).map((operation) => ({ id: operation.id, operationClass: operation.operationClass }));
 }
 
-// Permit upgrades from the validators before Review or before Result emails.
+// Permit only the reviewed suffixes of Review, Result and auction start kinds.
 // Other enum changes, even additions, still need their own review.
 function addsNotificationKinds(current, next) {
   if (!current || current.validationLevel !== next.validationLevel || current.validationAction !== next.validationAction) return false;
   const previous = structuredClone(next.jsonSchema);
   const kind = previous.properties.kind;
-  if (!sameJson(kind.enum, ["bid", "auction", "comment", "review", "result"])) return false;
-  kind.enum.pop();
-  if (sameJson(current.jsonSchema, previous)) return true;
-  kind.enum.pop();
-  return sameJson(current.jsonSchema, previous);
+  if (!sameJson(kind.enum, ["bid", "auction", "comment", "review", "result", "start"])) return false;
+  while (kind.enum.length > 3) {
+    kind.enum.pop();
+    if (sameJson(current.jsonSchema, previous)) return true;
+  }
+  return false;
 }
 
 /**

@@ -13,6 +13,7 @@ export type BidFormValues = { bidAmount: string };
 export type CommentFormValues = Pick<z.input<typeof commentRequestSchema>, "comment">;
 
 export interface AuctionStartFormValues {
+  startTime?: string;
   endTime: string;
   startingBid: number;
   bidIncrement: number;

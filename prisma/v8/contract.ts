@@ -28,6 +28,7 @@ const NotificationKind = enumType(
   member("comment", "comment"),
   member("review", "review"),
   member("result", "result"),
+  member("start", "start"),
 );
 
 const NotificationTone = enumType(
@@ -102,6 +103,7 @@ const User = model("User", {
     outbidEmailsEnabled: field.scalar(type.Bool()),
     endingSoonEmailsEnabled: field.scalar(type.Bool()),
     reviewEmailsEnabled: field.scalar(type.Bool()).optional(),
+    auctionStartEmailsEnabled: field.scalar(type.Bool()).optional(),
     auctionResultEmailsEnabled: field.scalar(type.Bool()).optional(),
     listingsCommentedOnIds: field.scalar(type.ObjectId()).many(),
     watchListIds: field.scalar(type.ObjectId()).many(),
@@ -199,6 +201,8 @@ const Listing = model("Listing", {
     updatedAt: field.scalar(type.DateTime()).optional(),
     views: field.scalar(type.Int64Number()),
     coverImage: field.scalar(type.String()).optional(),
+    scheduleId: field.scalar(type.String()).optional(),
+    startingSoonReminderAt: field.scalar(type.DateTime()).optional(),
     auctionStartsAt: field.scalar(type.DateTime()).optional(),
     auctionEndsAt: field.scalar(type.DateTime()).optional(),
     endingSoonReminderAt: field.scalar(type.DateTime()).optional(),

@@ -142,7 +142,7 @@ export default function ListingEditor({ listing }: { listing: SellerListing }) {
 
   return <details className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
     <summary id="edit-listing" className="cursor-pointer text-lg font-bold">Edit Listing & Submit for Review</summary>
-    <p id="listing-correction" className="mt-3 text-sm leading-6 text-slate-600">Save all corrections together. Any change returns this listing to review and hides it from buyers until approved again. Photos and details cannot be changed after bidding opens.</p>
+    <p id="listing-correction" className="mt-3 text-sm leading-6 text-slate-600">Save all corrections together. Any change returns this listing to review and hides it from buyers until approved again. {listing.scheduleId && "Saving will cancel your scheduled auction. "}Photos and details cannot be changed after bidding opens.</p>
     <form ref={formRef} className="mt-5" noValidate onChange={(event) => {
       setFieldsChanged(JSON.stringify(listingFields(event.currentTarget)) !== savedFields.current);
       const field = event.target;

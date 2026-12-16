@@ -20,6 +20,9 @@ _Avoid_: Status (the stored field holds only Upcoming, Live and Ended)
 The phase before bidding starts, including during Review.
 _Avoid_: Scheduled, pending
 
+**Scheduled start**:
+The seller’s instruction to open bidding automatically on an approved Upcoming Listing at a future time. The seller can reschedule or cancel it before that time. A Correction or Changes requested cancels it.
+
 **Open**:
 The phase in which the Auction is live and its deadline has not passed. Bidding may still be blocked, for example while the auction is not fully configured.
 _Avoid_: Active, live (when you mean bids can be placed)

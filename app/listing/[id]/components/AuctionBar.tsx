@@ -35,7 +35,7 @@ function ActivityLink({ count, kind }: { count: number; kind: "bid" | "comment" 
  * large ones.
  */
 export default function AuctionBar() {
-  const { listing, bids, comments, remainingMs, timeLeft, viewerId, phase, display, finalization } = useAuctionView();
+  const { listing, bids, comments, remainingMs, timeLeft, openingLabel, viewerId, phase, display, finalization } = useAuctionView();
   const { watching, toggle } = useWatchlist({ listing, userId: viewerId });
   const bar = useRef<HTMLElement>(null);
 
@@ -64,7 +64,7 @@ export default function AuctionBar() {
   const announcedPrice = amountLabel ? ` ${price.label} ${amountLabel}.` : ended ? "" : " Bid amount to be announced.";
   const blocked = countdown && phase !== null && action === null;
   const guidance = display.group === "upcoming" || (countdown && (owner || blocked)) ? message : null;
-  const detail = countdown && timeLeft ? `Time left: ${timeLeft}` : result ?? (guidance ? null : message);
+  const detail = openingLabel ?? (countdown && timeLeft ? `Time left: ${timeLeft}` : result ?? (guidance ? null : message));
   const longPrice = price.amount !== null && price.amount >= 1_000_000;
   const status = (
     <span className={clsx("flex items-center gap-1 font-semibold", display.tone === "live" && "text-amber-400")}>

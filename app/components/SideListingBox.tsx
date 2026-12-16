@@ -25,12 +25,12 @@ function Price({ label, amount }: { label: string; amount: number | null }) {
 }
 
 export default function SideListingBox({ auction }: { auction: PublicListing }) {
-  if (auction.status === "LIVE") return <LiveAuctionCard auction={auction} />;
+  if (auction.status === "LIVE" || auction.scheduleId) return <TimedAuctionCard auction={auction} />;
   return <SideCard auction={auction}><Price {...auctionPrice(auction)} /></SideCard>;
 }
 
-function LiveAuctionCard({ auction }: { auction: PublicListing }) {
-  const { listing, display, timeLeft } = useAuction(auction);
+function TimedAuctionCard({ auction }: { auction: PublicListing }) {
+  const { listing, display, timeLeft, openingLabel } = useAuction(auction);
 
   return (
     <SideCard auction={listing}>
@@ -42,7 +42,7 @@ function LiveAuctionCard({ auction }: { auction: PublicListing }) {
             <span className="sr-only">Time left</span>
             {timeLeft}
           </>
-        ) : display.headline}
+        ) : openingLabel ?? display.headline}
       </span>
     </SideCard>
   );

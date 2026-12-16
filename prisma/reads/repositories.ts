@@ -25,11 +25,14 @@ const vehicleFields = [
   "currentBid",
   "reservePrice",
   "coverImage",
+  "scheduleId",
+  "auctionStartsAt",
   "auctionEndsAt",
 ] as const satisfies readonly ListingField[];
 function vehicle(row: object) {
-  const { reservePrice, ...card } = decodeListing(row, vehicleFields);
-  return { ...card, ...publicReserve(card.currentBid, reservePrice) };
+  const { reservePrice, scheduleId, auctionStartsAt, ...card } = decodeListing(row, vehicleFields);
+  const scheduledStart = card.status === "UPCOMING" && scheduleId ? auctionStartsAt : null;
+  return { ...card, scheduledStart, ...publicReserve(card.currentBid, reservePrice) };
 }
 const listing = (row: object) => decodeListing(row);
 const bid = (row: Bid): Bid => ({

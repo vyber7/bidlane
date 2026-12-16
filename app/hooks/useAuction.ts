@@ -56,10 +56,13 @@ export default function useAuction<T extends PublicListing>(
   // Keep this component's own Listing fields (such as the viewer's Watchlist
   // state) and take the Auction from the shared view.
   const currentListing = useMemo(() => ({ ...listing, ...snapshot.auction }), [listing, snapshot.auction]);
-  const { currentTime, ticking, ...countdown } = useCountDown(currentListing.status === "LIVE" ? currentListing.auctionEndsAt : null);
+  const opening = currentListing.status === "UPCOMING" && currentListing.scheduleId && currentListing.auctionStartsAt;
+  const { currentTime, ticking, ...countdown } = useCountDown(
+    currentListing.status === "LIVE" ? currentListing.auctionEndsAt : opening || null,
+  );
   // A ticking countdown means the phase depends on the clock; until the first
   // reading arrives the auction is syncing (null). Otherwise time is irrelevant.
-  const phase: AuctionPhase | null = ticking && currentTime === null
+  const phase: AuctionPhase | null = !opening && ticking && currentTime === null
     ? null
     : auctionPhase(currentListing, currentTime ?? 0);
 
@@ -68,6 +71,7 @@ export default function useAuction<T extends PublicListing>(
     bids: currentBids,
     comments: currentComments,
     ...countdown,
+    openingLabel: opening ? (countdown.expired ? "Opening…" : countdown.timeLeft ? `Opens in ${countdown.timeLeft}` : "Opens soon") : null,
     phase,
     viewerId,
     display: describeAuction(currentListing, phase, viewerId),

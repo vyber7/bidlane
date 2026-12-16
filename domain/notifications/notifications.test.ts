@@ -197,7 +197,7 @@ describe("notification email policies", () => {
 
 describe("whether a Notification email is still worth sending", () => {
   const delivery = { from: "alerts@example.com", origin: "https://bidlane.example" };
-  const recipient = { email: "buyer@example.com", outbidEmailsEnabled: true, endingSoonEmailsEnabled: true, reviewEmailsEnabled: true, auctionResultEmailsEnabled: true };
+  const recipient = { email: "buyer@example.com", outbidEmailsEnabled: true, endingSoonEmailsEnabled: true, reviewEmailsEnabled: true, auctionStartEmailsEnabled: false, auctionResultEmailsEnabled: true };
   const notification = (overrides: Partial<Parameters<typeof notificationEmailVerdict>[0]> = {}) => ({
     userId: "buyer",
     eventKey: "outbid:bid-1",

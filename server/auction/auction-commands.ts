@@ -1,11 +1,12 @@
 import type { NativeRepositories } from "@/prisma/native/repositories";
+import { dueOpening, openAuction, publishOpening, publishScheduleChange, type OpeningTerms } from "./auction-opening";
 import { runCommandTransaction } from "@/server/platform/command-transaction";
 import { runKeyedWrite } from "@/server/platform/keyed-write";
 import { listingChannel } from "@/server/realtime/catalog";
 import { notificationsChanged, publish } from "@/server/realtime/server";
 import { checkAbuseLimit, type AbuseLimitRejection } from "@/server/quotas/abuse-limits";
 import {
-  auctionLiveNotifications,
+  scheduleNotification,
   outbidNotifications,
 } from "@/domain/notifications/notifications";
 import { saveNotifications } from "@/server/notifications/notifications";
@@ -51,7 +52,12 @@ export type BidOutcome =
   | { ok: true; replayed: boolean; response: AcceptedBidResponse }
   | ({ ok: false } & BidRejection);
 
-type AcceptedBid = { response: AcceptedBidResponse; extended: boolean; notificationUsers: string[] };
+type AcceptedBid = {
+  response: AcceptedBidResponse;
+  extended: boolean;
+  notificationUsers: string[];
+  opening?: OpeningTerms;
+};
 
 export async function placeBid(request: BidRequest, now: () => Date = () => new Date()): Promise<BidOutcome> {
   const { bidder, listingId, amount, key } = request;
@@ -85,7 +91,10 @@ async function writeBid(
   if (!listing) return { ok: false, reason: "not-found" };
   if (listing.userId === bidder.id) return { ok: false, reason: "own-listing" };
 
-  const phase = auctionPhase(listing, bidTime.getTime());
+  // A bid can reach the server before either opening request. Validate it
+  // against the scheduled terms first, then commit both transitions together.
+  const due = dueOpening(listing, bidTime);
+  const phase = auctionPhase(due ? { ...listing, status: "LIVE" } : listing, bidTime.getTime());
   if (phase.phase !== "open") return { ok: false, reason: "not-open" };
   if (!phase.bidding.accepting) {
     const { reason } = phase.bidding;
@@ -96,6 +105,8 @@ async function writeBid(
   if (amount < minimumBid) return { ok: false, reason: "below-minimum", minimumBid };
 
   const { extended, endsAt: auctionEndsAt } = extendedDeadline(endsAt, bidTime);
+  const opening = due && await openAuction(tx, listing, due.terms, bidTime);
+  if (opening && !opening.ok) return { ok: false, reason: "outpaced" };
 
   // Optimistic locking on the previous price and end time prevents two
   // concurrent requests from both becoming the accepted highest bid.
@@ -110,13 +121,17 @@ async function writeBid(
     auctionEndsAt: auctionEndsAt.toISOString(),
   } satisfies AcceptedBidResponse;
   await tx.bidSubmissions.create({ userId: bidder.id, key, listingId, amount, response }, bidTime);
-  return { ok: true, response, extended, notificationUsers };
+  return {
+    ok: true, response, extended, opening: due?.terms,
+    notificationUsers: [...(opening?.notificationUsers ?? []), ...notificationUsers],
+  };
 }
 
 async function publishAcceptedBid(
   listingId: string,
-  { response, extended, notificationUsers }: AcceptedBid,
+  { response, extended, notificationUsers, opening }: AcceptedBid,
 ) {
+  if (opening) await publishOpening(listingId, opening, []);
   const channel = listingChannel(listingId);
   await publish("bid.realtime_update_failed", [
     { channel, event: "new-bid", payload: response.bid },
@@ -126,7 +141,21 @@ async function publishAcceptedBid(
 }
 
 // ---------------------------------------------------------------------------
-// Start an auction
+// Manage an Upcoming auction
+
+export async function cancelSchedule(sellerId: string, listingId: string, scheduleId: string) {
+  return runCommandTransaction(async tx => {
+    const listing = await tx.auctions.find(listingId);
+    if (!listing) return { ok: false, reason: "not-found" } as const;
+    const now = new Date();
+    const { start } = listingCapabilities(listing, { id: sellerId }, now.getTime());
+    if (!start.allowed) return { ok: false, reason: start.reason } as const;
+    if (listing.scheduleId !== scheduleId || !await tx.auctions.clearSchedule(listing, now))
+      return { ok: false, reason: "schedule-changed" } as const;
+    const notice = scheduleNotification(listing, scheduleId, "cancelled", now);
+    return { ok: true, users: await saveNotifications(tx, [notice]) } as const;
+  }, { afterCommit: ({ users }) => publishScheduleChange(listingId, users) });
+}
 
 export interface StartRequest {
   sellerId: string;
@@ -134,9 +163,14 @@ export interface StartRequest {
   startingBid: number;
   bidIncrement: number;
   endsAt: Date;
+  startsAt?: Date;
+  /** The schedule the seller saw, absent when creating the first one. */
+  scheduleId?: string;
 }
 
 export type StartRejection =
+  | "invalid-start"
+  | "schedule-changed"
   | "ends-in-past"
   | "ladder-too-large"
   | "not-found"
@@ -148,36 +182,48 @@ export type StartRejection =
   | "busy";
 
 export type StartOutcome =
-  | { ok: true; auctionStartsAt: Date; auctionEndsAt: Date }
+  | { ok: true; auctionStartsAt: Date; auctionEndsAt: Date; scheduleId?: string }
   | { ok: false; reason: StartRejection };
 
 export async function startAuction(request: StartRequest, now = new Date()): Promise<StartOutcome> {
-  const { sellerId, listingId, startingBid, bidIncrement, endsAt } = request;
+  const { sellerId, listingId, startingBid, bidIncrement, endsAt, startsAt } = request;
   // The first bid after the starting bid must still be a storable amount.
   if (startingBid + bidIncrement > MAX_INTEGER) return { ok: false, reason: "ladder-too-large" };
   if (!(endsAt > now)) return { ok: false, reason: "ends-in-past" };
 
+  if (startsAt && !(startsAt > now && startsAt < endsAt)) return { ok: false, reason: "invalid-start" };
+  const scheduleId = startsAt ? crypto.randomUUID() : undefined;
+  const terms = { auctionStartsAt: startsAt ?? now, auctionEndsAt: endsAt, startingBid, bidIncrement };
   const started = await runCommandTransaction(async (tx) => {
     const listing = await tx.auctions.find(listingId);
     if (!listing) return { ok: false, reason: "not-found" } as const;
     const { start } = listingCapabilities(listing, { id: sellerId }, now.getTime());
     if (!start.allowed) return { ok: false, reason: start.reason } as const;
 
-    const updated = await tx.auctions.start(listing, { auctionStartsAt: now, auctionEndsAt: endsAt, startingBid, bidIncrement });
-    if (updated.count !== 1) return { ok: false, reason: "already-started" } as const;
-
-    return { ok: true, notificationUsers: await saveNotifications(tx, auctionLiveNotifications(listing, now)) } as const;
+    if (listing.scheduleId !== (request.scheduleId ?? null)) return { ok: false, reason: "schedule-changed" } as const;
+    if (startsAt && scheduleId) {
+      // Saving unchanged terms must not reset the reminder or notify watchers twice.
+      if (listing.scheduleId && listing.auctionStartsAt?.getTime() === startsAt.getTime() &&
+          listing.auctionEndsAt?.getTime() === endsAt.getTime() &&
+          listing.startingBid === startingBid && listing.bidIncrement === bidIncrement) {
+        return { ok: true, unchanged: listing.scheduleId } as const;
+      }
+      const saved = await tx.auctions.schedule(listing, scheduleId, terms, now);
+      if (!saved) return { ok: false, reason: "schedule-changed" } as const;
+      const notification = scheduleNotification(listing, scheduleId, listing.scheduleId ? "rescheduled" : "scheduled", now);
+      return { ok: true, notificationUsers: await saveNotifications(tx, [notification]) } as const;
+    }
+    return openAuction(tx, listing, terms, now);
   }, {
-    afterCommit: ({ notificationUsers }) => publish("auction.start_realtime_update_failed", [
-      {
-        channel: listingChannel(listingId),
-        event: "auction-started",
-        payload: { auctionStartsAt: now.toISOString(), auctionEndsAt: endsAt.toISOString(), startingBid, bidIncrement },
-      },
-      ...notificationsChanged(notificationUsers),
-    ], { listingId }),
+    afterCommit: result => {
+      if ("unchanged" in result) return;
+      return scheduleId
+        ? publishScheduleChange(listingId, result.notificationUsers)
+        : publishOpening(listingId, terms, result.notificationUsers);
+    },
   });
   if (!started.ok) return started;
 
-  return { ok: true, auctionStartsAt: now, auctionEndsAt: endsAt };
+  const savedId = "unchanged" in started ? started.unchanged : scheduleId;
+  return { ok: true, auctionStartsAt: terms.auctionStartsAt, auctionEndsAt: endsAt, ...(savedId && { scheduleId: savedId }) };
 }

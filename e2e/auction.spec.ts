@@ -1,6 +1,8 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import bcrypt from "bcrypt";
 import { MongoClient, ObjectId } from "mongodb";
+import contract from "../prisma/v8/contract.json" with { type: "json" };
+import { listingSchema } from "../domain/schemas/listing";
 import { ensureNativeIndexes } from "../prisma/native/indexes.mjs";
 import { createNativeRepositories } from "../prisma/native/repositories";
 import type { AcceptedBidResponse } from "../domain/types/auction-events";
@@ -149,6 +151,23 @@ test("seller submission through auction close and buyer/seller handoff", async (
       await sellerPage.getByLabel("End Time").fill(new Date(Date.now() + 600_000).toISOString().slice(0, 16));
       await sellerPage.getByLabel("Starting Bid").fill("10000");
       await sellerPage.getByLabel("Bid Increment").fill("500");
+      await sellerPage.getByLabel("Schedule for Later").check();
+      await sellerPage.getByLabel("Start Time").fill(new Date(Date.now() + 300_000).toISOString().slice(0, 16));
+      const scheduled = sellerPage.waitForResponse(response => response.url().endsWith("/api/auction-start"));
+      await sellerPage.getByRole("button", { name: "Schedule Auction" }).click();
+      expect((await scheduled).status()).toBe(201);
+      await expect(sellerPage.getByRole("button", { name: "Reschedule Auction" })).toBeVisible();
+      await firstPage.goto(listingPath);
+      await expect(firstPage.getByRole("region", { name: "Auction schedule" })).toContainText("Bidding opens");
+      await expect(firstPage.getByText(/Opens in /).filter({ visible: true })).toBeVisible();
+      await expect(firstPage.getByLabel("Your Bid", { exact: true })).toHaveCount(0);
+      await sellerPage.getByRole("button", { name: "Cancel Schedule" }).click();
+      await sellerPage.getByRole("button", { name: "Confirm Cancellation" }).click();
+      await expect(sellerPage.getByLabel("Start Immediately")).toBeChecked();
+      await expect(sellerPage.getByRole("region", { name: "Auction schedule" })).toHaveCount(0);
+      await sellerPage.getByLabel("End Time").fill(new Date(Date.now() + 600_000).toISOString().slice(0, 16));
+      await sellerPage.getByLabel("Starting Bid").fill("10000");
+      await sellerPage.getByLabel("Bid Increment").fill("500");
       const started = sellerPage.waitForResponse((response) => response.url().endsWith("/api/auction-start"));
       await sellerPage.getByRole("button", { name: "Start an Auction" }).click();
       expect((await started).status()).toBe(201);
@@ -254,6 +273,63 @@ test("seller submission through auction close and buyer/seller handoff", async (
     });
   } finally {
     await Promise.all(browser.contexts().map((context) => context.close()));
+    try {
+      if (ownsDatabase) await database.dropDatabase();
+    } finally {
+      await client.close();
+    }
+  }
+});
+
+test("a watched auction opens at zero with strict validators and no real-time updates", async ({ browser, request }) => {
+  const client = new MongoClient(process.env.E2E_MONGODB_URL!, { serverSelectionTimeoutMS: 5_000 });
+  const database = client.db();
+  let ownsDatabase = false;
+  try {
+    expect(await database.listCollections().toArray(), "Use an empty browser test database").toEqual([]);
+    ownsDatabase = true;
+    // Exercise the real HTTP writers with all three strict schema changes.
+    const definitions = contract.storage.namespaces.__unbound__.entries.collection;
+    for (const name of ["User", "Listing", "Notification"] as const) {
+      await database.createCollection(name, {
+        validator: { $jsonSchema: definitions[name].validator.jsonSchema },
+        validationLevel: "strict", validationAction: "error",
+      });
+    }
+    await ensureNativeIndexes(database);
+    const repositories = createNativeRepositories(database);
+    const hashedPassword = await bcrypt.hash(password, 4);
+    const [seller, watcher] = await Promise.all(["seller", "watcher"].map(name =>
+      repositories.users.create({ name, email: name + "@example.test", hashedPassword, emailVerified: new Date() }),
+    ));
+    const { id } = await repositories.listingAuthoring.create(seller.id, listingSchema.parse({
+      make: "Porsche", model: "Cayman", year: 2021, miles: 24000, location: "Boston, MA",
+      description: "A well-maintained Cayman with a documented ownership history.",
+      transmission: "Manual", drivetrain: "Rear-wheel drive", titleStatus: "Clean",
+      serviceHistory: "Annual oil service documented.", modifications: "None known.", knownFlaws: "None known.",
+      images: [photo],
+    }), new Date());
+    await database.collection("Listing").updateOne({ _id: new ObjectId(id) }, { $set: { reviewStatus: "APPROVED" } });
+    const [sellerPage, buyerPage] = await Promise.all([signIn(browser, seller.email!), signIn(browser, watcher.email!)]);
+    await buyerPage.setViewportSize({ width: 390, height: 844 });
+    expect((await buyerPage.request.post("/api/update-watchlist", { data: { listingId: id, watching: true } })).ok()).toBe(true);
+    // The API accepts second precision, so the test needn't wait a whole minute.
+    const startTime = Date.now() + 10000;
+    const scheduled = await sellerPage.request.post("/api/auction-start", {
+      data: { listingId: id, startingBid: 10000, bidIncrement: 500, startTime, endTime: startTime + 7200000 },
+    });
+    expect(scheduled.status()).toBe(201);
+    const batch = await request.get("/api/cron/start-auctions", { headers: { Authorization: "Bearer browser-test-cron-secret" } });
+    expect(await batch.json()).toMatchObject({ opened: 0, reminded: 1, failed: 0 });
+    await buyerPage.goto(`/listing/${id}`);
+    await expect(buyerPage.getByText(/Opens in /).filter({ visible: true })).toBeVisible();
+    await expect(buyerPage.getByLabel("Your Bid", { exact: true })).toHaveCount(0);
+    await expect(buyerPage.getByLabel("Your Bid", { exact: true }).filter({ visible: true })).toBeVisible({ timeout: 20000 });
+    expect(await repositories.notifications.list(watcher.id, true, null)).toMatchObject([
+      { title: "A watched auction is live" }, { title: "Bidding opens soon" },
+    ]);
+  } finally {
+    await Promise.all(browser.contexts().map(context => context.close()));
     try {
       if (ownsDatabase) await database.dropDatabase();
     } finally {

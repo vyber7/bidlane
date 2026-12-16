@@ -48,6 +48,8 @@ describe("the Listing codec", () => {
       updatedAt: null,
       views: 1,
       coverImage: null,
+      scheduleId: null,
+      startingSoonReminderAt: null,
       auctionStartsAt: null,
       auctionEndsAt: null,
       endingSoonReminderAt: null,
@@ -153,11 +155,11 @@ describe("the Listing codec", () => {
   });
 });
 
-const privateFields = ["reservePrice", "watchersIds", "seenIds", "biddersIds", "commenterIds", "commentsIds", "reviewNote", "reviewRevision", "reviewStatus", "lastCorrectionKey", "lastCorrectionDigest", "lastCorrectionRevision", "endingSoonReminderAt", "futureSecret", ...Object.values(completionFields).flatMap(Object.values)];
+const privateFields = ["reservePrice", "watchersIds", "seenIds", "biddersIds", "commenterIds", "commentsIds", "reviewNote", "reviewRevision", "reviewStatus", "lastCorrectionKey", "lastCorrectionDigest", "lastCorrectionRevision", "endingSoonReminderAt", "startingSoonReminderAt", "futureSecret", ...Object.values(completionFields).flatMap(Object.values)];
 const privateListing = () => ({ ...makeListing({
   reservePrice: 98765, watchersIds: ["watcher-a", "watcher-b"], seenIds: ["private-viewer"],
   biddersIds: ["private-bidder"], commenterIds: ["private-commenter"], commentsIds: ["private-comment"],
-  reviewNote: "Private review feedback", endingSoonReminderAt: new Date(),
+  reviewNote: "Private review feedback", endingSoonReminderAt: new Date(), startingSoonReminderAt: new Date(),
 }), reviewRevision: 1234, futureSecret: "A new database field must stay private" });
 
 describe("listing disclosure boundary", () => {

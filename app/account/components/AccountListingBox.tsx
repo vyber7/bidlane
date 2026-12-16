@@ -39,7 +39,7 @@ const AccountListingBox: React.FC<AccountListingBoxProps> = ({
   uploaded,
   onRemove,
 }) => {
-  const { listing, display, timeLeft } = useAuction(initialListing, { viewerId: currentUserId });
+  const { listing, display, timeLeft, openingLabel } = useAuction(initialListing, { viewerId: currentUserId });
   const transaction = uploaded ? transactionAccess(listing, currentUserId) : null;
   const { label: amountLabel, amount } = display.price;
 
@@ -112,6 +112,7 @@ const AccountListingBox: React.FC<AccountListingBoxProps> = ({
                   {formatAmount(listing.miles)} mi
                 </p>
               </div>
+              {openingLabel && <p className="flex items-center gap-1 text-sm font-semibold tabular-nums text-amber-900"><FiClock aria-hidden="true" /> {openingLabel}</p>}
               {display.group === "live" && (
                 <div className="hidden sm:block">
                   <p className="text-xs text-gray-500">Time left</p>

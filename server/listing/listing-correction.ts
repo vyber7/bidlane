@@ -2,6 +2,10 @@ import { createHash } from "node:crypto";
 import type { z } from "@/domain/schemas/zod";
 import type { listingCorrectionSchema } from "@/domain/schemas/listing";
 import type { ReviewStatus } from "@/domain/listing/listing-codec";
+import { scheduleNotification } from "@/domain/notifications/notifications";
+import { saveNotifications } from "@/server/notifications/notifications";
+import { publishScheduleChange } from "@/server/auction/auction-opening";
+import { runCommandTransaction } from "@/server/platform/command-transaction";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
 import type { AuthoredListing, CorrectionRecord } from "@/prisma/native/listing-authoring";
 import { listingCapabilities } from "@/domain/listing/listing-capabilities";
@@ -83,8 +87,19 @@ export async function correctListing({ listingId, sellerId }: CorrectionTarget, 
   const awaitingReview = { reviewStatus: "PENDING" as const, reviewNote: null, reviewRevision: revision + 1 };
   const record: CorrectionRecord = { lastCorrectionKey: correctionKey, lastCorrectionDigest: digest, lastCorrectionRevision: awaitingReview.reviewRevision };
   const changes = { ...data, vin: data.vin || null, coverImage: cover, ...awaitingReview, ...record };
-  const saved = await repository.saveCorrection(listingId, sellerId, revision, changes, new Date());
-  if (saved.count !== 1) {
+  const { scheduleId } = listing;
+  // Corrections without a schedule remain single-document writes. A scheduled
+  // one must also record its cancellation, including on an uncertain retry.
+  const saved = scheduleId ? await runCommandTransaction(async tx => {
+    const now = new Date();
+    if (!listingCapabilities(listing, { id: sellerId }, now.getTime()).correct.allowed) return { ok: false } as const;
+    const updated = await tx.listingAuthoring.saveCorrection(listingId, sellerId, revision, changes, now, scheduleId);
+    if (!updated.count) return { ok: false } as const;
+    const users = await saveNotifications(tx, [scheduleNotification(listing, scheduleId, "cancelled", now)]);
+    return { ok: true, users } as const;
+  }, { afterCommit: ({ users }) => publishScheduleChange(listingId, users) }) :
+    { ok: (await repository.saveCorrection(listingId, sellerId, revision, changes, new Date())).count === 1 };
+  if (!saved.ok) {
     // A concurrent retry of this Correction may have applied it first.
     const current = await repository.find(listingId);
     return (current && replayOutcome(current, sellerId, correctionKey, digest)) ?? refuse("stale");

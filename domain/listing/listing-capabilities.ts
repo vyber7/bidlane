@@ -40,7 +40,7 @@ export interface ListingCapabilities {
 
 export type CapabilityListing = Pick<DecodedListing,
   "userId" | "status" | "result" | "reviewStatus" | "highestBidderId" |
-  "auctionStartsAt" | "auctionEndsAt" | "startingBid" | "currentBid" | "bidIncrement"
+  "scheduleId" | "auctionStartsAt" | "auctionEndsAt" | "startingBid" | "currentBid" | "bidIncrement"
 >;
 
 const allowed = { allowed: true } as const;
@@ -52,7 +52,10 @@ export function listingCapabilities(listing: CapabilityListing, viewer: Viewer, 
   const seller = Boolean(viewer && viewer.id === listing.userId);
   const admin = viewer?.role === "ADMIN";
 
-  const correct = !seller ? refused("not-seller") : !upcoming ? refused("not-upcoming") : allowed;
+  // Once the promised opening arrives, a slow job must not give the seller
+  // an extra window to change the vehicle or its bidding terms.
+  const due = listing.scheduleId && listing.auctionStartsAt && listing.auctionStartsAt.getTime() <= now;
+  const correct = !seller ? refused("not-seller") : !upcoming || due ? refused("not-upcoming") : allowed;
   return {
     start: !correct.allowed ? correct : !isApproved(listing) ? refused("not-approved") : allowed,
     correct,

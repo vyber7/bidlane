@@ -198,6 +198,31 @@ describe.skipIf(!suppliedUrl)(
         await connection.database.command({ collMod: name, validator: { $jsonSchema: jsonSchema }, validationLevel: "strict", validationAction: "error" });
       };
 
+      it("adds scheduled starts to the Result contract without changing application data", async () => {
+        const collections = ["Listing", "User", "Notification"];
+        await connection.database.collection("User").updateMany({}, { $unset: { auctionStartEmailsEnabled: "" } });
+        await connection.database.collection("Listing").updateMany({}, { $unset: { scheduleId: "", startingSoonReminderAt: "" } });
+        expect((await manageDatabase("apply", connection.database, url)).applied).toBe(true);
+        const listing = contractValidator("Listing");
+        delete listing.jsonSchema.properties.scheduleId;
+        delete listing.jsonSchema.properties.startingSoonReminderAt;
+        const user = contractValidator("User");
+        delete user.jsonSchema.properties.auctionStartEmailsEnabled;
+        const notification = contractValidator("Notification");
+        notification.jsonSchema.properties.kind = { bsonType: "string", enum: ["bid", "auction", "comment", "review", "result"] };
+        await installValidator("Listing", listing.jsonSchema);
+        await installValidator("User", user.jsonSchema);
+        await installValidator("Notification", notification.jsonSchema);
+        const before = await fingerprint(connection.database, collections);
+        const report = await manageDatabase("apply", connection.database, url);
+        expect(report.blockedOperations).toEqual([]);
+        expect(report.applied).toBe(true);
+        for (const name of collections) {
+          expect(await liveValidator(name)).toEqual({ $jsonSchema: contractValidator(name).jsonSchema });
+        }
+        expect(await fingerprint(connection.database, collections)).toEqual(before);
+      }, 120_000);
+
       it.each([false, true])("adopts Result emails without rewriting users or notifications (Review installed: %s)", async (hasReview) => {
         await connection.database.collection("User").updateMany({}, { $unset: { auctionResultEmailsEnabled: "", reviewEmailsEnabled: "" } });
         expect((await manageDatabase("apply", connection.database, url)).applied).toBe(true);

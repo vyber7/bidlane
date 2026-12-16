@@ -416,11 +416,14 @@ audit and operation guard pass. On declared managed collections, the guard
 accepts three operations: creating a collection, adding a validator to a
 collection that has none, and widening an existing validator. The general
 widening rule allows only new optional top-level properties. For Notification emails
-the guard also accepts the exact addition of `result` to the previous
-`bid`, `auction`, `comment`, `review` values of `kind`. Databases predating
-Review notifications can add `review` and `result` together. Every other part
-of the Notification validator must match. The optional `User.reviewEmailsEnabled`
-and `User.auctionResultEmailsEnabled` fields use the general rule.
+the guard also accepts adding `start` after the previous `bid`, `auction`,
+`comment`, `review`, `result` values of `kind`. Databases predating Review or
+Result notifications can add those missing kinds in the same operation.
+Every other part of the Notification validator must match. Scheduled starts add
+optional `Listing.scheduleId`, `Listing.startingSoonReminderAt` and
+`User.auctionStartEmailsEnabled` fields under the general rule. Missing
+start preferences mean no email. Install all three validator changes before
+the app or its workers can write new schedules, accounts and notifications.
 These changes require no document rewrites. The
 guard judges a widening by comparing the validator the database holds now with
 the contract's, because Prisma labels every validator update "widening", even

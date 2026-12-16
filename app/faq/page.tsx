@@ -97,7 +97,7 @@ const faqs = [
   {
     question: "How do I sell a vehicle on BidLane?",
     answer:
-      "Describe the vehicle, including its service history, modifications, and known flaws. Add photos, preview the listing, and submit it for review. We’ll notify you in your account when an admin approves it or requests changes. You can manage review emails under Account → Notifications → Email Preferences. If changes are requested, open View Feedback to read the note and resubmit your listing. Once approved, your listing appears as Coming soon. Choose Start Auction to set the starting bid, bid increment, and end time. Editing an approved listing requires another review. A reserve price is optional.",
+      "Describe the vehicle, including its service history, modifications, and known flaws. Add photos, preview the listing, and submit it for review. We’ll notify you in your account when an admin approves it or requests changes. You can manage review emails under Account → Notifications → Email Preferences. If changes are requested, open View Feedback to read the note and resubmit your listing. Once approved, your listing appears as Coming soon. Choose Start Auction to set the starting bid, bid increment, and end time. Start immediately or schedule bidding for a future time in your local time zone. You can reschedule, cancel the schedule, or start early before bidding opens. Editing an approved listing cancels its schedule and requires another review. A reserve price is optional.",
   },
   {
     question: "What happens after an auction ends?",
