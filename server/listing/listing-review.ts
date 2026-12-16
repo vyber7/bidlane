@@ -10,7 +10,7 @@ import { auctionPhase } from "@/domain/auction/auction-lifecycle";
 import { listingCapabilities } from "@/domain/listing/listing-capabilities";
 import { publishScheduleChange } from "@/server/auction/auction-opening";
 import { reviewNotifications, scheduleNotification } from "@/domain/notifications/notifications";
-import { publishNotificationChanges, saveNotifications } from "@/server/notifications/notifications";
+import { publishNotificationChanges, saveNotifications, saveSearchMatches } from "@/server/notifications/notifications";
 
 // The visibility rule, Approval requirement and Review labels live in
 // domain/listing/listing-review-rules, and who may see a Listing before
@@ -61,6 +61,10 @@ export async function reviewListing(reviewer: Reviewer, id: string, input: z.out
     const notices = reviewNotifications(listing, input.decision, reviewRevision, now);
     if (cancelled) notices.push(scheduleNotification(listing, cancelled, "cancelled", now));
     const users = await saveNotifications(tx, notices);
+    if (input.decision === "APPROVED" && listing.reviewStatus !== "APPROVED") {
+      const buyers = await saveSearchMatches(tx, listing, now);
+      return { ok: true, users: users.concat(buyers), cancelled } as const;
+    }
     return { ok: true, users, cancelled } as const;
   }, {
     onContention: () => refuse("stale"),

@@ -105,6 +105,14 @@ test("seller submission through auction close and buyer/seller handoff", async (
     const [sellerPage, adminPage, firstPage, winnerPage] = await Promise.all(
       [seller, admin, first, winner].map(({ email }) => signIn(browser, email)),
     );
+    await test.step("Buyer saves a search before any matching vehicle is listed", async () => {
+      await firstPage.getByRole("searchbox").fill("Porsche Cayman");
+      await expect(firstPage.getByRole("heading", { name: "No Auctions Found" })).toBeVisible();
+      await firstPage.getByRole("button", { name: "Save Search" }).click();
+      await expect(firstPage.getByText(/Search saved/)).toBeVisible();
+      await firstPage.reload();
+      await expect(firstPage.getByRole("button", { name: "Remove Search" })).toBeVisible();
+    });
     const listingPath = await test.step("Seller submits a private listing", () => submitListing(sellerPage));
     const id = new ObjectId(listingPath.split("/").pop());
     const listings = database.collection<{ auctionEndsAt: Date }>("Listing");
@@ -157,7 +165,14 @@ test("seller submission through auction close and buyer/seller handoff", async (
       await sellerPage.getByRole("button", { name: "Schedule Auction" }).click();
       expect((await scheduled).status()).toBe(201);
       await expect(sellerPage.getByRole("button", { name: "Reschedule Auction" })).toBeVisible();
-      await firstPage.goto(listingPath);
+      await firstPage.getByRole("link", { name: "Saved searches" }).click();
+      await expect(firstPage.getByText("New saved search match")).toBeVisible();
+      const searches = firstPage.getByRole("region", { name: "Saved Searches" });
+      await expect(searches.getByRole("link", { name: "Porsche Cayman" })).toHaveAttribute("href", "/?status=upcoming&q=Porsche+Cayman#auctions");
+      await searches.getByRole("button", { name: "Remove Porsche Cayman" }).click();
+      await expect(searches.getByRole("button")).toHaveCount(0);
+      await firstPage.getByRole("link", { name: "View Listing", exact: true }).click();
+      await expect(firstPage).toHaveURL(listingPath);
       await expect(firstPage.getByRole("region", { name: "Auction schedule" })).toContainText("Bidding opens");
       await expect(firstPage.getByText(/Opens in /).filter({ visible: true })).toBeVisible();
       await expect(firstPage.getByLabel("Your Bid", { exact: true })).toHaveCount(0);

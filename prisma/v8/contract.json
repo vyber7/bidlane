@@ -121,6 +121,10 @@
               {
                 "name": "completion",
                 "value": "completion"
+              },
+              {
+                "name": "search",
+                "value": "search"
               }
             ]
           },
@@ -1969,6 +1973,20 @@
                   "plane": "domain"
                 }
               },
+              "savedSearchEmailsEnabled": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/bool@1",
+                  "kind": "scalar"
+                }
+              },
+              "savedSearches": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/json@1",
+                  "kind": "scalar"
+                }
+              },
               "seenListIds": {
                 "many": {
                   "elementNullable": false
@@ -2179,6 +2197,12 @@
                 },
                 "role": {
                   "field": "role"
+                },
+                "savedSearchEmailsEnabled": {
+                  "field": "savedSearchEmailsEnabled"
+                },
+                "savedSearches": {
+                  "field": "savedSearches"
                 },
                 "seenListIds": {
                   "field": "seenListIds"
@@ -3340,7 +3364,8 @@
                         "review",
                         "result",
                         "start",
-                        "completion"
+                        "completion",
+                        "search"
                       ]
                     },
                     "message": {
@@ -3399,6 +3424,21 @@
                   "kind": "mongo-index",
                   "name": "User_email_key",
                   "unique": true
+                },
+                {
+                  "keys": [
+                    {
+                      "direction": 1,
+                      "field": "savedSearches"
+                    }
+                  ],
+                  "kind": "mongo-index",
+                  "name": "User_savedSearches_idx",
+                  "partialFilterExpression": {
+                    "savedSearches": {
+                      "$exists": true
+                    }
+                  }
                 }
               ],
               "kind": "mongo-collection",
@@ -3502,6 +3542,24 @@
                         null
                       ]
                     },
+                    "savedSearchEmailsEnabled": {
+                      "bsonType": [
+                        "null",
+                        "bool"
+                      ]
+                    },
+                    "savedSearches": {
+                      "bsonType": [
+                        "object",
+                        "array",
+                        "string",
+                        "double",
+                        "int",
+                        "long",
+                        "bool",
+                        "null"
+                      ]
+                    },
                     "seenListIds": {
                       "bsonType": "array",
                       "items": {
@@ -3571,7 +3629,8 @@
                 "review",
                 "result",
                 "start",
-                "completion"
+                "completion",
+                "search"
               ]
             },
             "NotificationTone": {
@@ -3595,7 +3654,7 @@
         "kind": "mongo-database"
       }
     },
-    "storageHash": "32cc4da7a84383d92ea770cce06bdc4af7b9d20a4f4d8d1197189d3c1a0d956a"
+    "storageHash": "0672d6b5d98ee9a4c402f4140a7176be006647b2f922558deb752f1acaeee481"
   },
   "execution": {
     "executionHash": "cae9bf47fa46800937a10e07ab2b7ad0c63254bebba7fc85b4557c02a75d1df4",

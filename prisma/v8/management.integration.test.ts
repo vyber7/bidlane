@@ -209,6 +209,22 @@ describe.skipIf(!suppliedUrl)(
         expect(await fingerprint(connection.database, ["ListingDraft"])).toEqual(before);
       }, 120_000);
 
+      it("adopts saved searches without rewriting accounts or notifications", async () => {
+        const names = ["User", "Notification"];
+        await connection.database.collection("User").updateMany({}, { $unset: { savedSearches: "", savedSearchEmailsEnabled: "" } });
+        const user = contractValidator("User");
+        delete user.jsonSchema.properties.savedSearches;
+        delete user.jsonSchema.properties.savedSearchEmailsEnabled;
+        await installValidator("User", user.jsonSchema);
+        const notification = contractValidator("Notification");
+        notification.jsonSchema.properties.kind = { bsonType: "string", enum: ["bid", "auction", "comment", "review", "result", "start", "completion"] };
+        await installValidator("Notification", notification.jsonSchema);
+        const before = await fingerprint(connection.database, names);
+        expect((await manageDatabase("apply", connection.database, url)).applied).toBe(true);
+        expect(await fingerprint(connection.database, names)).toEqual(before);
+        for (const name of names) expect(await liveValidator(name)).toEqual({ $jsonSchema: contractValidator(name).jsonSchema });
+      }, 120_000);
+
       it("adopts completion reminders without backfilling historical sales or notifications", async () => {
         const names = ["Listing", "Notification", "User"];
         await connection.database.collection("Listing").updateMany({}, { $unset: { completionReminderDueAt: "", completionReminderClaimedFor: "" } });

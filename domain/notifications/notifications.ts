@@ -1,3 +1,5 @@
+import { matchesSearch, searchableText, type SavedSearch } from "@/domain/auction/saved-search";
+import { isPublicListing } from "@/domain/listing/listing-review-rules";
 import type { Listing } from "@/domain/types/database";
 import type { AccountNotification, NotificationKind } from "@/domain/types/account";
 import { completionEmail } from "./completion-email";
@@ -58,6 +60,22 @@ export function reviewNotifications(
     tone: decision === "APPROVED" ? "success" : "warning",
     createdAt,
   }];
+}
+
+const searchEventKey = (listingId: string) => `saved-search:${listingId}`;
+
+export function searchNotification(listing: Vehicle, userId: string, email: boolean, createdAt: Date): NotificationDraft {
+  return {
+    userId,
+    eventKey: searchEventKey(listing.id),
+    ...(email ? emailedAs("search", listing) : { kind: "search" as const }),
+    title: "New saved search match",
+    message: `The ${listingTitle(listing)} matches your saved search. Watch it to follow the auction.`,
+    href: `/listing/${listing.id}`,
+    actionLabel: "View Listing",
+    tone: "neutral",
+    createdAt,
+  };
 }
 
 export function outbidNotifications(
@@ -261,6 +279,9 @@ export const emailedListingFields = [
   "year",
   "make",
   "model",
+  "location",
+  "description",
+  "reservePrice",
   "status",
   "result",
   "scheduleId",
@@ -283,10 +304,12 @@ export type EmailPreference =
   | "reviewEmailsEnabled"
   | "auctionStartEmailsEnabled"
   | "auctionResultEmailsEnabled"
+  | "savedSearchEmailsEnabled"
   | "completionEmailsEnabled";
 
 /** The delivery attempt an email's relevance is judged for. */
 export interface EmailAttempt {
+  savedSearches?: SavedSearch[];
   userId: string;
   eventKey: string;
   /** The recipient has read the Notification. */
@@ -437,7 +460,29 @@ const resultEmail = {
   },
 } as const satisfies NotificationEmailPolicy;
 
+const searchEmail = {
+  kind: "search",
+  preference: "savedSearchEmailsEnabled",
+  namespace: "saved-search",
+  isRelevant(listing, { userId, eventKey, read, savedSearches }, now) {
+    if (read || userId === listing.userId || eventKey !== searchEventKey(listing.id) || !isPublicListing(listing)) return false;
+    if (auctionGroup(listing) !== "upcoming" && !isOpen(listing, now)) return false;
+    const text = searchableText(listing);
+    return savedSearches?.some(search => matchesSearch(text, listing.reservePrice === null, search)) ?? false;
+  },
+  email(listing, delivery) {
+    const vehicle = listingTitle(listing);
+    return buildNotificationEmail({
+      ...delivery, vehicle, preference: "saved search", reason: "you saved a matching search",
+      title: "New saved search match",
+      message: `The ${vehicle} matches your saved search. View the listing to check the auction time and add it to your watchlist.`,
+      href: `/listing/${listing.id}`, actionLabel: "View Listing",
+    });
+  },
+} as const satisfies NotificationEmailPolicy;
+
 const emailedNotifications = {
+  search: searchEmail,
   outbid: outbidEmail,
   endingSoon: endingSoonEmail,
   start: startEmail,
@@ -474,6 +519,7 @@ export function emailPolicy(kind: NotificationKind | null): NotificationEmailPol
 
 /** What the Notification email kind reads about one Notification on each delivery attempt. */
 export interface EmailedNotification {
+  savedSearches?: SavedSearch[];
   userId: string;
   eventKey: string;
   kind: NotificationKind | null;
@@ -514,7 +560,7 @@ export function notificationEmailVerdict(
   if (!recipient?.email || recipient[policy.preference] !== true)
     return { send: false, reason: "email_disabled_or_missing" };
   if (savedEmail && savedEmail.to[0] !== recipient.email) return { send: false, reason: "recipient_changed" };
-  const attempt = { userId: notification.userId, eventKey: notification.eventKey, read: notification.read, retry: savedEmail !== null };
+  const attempt = { savedSearches: notification.savedSearches, userId: notification.userId, eventKey: notification.eventKey, read: notification.read, retry: savedEmail !== null };
   if (!listing || !policy.isRelevant(listing, attempt, now)) return { send: false, reason: "alert_no_longer_relevant" };
   return {
     send: true,

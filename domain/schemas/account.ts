@@ -40,6 +40,7 @@ export const notificationPreferencesSchema = z.object({
   endingSoonEmailsEnabled: emailPreferenceSchema,
   reviewEmailsEnabled: emailPreferenceSchema,
   auctionStartEmailsEnabled: emailPreferenceSchema,
+  savedSearchEmailsEnabled: emailPreferenceSchema,
   completionEmailsEnabled: emailPreferenceSchema,
   auctionResultEmailsEnabled: emailPreferenceSchema,
 }).refine((preferences) => Object.keys(preferences).length > 0, "Provide an email preference");

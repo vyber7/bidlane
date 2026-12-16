@@ -16,6 +16,7 @@ import {
   notificationEmailVerdict,
   policiesByKind,
   reviewNotifications,
+  searchNotification,
   type EmailedListing,
   type NotificationDraft,
 } from "./notifications";
@@ -199,7 +200,7 @@ describe("notification email policies", () => {
 
 describe("whether a Notification email is still worth sending", () => {
   const delivery = { from: "alerts@example.com", origin: "https://bidlane.example" };
-  const recipient = { email: "buyer@example.com", outbidEmailsEnabled: true, endingSoonEmailsEnabled: true, reviewEmailsEnabled: true, auctionStartEmailsEnabled: false, auctionResultEmailsEnabled: true, completionEmailsEnabled: false };
+  const recipient = { email: "buyer@example.com", outbidEmailsEnabled: true, endingSoonEmailsEnabled: true, reviewEmailsEnabled: true, auctionStartEmailsEnabled: false, auctionResultEmailsEnabled: true, savedSearchEmailsEnabled: false, completionEmailsEnabled: false };
   const notification = (overrides: Partial<Parameters<typeof notificationEmailVerdict>[0]> = {}) => ({
     userId: "buyer",
     eventKey: "outbid:bid-1",
@@ -212,6 +213,25 @@ describe("whether a Notification email is still worth sending", () => {
   const listing = makeListing({ highestBidderId: "rival" });
   const verdict = (overrides: Partial<Parameters<typeof notificationEmailVerdict>[0]> = {}, emailed: EmailedListing | null = listing) =>
     notificationEmailVerdict(notification(overrides), emailed, delivery, auctionNow);
+
+  it("requires an unread public match and current opt-in on every saved search email attempt", () => {
+    const upcoming = makeListing({ status: "UPCOMING", reviewStatus: "APPROVED" });
+    const draft = searchNotification(upcoming, "buyer", true, auctionNow);
+    const match = { ...draft, savedSearches: [{ query: "porsche 911", noReserve: true }] };
+    const enabled = { ...match, recipient: { ...recipient, savedSearchEmailsEnabled: true } };
+    expect(verdict(match, upcoming).send).toBe(false);
+    const sent = verdict(enabled, upcoming);
+    expect(sent.send).toBe(true);
+    if (!sent.send) return;
+    for (const attempt of [enabled, { ...enabled, savedEmail: sent.email }]) {
+      expect(verdict(attempt, listing).send).toBe(true);
+      expect(verdict({ ...attempt, read: true }, upcoming).send).toBe(false);
+      expect(verdict({ ...attempt, savedSearches: [] }, upcoming).send).toBe(false);
+      expect(verdict(attempt, { ...upcoming, reviewStatus: "PENDING" }).send).toBe(false);
+      expect(verdict(attempt, { ...upcoming, reservePrice: 1 }).send).toBe(false);
+      expect(verdict(attempt, { ...listing, status: "ENDED" }).send).toBe(false);
+    }
+  });
 
   it.each([
     ["APPROVED", "Your listing was approved", "Start Auction", "start-auction"],

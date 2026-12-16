@@ -5,7 +5,7 @@ import { decodeListing, toPublicListing, type PublicListing, type SellerListing 
 
 const mocks = vi.hoisted(() => ({ find: vi.fn(), snapshot: vi.fn(), latestBids: vi.fn(), watchlist: vi.fn(), user: vi.fn(), drafts: vi.fn(), browser: vi.fn(), featured: vi.fn(), dashboard: vi.fn() }));
 vi.mock("@/server/platform/native-repositories", () => ({
-  getNativeRepositories: () => ({ drafts: { list: mocks.drafts }, engagement: { watchlist: mocks.watchlist } }),
+  getNativeRepositories: () => ({ savedSearches: { list: async () => [] }, drafts: { list: mocks.drafts }, engagement: { watchlist: mocks.watchlist } }),
   withNativeTransaction: () => { throw new Error("Unexpected native transaction in this test"); },
 }));
 vi.mock("@/server/platform/read-repositories", () => ({ getReadRepositories: () => ({

@@ -939,6 +939,7 @@ describe.skipIf(!url)("the Email outbox on a local replica set", () => {
                     endingSoonEmailsEnabled: "",
                     reviewEmailsEnabled: "",
                     auctionResultEmailsEnabled: "",
+                    savedSearchEmailsEnabled: "",
                     completionEmailsEnabled: "",
                   },
                 }
@@ -948,6 +949,7 @@ describe.skipIf(!url)("the Email outbox on a local replica set", () => {
                     endingSoonEmailsEnabled: null,
                     reviewEmailsEnabled: null,
                     auctionResultEmailsEnabled: null,
+                    savedSearchEmailsEnabled: null,
                     completionEmailsEnabled: null,
                   },
                 },
@@ -962,6 +964,7 @@ describe.skipIf(!url)("the Email outbox on a local replica set", () => {
           endingSoonEmailsEnabled: true,
           reviewEmailsEnabled: true,
           auctionStartEmailsEnabled: false,
+          savedSearchEmailsEnabled: false,
           completionEmailsEnabled: false,
           auctionResultEmailsEnabled: true,
         });

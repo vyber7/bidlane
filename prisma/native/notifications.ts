@@ -125,39 +125,50 @@ export function notificationRepository(database: Db, session?: ClientSession) {
       return { count: result.modifiedCount };
     },
     async insertOnce(item: NotificationDraft) {
-      const userId = new ObjectId(item.userId);
-      await collection.updateOne(
-        { userId, eventKey: item.eventKey },
-        {
-          $setOnInsert: {
-            _id: new ObjectId(),
-            userId,
-            eventKey: item.eventKey,
-            kind: item.kind,
-            title: item.title,
-            message: item.message,
-            href: item.href,
-            actionLabel: item.actionLabel,
-            tone: item.tone,
-            createdAt: item.createdAt,
-            readAt: null,
-            emailListingId: item.emailListingId
-              ? new ObjectId(item.emailListingId)
-              : null,
-            emailStatus: item.emailListingId ? "PENDING" : null,
-            emailAttempts: Long.ZERO,
-            emailNextAttemptAt: item.emailListingId ? new Date() : null,
-            emailLockedUntil: null,
-            emailLockToken: null,
-            emailFirstAttemptAt: null,
-            emailPayload: null,
-            emailSentAt: null,
-            emailProviderId: null,
-            emailLastError: null,
-          },
-        },
-        { upsert: true, session },
-      );
+      const { filter, update } = notificationWrite(item);
+      await collection.updateOne(filter, update, { upsert: true, session });
     },
+    // Only newly inserted matches should trigger a Real-time update on reapproval.
+    async insertBatchOnce(items: NotificationDraft[]) {
+      const result = await collection.bulkWrite(
+        items.map(item => ({ updateOne: notificationWrite(item) })),
+        { session },
+      );
+      return Object.keys(result.upsertedIds).map(index => items[Number(index)].userId);
+    },
+  };
+}
+
+function notificationWrite(item: NotificationDraft) {
+  const userId = new ObjectId(item.userId);
+  return {
+    filter: { userId, eventKey: item.eventKey },
+    update: { $setOnInsert: {
+      _id: new ObjectId(),
+      userId,
+      eventKey: item.eventKey,
+      kind: item.kind,
+      title: item.title,
+      message: item.message,
+      href: item.href,
+      actionLabel: item.actionLabel,
+      tone: item.tone,
+      createdAt: item.createdAt,
+      readAt: null,
+      emailListingId: item.emailListingId
+        ? new ObjectId(item.emailListingId)
+        : null,
+      emailStatus: item.emailListingId ? "PENDING" : null,
+      emailAttempts: Long.ZERO,
+      emailNextAttemptAt: item.emailListingId ? new Date() : null,
+      emailLockedUntil: null,
+      emailLockToken: null,
+      emailFirstAttemptAt: null,
+      emailPayload: null,
+      emailSentAt: null,
+      emailProviderId: null,
+      emailLastError: null,
+    } },
+    upsert: true,
   };
 }

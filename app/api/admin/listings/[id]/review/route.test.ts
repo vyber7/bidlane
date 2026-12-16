@@ -21,6 +21,7 @@ beforeEach(() => {
   mocks.create.mockResolvedValue({ id: "review" });
   mocks.transaction.mockImplementation(async (callback) => callback({
     listingAuthoring: { find: mocks.findUnique, setReview: mocks.updateMany, addReview: mocks.create },
+    savedSearches: { candidates: () => [] },
     notifications: { insertOnce: mocks.insertOnce },
   }));
   return realtime.uninstall;

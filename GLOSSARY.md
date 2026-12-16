@@ -106,8 +106,11 @@ _Avoid_: Follower, subscriber
 The Listings a user is watching.
 _Avoid_: Favourites, saved listings
 
+**Saved search**:
+A buyer’s search text and optional No Reserve filter. When a matching Listing becomes public at Approval, the buyer receives one Notification for that Listing, even if several searches match.
+
 **Notification**:
-A message saved to a user's account about a Listing they submitted or an Auction they bid on, sell or watch, such as a Review decision, being outbid, an ending-soon reminder or a Result.
+A message saved to a user's account about a Listing they submitted, a Saved search match or an Auction they bid on, sell or watch, such as a Review decision, being outbid, an ending-soon reminder or a Result.
 _Avoid_: Alert; notification (when you mean a Real-time update)
 
 **Email outbox**:

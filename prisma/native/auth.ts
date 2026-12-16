@@ -23,6 +23,7 @@ type UserDocument = {
   endingSoonEmailsEnabled?: boolean;
   reviewEmailsEnabled?: boolean;
   auctionStartEmailsEnabled?: boolean;
+  savedSearchEmailsEnabled?: boolean;
   completionEmailsEnabled?: boolean;
   auctionResultEmailsEnabled?: boolean;
   listingsCommentedOnIds: ObjectId[];
@@ -191,6 +192,7 @@ export function authRepositories(database: Db, session?: ClientSession) {
           endingSoonEmailsEnabled: true,
           reviewEmailsEnabled: true,
           auctionStartEmailsEnabled: false,
+          savedSearchEmailsEnabled: false,
           completionEmailsEnabled: false,
           auctionResultEmailsEnabled: true,
           listingsCommentedOnIds: [],
@@ -240,6 +242,7 @@ export function authRepositories(database: Db, session?: ClientSession) {
                 endingSoonEmailsEnabled: 1,
                 reviewEmailsEnabled: 1,
                 auctionStartEmailsEnabled: 1,
+                savedSearchEmailsEnabled: 1,
                 completionEmailsEnabled: 1,
                 auctionResultEmailsEnabled: 1,
               },
@@ -251,6 +254,7 @@ export function authRepositories(database: Db, session?: ClientSession) {
               endingSoonEmailsEnabled: user.endingSoonEmailsEnabled ?? true,
               reviewEmailsEnabled: user.reviewEmailsEnabled ?? true,
               auctionStartEmailsEnabled: user.auctionStartEmailsEnabled ?? false,
+              savedSearchEmailsEnabled: user.savedSearchEmailsEnabled ?? false,
               completionEmailsEnabled: user.completionEmailsEnabled ?? false,
               auctionResultEmailsEnabled: user.auctionResultEmailsEnabled ?? true,
             }
@@ -265,6 +269,7 @@ export function authRepositories(database: Db, session?: ClientSession) {
           "endingSoonEmailsEnabled",
           "reviewEmailsEnabled",
           "auctionStartEmailsEnabled",
+          "savedSearchEmailsEnabled",
           "completionEmailsEnabled",
           "auctionResultEmailsEnabled",
         ] as const) {
