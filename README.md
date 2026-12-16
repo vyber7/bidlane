@@ -272,6 +272,30 @@ rely on navigation visibility, a layout, the proxy, or a role supplied by the
 browser/JWT. The admin page calls `getAdminOverview()`, which checks access itself; the
 API route calls `readAdminOverview()` behind the `admin` policy.
 
+## Seller analytics
+
+Open **Account → Seller Analytics** (`/account/analytics`) to compare your
+submitted listings. Select a metric to rank vehicles, filter by auction group,
+or refresh to get the latest counts. Drafts and other sellers’ listings stay
+out of the report. The server returns counts without participant identities.
+
+Views match the listing counter, which starts at one and increments once
+per signed-in account. Watchers reflect current watchlists. Bids count
+accepted bids, bidders count distinct accounts per auction, and comments
+include seller replies.
+
+Engagement measures the share of recorded signed-in viewers who currently
+watch, have bid or have commented. It excludes the seller. Each viewer counts
+once per listing, even across multiple actions. Watching from an inventory
+card alone adds a watcher without adding a viewer. The overall rate divides
+total engaged viewers by total viewers across the selected listings.
+A dash means no eligible viewers yet.
+
+For existing installations, run `npm run db:native:indexes -- apply` to add
+the seller, bid and comment indexes before the usual [database adoption
+checks](docs/prisma-8-migration.md#database-management-rehearsal). Existing
+records need no backfill.
+
 ## Listing review and moderation
 
 Open **Administration → Review listings** (`/admin/listings`) to see upcoming

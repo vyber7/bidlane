@@ -47,6 +47,7 @@ const profileLinks = [
   { name: "Profile", href: "/account/profile" },
   { name: "Notifications", href: "/account/notifications" },
   { name: "Listings", href: "/account/listings" },
+  { name: "Seller Analytics", href: "/account/analytics" },
   { name: "Bids & Wins", href: "/account/bids-and-wins" },
   { name: "Purchases & Sales", href: "/account/shipments" },
 ];

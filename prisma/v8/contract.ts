@@ -246,6 +246,7 @@ const Listing = model("Listing", {
     bids: rel.hasMany("Bid", { from: "id", to: "listingId" }),
   },
   indexes: [
+    index({ userId: 1, createdAt: -1, id: -1 }, { name: "Listing_userId_createdAt__id_idx" }),
     index(
       { status: 1, auctionEndsAt: 1 },
       { name: "Listing_status_auctionEndsAt_idx" },
@@ -299,6 +300,7 @@ const Comment = model("Comment", {
     user: rel.belongsTo("User", { from: "userId", to: "id", optional: true }),
   },
   indexes: [
+    index({ listingId: 1, userId: 1 }, { name: "Comment_listingId_userId_idx" }),
     index(
       { userId: 1, key: 1 },
       {
@@ -324,6 +326,9 @@ const Bid = model("Bid", {
     listing: rel.belongsTo("Listing", { from: "listingId", to: "id" }),
     user: rel.belongsTo("User", { from: "userId", to: "id" }),
   },
+  indexes: [
+    index({ listingId: 1, userId: 1 }, { name: "Bid_listingId_userId_idx" }),
+  ],
 });
 
 const BidSubmission = model("BidSubmission", {

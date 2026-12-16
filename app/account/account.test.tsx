@@ -6,6 +6,7 @@ import AccountLayout from "./layout";
 import AccountLinks from "./components/AccountLinks";
 import Profile from "./profile/page";
 import Listings from "./listings/page";
+import Analytics from "./analytics/page";
 import BidsAndWins from "./bids-and-wins/page";
 import Notifications from "./notifications/page";
 import Shipments from "./shipments/page";
@@ -47,7 +48,8 @@ describe("shared account layout", () => {
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.getByRole("heading", { name: "Welcome Back, Alex." })).toBeTruthy();
     const navigation = screen.getByRole("navigation", { name: "Account" });
-    expect(within(navigation).getAllByRole("link")).toHaveLength(5);
+    expect(within(navigation).getAllByRole("link")).toHaveLength(6);
+    expect(within(navigation).getByRole("link", { name: "Seller Analytics" }).getAttribute("href")).toBe("/account/analytics");
     expect(screen.getByRole("heading", { name: "Account content" })).toBeTruthy();
   });
 
@@ -81,6 +83,7 @@ describe("account page authentication", () => {
   it.each([
     ["profile", Profile],
     ["listings", Listings],
+    ["seller analytics", Analytics],
     ["bids and wins", BidsAndWins],
     ["notifications", () => Notifications({ searchParams: Promise.resolve({}) })],
     ["shipments", Shipments],

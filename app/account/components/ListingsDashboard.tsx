@@ -7,6 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { startTransition, useLayoutEffect, useOptimistic, useRef, useSyncExternalStore } from "react";
 import {
   FiArrowUpRight,
+  FiBarChart2,
   FiEye,
   FiGrid,
   FiPlus,
@@ -101,6 +102,11 @@ const ListingsDashboard: React.FC<ListingsDashboardProps> = ({
             <p className="mt-1 text-sm text-gray-500">
               Manage your vehicles and keep an eye on auctions you love.
             </p>
+            {uploaded.length > 0 && (
+              <Link href="/account/analytics" className={`${focusRing} mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-gray-950 hover:underline`}>
+                <FiBarChart2 aria-hidden="true" /> Seller Analytics
+              </Link>
+            )}
           </div>
           <Link
             href="/submit-listing"

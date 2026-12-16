@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   FiBell,
+  FiBarChart2,
   FiCreditCard,
   FiGrid,
   FiShoppingBag,
@@ -17,6 +18,7 @@ const AccountLinks = ({ isAdmin = false }: { isAdmin?: boolean }) => {
     { name: "Profile", href: "/account/profile", icon: FiUser },
     { name: "Notifications", href: "/account/notifications", icon: FiBell },
     { name: "Listings", href: "/account/listings", icon: FiGrid },
+    { name: "Seller Analytics", href: "/account/analytics", icon: FiBarChart2 },
     { name: "Bids & Wins", href: "/account/bids-and-wins", icon: FiCreditCard },
     { name: "Purchases & Sales", href: "/account/shipments", icon: FiShoppingBag },
     ...(isAdmin ? [{ name: "Administration", href: "/admin", icon: FiShield }] : []),

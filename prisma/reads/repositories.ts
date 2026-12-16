@@ -13,6 +13,7 @@ import type { BidWithListing, SoldListing } from "@/domain/types/account";
 import type { RecentBid } from "@/domain/types";
 import { completionFields, soldAuction } from "@/domain/listing/transaction-completion";
 import { publicListingFilter } from "../listing-visibility";
+import { sellerAnalytics } from "./seller-analytics";
 
 const vehicleFields = [
   "year",
@@ -167,6 +168,9 @@ export function createReadRepositories({
       },
     },
     sellers: {
+      analytics(userId: string) {
+        return sellerAnalytics({ db, database }, userId);
+      },
       async find(id: string) {
         if (!ObjectId.isValid(id)) return null;
         const row = await db.orm.User.where({ id })
