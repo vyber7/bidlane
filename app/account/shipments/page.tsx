@@ -1,7 +1,6 @@
 import ShipmentsDashboard from "@/app/account/components/ShipmentsDashboard";
 import { getAccountUser } from "@/server/queries/current-user";
-import { getReadRepositories } from "@/server/platform/read-repositories";
-import { buildShipments } from "@/domain/account/shipments";
+import { getShipments } from "@/server/queries/shipments";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -13,11 +12,7 @@ const Shipments = async () => {
   const currentUser = await getAccountUser();
   if (!currentUser) return null;
 
-  const soldListings = await getReadRepositories().shipments.forUser(currentUser.id);
-
-  return (
-    <ShipmentsDashboard shipments={buildShipments(soldListings, currentUser.id)} />
-  );
+  return <ShipmentsDashboard shipments={await getShipments(currentUser.id)} />;
 };
 
 export default Shipments;

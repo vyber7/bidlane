@@ -211,6 +211,7 @@ export default function FAQPage() {
         <ol className="mt-8 grid gap-5 lg:grid-cols-3">
           {handoffSteps.map(({ title, description }, index) => <li key={title} className="rounded-2xl border border-slate-200 bg-white p-6"><span className="text-xs font-bold text-amber-600">Step {index + 1}</span><h3 className="mt-3 text-lg font-bold text-slate-950">{title}</h3><p className="mt-3 text-sm leading-7 text-slate-600">{description}</p></li>)}
         </ol>
+        <p className="mt-5 max-w-3xl text-sm leading-6 text-slate-600">If something goes wrong, choose <strong>Report a Problem</strong> below your checklist. Only you and BidLane support can see your report. Return to Purchases &amp; Sales to check its progress and read the resolution. A report leaves the auction result and checklist unchanged.</p>
         <p className="mt-5 text-sm leading-6 text-slate-500">If the reserve was not met or there were no bids, there is no sale to coordinate. If contact details are missing after a sold result, <Link href="/contact" className="font-semibold text-slate-900 underline decoration-amber-400 underline-offset-4">contact BidLane support</Link>.</p>
       </section>
 

@@ -18,6 +18,7 @@ export default function Loading() {
       </dl>
       <div className="mt-8 flex flex-wrap gap-5 text-sm font-bold">
         <span className="underline">Review Listings</span>
+        <span className="underline">Problem reports</span>
         <span className="underline">Featured auctions</span>
         <span className="underline">My account</span>
         <span className="underline">Browse Auctions</span>

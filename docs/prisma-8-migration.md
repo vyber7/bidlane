@@ -1,6 +1,6 @@
 # Prisma 8 migration
 
-This branch uses the Prisma 8 toolchain and a typed contract. The seven
+This branch uses the Prisma 8 toolchain and a typed contract. The eight
 string-ID collections now use native MongoDB repositories through the shared
 v8 connection pool. Password-reset credential changes also use native sessions
 so reset-token consumption, session invalidation, and queued notices stay atomic.
@@ -96,11 +96,12 @@ stored-field requirements to catch omitted fields and codec drift. The existing 
 for accounts, emails, bid request keys, and notification keys stay named as v6
 created them.
 
-Seven collections retain native string `_id` values and are intentionally
+Eight collections use native string `_id` values and are intentionally
 outside the typed contract: `ContactRateLimit`, `UploadedAsset`, `UploadQuota`,
-`AbuseQuota`, `PasswordReset`, `PasswordResetQuota`, and `RecoveryEmail`. Their
-IDs encode quota buckets, asset identities, or recovery workflow keys; rewriting
-them as ObjectIds would break application contracts. Their application queries
+`AbuseQuota`, `PasswordReset`, `PasswordResetQuota`, `RecoveryEmail`, and `ProblemReport`. Their
+IDs encode quota buckets, asset identities, recovery workflow keys, or a
+participant’s report number for a sale. Rewriting them as ObjectIds would
+break application contracts. Their application queries
 now use `prisma/native/` repositories. Foreign-key fields still store ObjectIds,
 integer fields still store BSON longs, and DTOs retain their existing string IDs
 and JavaScript numbers. Native duplicate-key errors replace Prisma `P2002` in
@@ -362,8 +363,8 @@ migration; all test imports resolve on a clean v8-only install.
 
 ## Native indexes
 
-`prisma/native/indexes.mjs` defines twenty-eight named secondary indexes
-on seventeen collections, including seller listings by creation date,
+`prisma/native/indexes.mjs` defines thirty-one named secondary indexes
+on eighteen collections, including report history and admin queues, seller listings by creation date,
 bids and comments by listing and author, user emails, provider subjects, bid request
 keys, comment write keys, notification event keys, asset URLs, reset-token hashes, and lifecycle
 query indexes, plus `EmailVerification_tokenHash_key` for verification proof

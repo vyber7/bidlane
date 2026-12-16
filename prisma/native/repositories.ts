@@ -10,6 +10,7 @@ import { listingAuthoringRepository } from "./listing-authoring";
 import { engagementRepositories } from "./engagement";
 import { notificationEmailRepository } from "./notification-emails";
 import { emailVerificationRepository } from "./email-verification";
+import { problemReportRepository } from "./problem-reports";
 import { completionRepository } from "./completion";
 
 export function createNativeRepositories(
@@ -23,6 +24,7 @@ export function createNativeRepositories(
     notifications: notificationRepository(database, session),
     notificationEmails: notificationEmailRepository(database, session),
     emailVerifications: emailVerificationRepository(database, session),
+    problemReports: problemReportRepository(database, session),
     completion: completionRepository(database, session),
     drafts: draftRepository(database, session),
     listingAuthoring: listingAuthoringRepository(database, session),

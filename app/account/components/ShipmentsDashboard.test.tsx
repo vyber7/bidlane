@@ -8,6 +8,7 @@ import { transactionCompletion } from "@/domain/listing/transaction-completion";
 import ShipmentsDashboard from "./ShipmentsDashboard";
 
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn() }),
   useSearchParams: () => new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search)),
 }));
 
