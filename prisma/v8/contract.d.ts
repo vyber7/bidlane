@@ -17,7 +17,7 @@ import type {
 } from '@prisma/orm-mongo/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'9753401cc82b8b4de7f120d9d1a7a532d1df7ac731e25be58fdeee116fc76d86'>;
+  StorageHashBase<'9959dbcca3ee84653e8327bc257e7baca1afe522d505f367fa61f8027e99dbf1'>;
 export type ExecutionHash =
   ExecutionHashBase<'cae9bf47fa46800937a10e07ab2b7ad0c63254bebba7fc85b4557c02a75d1df4'>;
 export type ProfileHash =
@@ -365,6 +365,16 @@ type ContractBase = Omit<
             };
             readonly Bid: {
               readonly control: 'managed';
+              readonly indexes: readonly [
+                {
+                  readonly keys: readonly [
+                    { readonly direction: 1; readonly field: 'listingId' },
+                    { readonly direction: 1; readonly field: 'userId' },
+                  ];
+                  readonly kind: 'mongo-index';
+                  readonly name: 'Bid_listingId_userId_idx';
+                },
+              ];
               readonly kind: 'mongo-collection';
               readonly validator: {
                 readonly jsonSchema: {
@@ -442,6 +452,14 @@ type ContractBase = Omit<
               readonly indexes: readonly [
                 {
                   readonly keys: readonly [
+                    { readonly direction: 1; readonly field: 'listingId' },
+                    { readonly direction: 1; readonly field: 'userId' },
+                  ];
+                  readonly kind: 'mongo-index';
+                  readonly name: 'Comment_listingId_userId_idx';
+                },
+                {
+                  readonly keys: readonly [
                     { readonly direction: 1; readonly field: 'userId' },
                     { readonly direction: 1; readonly field: 'key' },
                   ];
@@ -510,6 +528,15 @@ type ContractBase = Omit<
             readonly Listing: {
               readonly control: 'managed';
               readonly indexes: readonly [
+                {
+                  readonly keys: readonly [
+                    { readonly direction: 1; readonly field: 'userId' },
+                    { readonly direction: -1; readonly field: 'createdAt' },
+                    { readonly direction: -1; readonly field: '_id' },
+                  ];
+                  readonly kind: 'mongo-index';
+                  readonly name: 'Listing_userId_createdAt__id_idx';
+                },
                 {
                   readonly keys: readonly [
                     { readonly direction: 1; readonly field: 'status' },

@@ -2264,6 +2264,22 @@
             },
             "Bid": {
               "control": "managed",
+              "indexes": [
+                {
+                  "keys": [
+                    {
+                      "direction": 1,
+                      "field": "listingId"
+                    },
+                    {
+                      "direction": 1,
+                      "field": "userId"
+                    }
+                  ],
+                  "kind": "mongo-index",
+                  "name": "Bid_listingId_userId_idx"
+                }
+              ],
               "kind": "mongo-collection",
               "validator": {
                 "jsonSchema": {
@@ -2373,6 +2389,20 @@
             "Comment": {
               "control": "managed",
               "indexes": [
+                {
+                  "keys": [
+                    {
+                      "direction": 1,
+                      "field": "listingId"
+                    },
+                    {
+                      "direction": 1,
+                      "field": "userId"
+                    }
+                  ],
+                  "kind": "mongo-index",
+                  "name": "Comment_listingId_userId_idx"
+                },
                 {
                   "keys": [
                     {
@@ -2498,6 +2528,24 @@
             "Listing": {
               "control": "managed",
               "indexes": [
+                {
+                  "keys": [
+                    {
+                      "direction": 1,
+                      "field": "userId"
+                    },
+                    {
+                      "direction": -1,
+                      "field": "createdAt"
+                    },
+                    {
+                      "direction": -1,
+                      "field": "_id"
+                    }
+                  ],
+                  "kind": "mongo-index",
+                  "name": "Listing_userId_createdAt__id_idx"
+                },
                 {
                   "keys": [
                     {
@@ -3447,7 +3495,7 @@
         "kind": "mongo-database"
       }
     },
-    "storageHash": "9753401cc82b8b4de7f120d9d1a7a532d1df7ac731e25be58fdeee116fc76d86"
+    "storageHash": "9959dbcca3ee84653e8327bc257e7baca1afe522d505f367fa61f8027e99dbf1"
   },
   "execution": {
     "executionHash": "cae9bf47fa46800937a10e07ab2b7ad0c63254bebba7fc85b4557c02a75d1df4",

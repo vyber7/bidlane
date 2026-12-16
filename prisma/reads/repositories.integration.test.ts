@@ -216,6 +216,35 @@ describe.skipIf(!url)(
         createdAt,
       };
     }
+    it("limits analytics to the seller's Listings and counts actual bids, bidders and comments", async () => {
+      const id = await listing({
+        views: 10, watchersIds: [buyer.id], seenIds: [seller.id, buyer.id, other.id],
+        reservePrice: 24000, reviewNote: "Private feedback",
+      });
+      const pending = await listing({ status: "UPCOMING", reviewStatus: "PENDING" });
+      const unrelated = await listing({ userId: other.id, watchersIds: [seller.id] });
+      await bid(id, 10000);
+      await bid(id, 10500, other);
+      await bid(id, 11000);
+      await bid(unrelated, 11500);
+      await native.comments.create({ listingId: id, userId: buyer.id, body: "Question" }, new Date());
+      await native.comments.create({ listingId: id, userId: seller.id, body: "Reply" }, new Date());
+      await native.comments.create({ listingId: unrelated, userId: buyer.id, body: "Other" }, new Date());
+
+      const rows = await reads.sellers.analytics(seller.id);
+      expect(rows).toHaveLength(2);
+      expect(rows.find(row => row.id === id)).toMatchObject({
+        views: 10, watchers: 1, bids: 3, bidders: 2, comments: 2, viewers: 2, engaged: 2,
+      });
+      expect(rows.find(row => row.id === pending)).toMatchObject({
+        review: "Awaiting review", bids: 0, bidders: 0, comments: 0, engaged: 0,
+      });
+      const serialized = JSON.stringify(rows);
+      for (const privateValue of [seller.id, buyer.id, other.id, "Private feedback", "Question", "reservePrice"])
+        expect(serialized).not.toContain(privateValue);
+      expect(await reads.sellers.analytics(buyer.id)).toEqual([]);
+    });
+
     const correction = (id: string, revision = 3) =>
       asUser(seller, () =>
         edit(

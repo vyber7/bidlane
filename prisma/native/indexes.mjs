@@ -16,6 +16,7 @@ export const nativeIndexes = {
     },
   ],
   Listing: [
+    { key: { userId: 1, createdAt: -1, _id: -1 }, name: "Listing_userId_createdAt__id_idx" },
     {
       key: { status: 1, auctionEndsAt: 1 },
       name: "Listing_status_auctionEndsAt_idx",
@@ -25,6 +26,9 @@ export const nativeIndexes = {
       name: "Listing_status_reviewStatus_createdAt_idx",
     },
   ],
+  Bid: [
+    { key: { listingId: 1, userId: 1 }, name: "Bid_listingId_userId_idx" },
+  ],
   BidSubmission: [
     {
       key: { userId: 1, key: 1 },
@@ -32,9 +36,10 @@ export const nativeIndexes = {
       unique: true,
     },
   ],
-  // Only keyed comments are covered, so comments posted before write keys
-  // existed are unaffected.
   Comment: [
+    { key: { listingId: 1, userId: 1 }, name: "Comment_listingId_userId_idx" },
+    // Only keyed comments are covered by the unique index, so comments
+    // posted before write keys existed are unaffected.
     {
       key: { userId: 1, key: 1 },
       name: "Comment_userId_key_key",

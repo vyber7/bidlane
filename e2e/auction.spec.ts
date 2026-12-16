@@ -253,6 +253,28 @@ test("seller submission through auction close and buyer/seller handoff", async (
       await expect(winnerPage.getByText("You’re leading")).toBeVisible();
     });
 
+    await test.step("Seller compares accepted bids and bidders while the buyer sees only their own listings", async () => {
+      await sellerPage.goto("/account/listings");
+      await sellerPage.getByRole("navigation", { name: "Account" }).getByRole("link", { name: "Seller Analytics" }).click();
+      await expect(sellerPage.getByRole("button", { name: "Bids 2", exact: true })).toBeVisible();
+      const viewport = sellerPage.viewportSize()!;
+      await sellerPage.setViewportSize({ width: 375, height: 845 });
+      const bidders = sellerPage.getByRole("button", { name: "Bidders 2", exact: true });
+      await bidders.click();
+      await expect(bidders).toHaveAttribute("aria-pressed", "true");
+      await expect(sellerPage.getByRole("link", { name: vehicle })).toHaveAttribute("href", listingPath);
+      await expect(sellerPage.getByRole("button", { name: "Watchers 0" })).toBeVisible();
+      const watch = await firstPage.request.post("/api/update-watchlist", { data: { listingId: id.toHexString(), watching: true } });
+      expect(watch.ok()).toBe(true);
+      await sellerPage.getByRole("button", { name: "Refresh analytics" }).click();
+      await expect(sellerPage.getByRole("button", { name: "Watchers 1" })).toBeVisible();
+      await expect(bidders).toHaveAttribute("aria-pressed", "true");
+      await sellerPage.setViewportSize(viewport);
+      await firstPage.goto("/account/analytics");
+      await expect(firstPage.getByRole("heading", { name: "No Listings Yet" })).toBeVisible();
+      await expect(firstPage.getByText(vehicle)).toHaveCount(0);
+    });
+
     await test.step("Finalization records a win and exposes the sale to both parties", async () => {
       await listings.updateOne({ _id: id }, { $set: { auctionEndsAt: new Date(Date.now() - 1_000) } });
       const response = await request.get("/api/cron/finalize-auctions", {
