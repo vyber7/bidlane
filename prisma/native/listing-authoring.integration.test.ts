@@ -60,7 +60,7 @@ import { POST as review } from "@/app/api/admin/listings/[id]/review/route";
 import { PATCH as correction } from "@/app/api/listing/[id]/route";
 import { GET as gallery } from "@/app/api/cloudinary-images/route";
 import { correctListing } from "@/server/listing/listing-correction";
-import { POST as start } from "@/app/api/auction-start/route";
+import { POST as start, DELETE as cancel } from "@/app/api/auction-start/route";
 import { installServerTransport } from "@/server/realtime/server";
 import { sendNotificationEmails } from "@/server/notifications/notification-email-delivery";
 import { installFakeEmail } from "@/server/email/testing";
@@ -275,6 +275,62 @@ describe.skipIf(!url)(
         });
       }
     }
+
+    it("keeps a scheduled Auction Upcoming until it opens and rejects invalid times", async () => {
+      const listing = await repositories.listingAuthoring.create(seller.id, validated(), new Date());
+      const startTime = new Date(Date.now() + 3600000).toISOString();
+      const endTime = new Date(Date.now() + 7200000).toISOString();
+      const schedule = (owner = seller, at = startTime) => asUser(owner, () =>
+        start(request({ listingId: listing.id, startingBid: 1000, bidIncrement: 50, startTime: at, endTime })),
+      );
+      expect((await schedule()).status).toBe(409);
+      expect((await decide(listing.id)).status).toBe(200);
+      expect((await schedule(other)).status).toBe(403);
+      for (const at of [new Date(0).toISOString(), endTime, "2027-12-19T12:00"])
+        expect((await schedule(seller, at)).status).toBe(400);
+      expect((await schedule()).status).toBe(201);
+      expect(await repositories.auctions.find(listing.id)).toMatchObject({
+        status: "UPCOMING", auctionStartsAt: new Date(startTime), auctionEndsAt: new Date(endTime),
+        startingBid: 1000, bidIncrement: 50, scheduleId: expect.any(String),
+      });
+      expect((await schedule()).status).toBe(409);
+      expect(await repositories.notifications.list(seller.id, true, null)).toContainEqual(
+        expect.objectContaining({ title: "Your auction is scheduled" }),
+      );
+      expect(state.trigger.mock.calls.some(([, event]) => event === "auction-started")).toBe(false);
+    });
+
+    it.each(["cancel", "changes", "correction", "now"])("handles a rescheduled auction followed by %s", async action => {
+      const { id } = await repositories.listingAuthoring.create(seller.id, validated(), new Date());
+      await decide(id);
+      const terms = { listingId: id, startingBid: 0, bidIncrement: 1, endTime: Date.now() + 7200000 };
+      const startTime = Date.now() + 3600000;
+      const schedule = (scheduleId?: string, at = startTime) =>
+        asUser(seller, () => start(request({ ...terms, scheduleId, startTime: at })));
+      const original = (await (await schedule()).json()).scheduleId;
+      expect((await (await schedule(original)).json()).scheduleId).toBe(original);
+      const { scheduleId } = await (await schedule(original, startTime + 60000)).json();
+      expect(scheduleId).toBeTruthy();
+      expect(scheduleId).not.toBe(original);
+      const remove = (actor: AuthUser, key: string) => asUser(actor, () => cancel(request({ listingId: id, scheduleId: key })));
+      expect((await remove(other, scheduleId)).status).toBe(403);
+      expect((await remove(seller, original)).status).toBe(409);
+      if (action === "now") {
+        expect((await asUser(seller, () => start(request({ ...terms, scheduleId })))).status).toBe(201);
+        expect(await repositories.auctions.find(id)).toMatchObject({ status: "LIVE", scheduleId: null });
+        return;
+      }
+      if (action === "cancel") expect((await remove(seller, scheduleId)).status).toBe(200);
+      if (action === "changes") expect((await decide(id, 1, "CHANGES_REQUESTED")).status).toBe(200);
+      if (action === "correction") expect((await correct(seller, id, 1, { miles: 1200 })).status).toBe(200);
+      expect(await repositories.auctions.find(id)).toMatchObject({
+        status: "UPCOMING", scheduleId: null, auctionStartsAt: null, auctionEndsAt: null, startingBid: null,
+        reviewStatus: action === "cancel" ? "APPROVED" : action === "changes" ? "CHANGES_REQUESTED" : "PENDING",
+      });
+      expect(await repositories.notifications.list(seller.id, true, null)).toContainEqual(
+        expect.objectContaining({ title: "Your auction schedule was cancelled" }),
+      );
+    });
 
     it("persists incomplete drafts with BSON defaults and returns an explicit owner-free DTO", async () => {
       const draft = await savedDraft(emptyDraftPayload);

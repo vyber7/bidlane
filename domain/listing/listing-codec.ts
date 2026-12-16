@@ -106,6 +106,8 @@ const fields: { [Field in ListingField]: Read<DecodedListing[Field]> } = {
   updatedAt: nullable(date),
   views: or(integer, 1),
   coverImage: nullable(text),
+  scheduleId: nullable(text),
+  startingSoonReminderAt: nullable(date),
   auctionStartsAt: nullable(date),
   auctionEndsAt: nullable(date),
   endingSoonReminderAt: nullable(date),
@@ -165,7 +167,7 @@ export const publicListingFields = [
   "id", "userId", "year", "make", "model", "miles", "images", "location", "description",
   "transmission", "drivetrain", "titleStatus", "serviceHistory", "modifications", "knownFlaws",
   "vin", "vehicleRecords", "createdAt", "updatedAt", "lastCommentAt", "views", "coverImage",
-  "auctionStartsAt", "auctionEndsAt", "status", "result", "isFeatured", "startingBid", "currentBid",
+  "scheduleId", "auctionStartsAt", "auctionEndsAt", "status", "result", "isFeatured", "startingBid", "currentBid",
   "bidIncrement", "highestBidderId",
 ] as const satisfies readonly (keyof Listing)[];
 

@@ -34,7 +34,7 @@ describe("Review decisions", () => {
   });
   it("approves the reviewed version and records who reviewed it in the same transaction", async () => {
     expect((await submit()).status).toBe(200);
-    expect(mocks.updateMany).toHaveBeenCalledWith(id, { revision: 3, decision: "APPROVED", reason: "" }, expect.any(Date));
+    expect(mocks.updateMany).toHaveBeenCalledWith(id, { revision: 3, decision: "APPROVED", reason: "" }, expect.any(Date), false);
     expect(mocks.create).toHaveBeenCalledWith(id, { revision: 3, decision: "APPROVED", reason: "" }, { id: "admin", name: "Reviewer" }, expect.any(Date));
     expect(mocks.insertOnce).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ kind: "review", userId: "seller" }));
   });

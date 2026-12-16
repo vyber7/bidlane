@@ -1,3 +1,4 @@
+import LocalTime from "@/app/components/LocalTime";
 import Description from "./components/Description";
 import Comments from "./components/Comments";
 import getCurrentUser from "@/server/queries/getCurrentUser";
@@ -99,6 +100,12 @@ const Listing = async (props: Params) => {
             </div>
           </div>
         </header>
+        {listing.scheduleId && listing.auctionStartsAt && listing.auctionEndsAt && (
+          <section aria-label="Auction schedule" className="mb-6 flex flex-wrap gap-x-10 gap-y-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-slate-900">
+            <p><span className="mb-1 block font-semibold text-amber-900">Bidding opens</span><LocalTime date={listing.auctionStartsAt} /></p>
+            <p><span className="mb-1 block font-semibold text-amber-900">Bidding ends</span><LocalTime date={listing.auctionEndsAt} /></p>
+          </section>
+        )}
         {transaction && (
           <section
             className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-5"
@@ -177,7 +184,14 @@ const Listing = async (props: Params) => {
           </aside>
           <div className="min-w-0 lg:col-start-1 lg:row-start-2">
             <div className="space-y-6">
-              {sections.startForm && <AuctionStartForm listingId={id} />}
+              {sections.startForm && <AuctionStartForm
+                key={listing.scheduleId ?? "new"}
+                listingId={id}
+                schedule={listing.scheduleId ? {
+                  scheduleId: listing.scheduleId, auctionStartsAt: listing.auctionStartsAt,
+                  auctionEndsAt: listing.auctionEndsAt, startingBid: listing.startingBid, bidIncrement: listing.bidIncrement,
+                } : undefined}
+              />}
               {sections.editor && <ListingEditor listing={sections.editor} />}
               <Description description={listing.description} />
               <VehicleHistory details={listing} id="condition" />

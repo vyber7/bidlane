@@ -134,6 +134,53 @@ export function auctionResultNotifications(
   return notifications;
 }
 
+export function scheduleNotification(
+  listing: Vehicle,
+  scheduleId: string,
+  change: "scheduled" | "rescheduled" | "cancelled" | "opened" | "missed",
+  createdAt: Date,
+): NotificationDraft {
+  const title = {
+    scheduled: "Your auction is scheduled",
+    rescheduled: "Your auction was rescheduled",
+    cancelled: "Your auction schedule was cancelled",
+    opened: "Your auction is live",
+    missed: "Your auction could not open",
+  }[change];
+  const vehicle = listingTitle(listing);
+  const message = change === "opened" ? `Bidding is open on your ${vehicle}.`
+    : change === "missed" ? `The bidding window for your ${vehicle} passed. Choose a new start time.`
+    : change === "cancelled" ? `Your ${vehicle} will no longer open for bidding automatically.`
+    : `View the start time and auction settings for your ${vehicle}.`;
+  return {
+    userId: listing.userId, eventKey: `schedule:${scheduleId}:${change}`,
+    kind: "auction", title, message, createdAt,
+    href: `/listing/${listing.id}${change === "opened" || change === "cancelled" ? "" : "#start-auction"}`,
+    actionLabel: "View Listing", tone: "neutral",
+  };
+}
+
+const startingKey = (scheduleId: string) => `starting-soon:${scheduleId}`;
+
+export function startingSoonNotifications(
+  listing: Vehicle & Pick<Listing, "watchersIds" | "scheduleId">,
+  createdAt: Date,
+): NotificationDraft[] {
+  const { scheduleId } = listing;
+  if (!scheduleId) return [];
+  return [...new Set(listing.watchersIds)].filter(id => id !== listing.userId).map(userId => ({
+    userId,
+    eventKey: startingKey(scheduleId),
+    ...emailedAs("start", listing),
+    title: "Bidding opens soon",
+    message: `Bidding on the ${listingTitle(listing)} starts within the hour. Check the listing for the latest start time.`,
+    createdAt,
+    href: `/listing/${listing.id}`,
+    actionLabel: "View Auction",
+    tone: "neutral",
+  }));
+}
+
 export function auctionLiveNotifications(
   listing: Vehicle & Pick<Listing, "watchersIds">,
   createdAt: Date,
@@ -143,7 +190,7 @@ export function auctionLiveNotifications(
     .map((userId) => ({
       userId,
       eventKey: `auction-live:${listing.id}`,
-      kind: "auction",
+      ...emailedAs("start", listing),
       title: "A watched auction is live",
       message: `Bidding is open on the ${listingTitle(listing)}.`,
       createdAt,
@@ -215,6 +262,8 @@ export const emailedListingFields = [
   "model",
   "status",
   "result",
+  "scheduleId",
+  "watchersIds",
   "auctionStartsAt",
   "auctionEndsAt",
   "startingBid",
@@ -229,6 +278,7 @@ export type EmailPreference =
   | "outbidEmailsEnabled"
   | "endingSoonEmailsEnabled"
   | "reviewEmailsEnabled"
+  | "auctionStartEmailsEnabled"
   | "auctionResultEmailsEnabled";
 
 /** The delivery attempt an email's relevance is judged for. */
@@ -284,12 +334,36 @@ const endingSoonEmail = {
   email: auctionEmail(true),
 } as const satisfies NotificationEmailPolicy;
 
+const startEmail = {
+  kind: "start",
+  preference: "auctionStartEmailsEnabled",
+  namespace: "auction-start",
+  isRelevant(listing, { userId, eventKey, read }, now) {
+    if (read || userId === listing.userId || !listing.watchersIds.includes(userId)) return false;
+    if (eventKey === `auction-live:${listing.id}`) return isOpen(listing, now);
+    return listing.status === "UPCOMING" && listing.reviewStatus === "APPROVED" &&
+      listing.scheduleId !== null && eventKey === startingKey(listing.scheduleId) &&
+      listing.auctionStartsAt !== null && listing.auctionStartsAt > now;
+  },
+  email(listing, delivery) {
+    const vehicle = listingTitle(listing);
+    const live = listing.status === "LIVE";
+    return buildNotificationEmail({
+      ...delivery, vehicle, preference: "auction start", reason: "you watch this vehicle",
+      title: live ? "Bidding is open" : "Bidding opens soon",
+      message: live ? `Bidding is open on the ${vehicle}.`
+        : `Bidding on the ${vehicle} starts within the hour. Check the listing for your local start time.`,
+      href: `/listing/${listing.id}`, actionLabel: "View Auction",
+    });
+  },
+} as const satisfies NotificationEmailPolicy;
+
 const reviewEmail = {
   kind: "review",
   preference: "reviewEmailsEnabled",
   namespace: "listing-review",
   isRelevant: (listing, { userId, eventKey, read }) =>
-    !read && userId === listing.userId && auctionGroup(listing) === "upcoming" &&
+    !read && !listing.scheduleId && userId === listing.userId && auctionGroup(listing) === "upcoming" &&
     (listing.reviewStatus === "APPROVED" || listing.reviewStatus === "CHANGES_REQUESTED") &&
     listing.reviewRevision !== null &&
     eventKey === reviewEventKey(listing.id, listing.reviewRevision, listing.reviewStatus),
@@ -362,6 +436,7 @@ const resultEmail = {
 const emailedNotifications = {
   outbid: outbidEmail,
   endingSoon: endingSoonEmail,
+  start: startEmail,
   review: reviewEmail,
   result: resultEmail,
 };

@@ -19,6 +19,7 @@ export interface RealtimeCatalog {
     "new-bid": BidEvent;
     /** The deadline moved under the Extension rule. */
     "new-end-time": AuctionEndTimeEvent;
+    "auction-schedule-changed": Record<string, never>;
     "auction-started": AuctionStartedEvent;
     /** Finalization recorded the Result. */
     "auction-ended": AuctionEndedEvent;

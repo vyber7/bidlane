@@ -4,6 +4,7 @@ import { v2 as cloudinary } from "cloudinary";
 import Pusher from "pusher";
 
 export const cronPaths = [
+  "/api/cron/start-auctions",
   "/api/cron/finalize-auctions",
   "/api/cron/send-notification-emails",
   "/api/cron/send-recovery-emails",
@@ -18,9 +19,9 @@ export function checkCronConfiguration(config) {
   const jobs = config?.crons;
   if (!Array.isArray(jobs) || jobs.length !== cronPaths.length ||
       cronPaths.some((path) => jobs.filter((job) => job.path === path && job.schedule === "* * * * *").length !== 1)) {
-    return failed("cron.configuration", "Expected all four workers exactly once, scheduled every minute.");
+    return failed("cron.configuration", "Expected all five workers exactly once, scheduled every minute.");
   }
-  return passed("cron.configuration", "Four one-minute schedules configured; deployed jobs and hosting plan still require verification.");
+  return passed("cron.configuration", "Five one-minute schedules configured. Verify the deployed jobs and hosting plan.");
 }
 
 // Authentication/metadata requests only. Never send mail, publish events,

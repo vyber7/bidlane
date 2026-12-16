@@ -14,7 +14,7 @@ export default function FeaturedAuction({ listing: initialListing, currentUserId
   currentUserId?: string | null;
   photoPriority?: "high" | "low" | "off";
 }) {
-  const { listing, display, timeLeft } = useAuction(initialListing, { viewerId: currentUserId });
+  const { listing, display, timeLeft, openingLabel } = useAuction(initialListing, { viewerId: currentUserId });
   const title = listingTitle(listing);
   const href = `/listing/${listing.id}`;
   const image = listing.coverImage || listing.images[0];
@@ -24,7 +24,7 @@ export default function FeaturedAuction({ listing: initialListing, currentUserId
   const showWatchButton = display.action === "watch";
   const statusLine = display.timer === "closing" ? display.message
     : display.timer === "countdown" ? timeLeft ? `${timeLeft} left` : "Live bidding"
-    : display.result;
+    : openingLabel ?? display.result;
 
   return (
     <article aria-label={`Featured vehicle: ${title}`} className="group relative isolate flex aspect-auction w-full flex-col rounded-xl bg-slate-900">
@@ -64,9 +64,9 @@ export default function FeaturedAuction({ listing: initialListing, currentUserId
         </div>
 
         <p aria-live="polite" aria-atomic="true" className="sr-only">
-          {`${title}: ${display.headline}.${upcoming ? "" : ` ${bidLabel} ${amount === null ? "not yet set" : formatPrice(amount)}.`}`}
+          {`${title}: ${display.headline}.${upcoming && !openingLabel ? "" : ` ${bidLabel} ${amount === null ? "not yet set" : formatPrice(amount)}.`}`}
         </p>
-        {!upcoming && (
+        {(!upcoming || openingLabel) && (
           <div className={`text-xs tabular-nums text-slate-200 ${ended ? "lg:text-right" : "text-right"}`}>
             <p aria-hidden="true">
               {bidLabel} <strong className="block text-lg text-white lg:ml-1 lg:inline">{amount === null ? "—" : formatPrice(amount)}</strong>

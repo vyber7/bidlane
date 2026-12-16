@@ -5,9 +5,9 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { createFormControl } from "react-hook-form";
 import { bidAmountConversion } from "./bid-input";
 
-const mocks = vi.hoisted(() => ({ post: vi.fn(), refresh: vi.fn(), success: vi.fn(), error: vi.fn() }));
+const mocks = vi.hoisted(() => ({ post: vi.fn(), remove: vi.fn(), refresh: vi.fn(), success: vi.fn(), error: vi.fn() }));
 vi.mock("react-hot-toast", () => ({ toast: { success: mocks.success, error: mocks.error } }));
-vi.mock("@/app/hooks/api-client", async (importOriginal) => ({ ...await importOriginal<typeof import("@/app/hooks/api-client")>(), api: { post: mocks.post } }));
+vi.mock("@/app/hooks/api-client", async (importOriginal) => ({ ...await importOriginal<typeof import("@/app/hooks/api-client")>(), api: { post: mocks.post, delete: mocks.remove } }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
 
 import AuctionStartForm from "./AuctionStartForm";
@@ -17,6 +17,40 @@ beforeEach(() => {
   mocks.post.mockResolvedValue({ data: {} });
 });
 afterEach(cleanup);
+
+it("schedules in local time and rejects a window that ends before it opens", async () => {
+  render(<AuctionStartForm listingId="listing-1" />);
+  fireEvent.click(screen.getByLabelText("Schedule for Later"));
+  const start = "2034-05-01T18:00", end = "2034-05-08T18:00";
+  fireEvent.change(screen.getByLabelText("Starting Bid"), { target: { value: "0" } });
+  fireEvent.change(screen.getByLabelText("Bid Increment"), { target: { value: "5" } });
+  fireEvent.change(screen.getByLabelText("Start Time"), { target: { value: start } });
+  fireEvent.change(screen.getByLabelText("End Time"), { target: { value: start } });
+  const submit = screen.getByRole("button", { name: "Schedule Auction" });
+  await act(async () => fireEvent.click(submit));
+  expect(mocks.post).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert").textContent).toMatch(/after the start/);
+  fireEvent.change(screen.getByLabelText("End Time"), { target: { value: end } });
+  await act(async () => fireEvent.click(submit));
+  expect(mocks.post).toHaveBeenCalledWith("/api/auction-start", {
+    listingId: "listing-1", startingBid: 0, bidIncrement: 5,
+    startTime: new Date(start).toISOString(), endTime: new Date(end).toISOString(),
+  });
+});
+
+it("prefills a scheduled auction and cancels only that schedule after confirmation", async () => {
+  const schedule = { scheduleId: "original", auctionStartsAt: new Date("2034-05-01T18:00"),
+    auctionEndsAt: new Date("2034-05-08T18:00"), startingBid: 0, bidIncrement: 500 };
+  mocks.remove.mockResolvedValue({ data: {} });
+  render(<AuctionStartForm listingId="listing-1" schedule={schedule} />);
+  expect(screen.getByLabelText<HTMLInputElement>("Start Time").value).toBe("2034-05-01T18:00");
+  expect(screen.getByLabelText<HTMLInputElement>("Starting Bid").value).toBe("0");
+  fireEvent.click(screen.getByRole("button", { name: "Cancel Schedule" }));
+  expect(mocks.remove).not.toHaveBeenCalled();
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Confirm Cancellation" })));
+  expect(mocks.remove).toHaveBeenCalledWith("/api/auction-start", { listingId: "listing-1", scheduleId: "original" });
+  expect(mocks.refresh).toHaveBeenCalled();
+});
 
 it("submits numeric bid settings and converts local closing time to an ISO timestamp", async () => {
   const endTime = "2026-10-16T12:30";

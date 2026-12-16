@@ -11,7 +11,7 @@ import type { z } from "@/domain/schemas/zod";
 import type { listingDecisionSchema } from "@/domain/schemas/listing-review";
 
 import { upcomingFilter } from "../listing-visibility";
-import { listingPredicates } from "./listing-guards";
+import { clearedSchedule, listingPredicates } from "./listing-guards";
 
 export type { ReviewStatus };
 type Decision = z.output<typeof listingDecisionSchema>;
@@ -61,6 +61,7 @@ const authoredFields = [
   // The Auction fields Listing capabilities read the Auction phase from.
   "result",
   "highestBidderId",
+  "scheduleId",
   "auctionStartsAt",
   "auctionEndsAt",
   "startingBid",
@@ -271,7 +272,7 @@ export function listingAuthoringRepository(
       );
       return updated.matchedCount === 1;
     },
-    async setReview(id: string, input: Decision, now: Date) {
+    async setReview(id: string, input: Decision, now: Date, cancelSchedule = false) {
       const updated = await collection.updateOne(
         {
           _id: new ObjectId(id),
@@ -279,6 +280,7 @@ export function listingAuthoringRepository(
         },
         {
           $set: {
+            ...(cancelSchedule && clearedSchedule),
             reviewStatus: input.decision,
             reviewNote: input.reason || null,
             reviewRevision: Long.fromNumber(input.revision + 1),
@@ -321,6 +323,7 @@ export function listingAuthoringRepository(
       revision: number,
       changes: CorrectedListing,
       now: Date,
+      scheduleId: string | null = null,
     ) {
       const {
         year,
@@ -335,9 +338,11 @@ export function listingAuthoringRepository(
         {
           _id: new ObjectId(id),
           ...listingPredicates.correctable({ userId, reviewRevision: revision }),
+          scheduleId,
         },
         {
           $set: {
+            ...(scheduleId && clearedSchedule),
             // Fields a Correction leaves out are kept, never written as null.
             ...Object.fromEntries(
               Object.entries(storedAsIs).filter(

@@ -4,6 +4,7 @@ BidLane is a vehicle auction app built with Next.js, React, TypeScript, and Mong
 
 ## Features
 
+- **Scheduled starts:** Sellers can open bidding immediately or choose a future start. Buyers see the countdown and can watch for a reminder.
 - **Auction browsing:** Share URL-based search, status filters, and sorting by newest, ending soon, bid amount, or mileage; view photo galleries and follow live countdowns.
 - **Home page spotlight:** Feature vehicle photography with live auction, upcoming listing, and past result fallbacks, plus watchlist controls.
 - **Live bidding:** Pusher broadcasts bids, auction status changes, comments, and countdown extensions.
@@ -64,7 +65,7 @@ PUSHER_APP_ID="your-app-id"
 NEXT_PUBLIC_PUSHER_APP_KEY="your-app-key"
 PUSHER_SECRET="your-app-secret"
 
-# Authenticates scheduled auction finalization and notification email delivery
+# Authenticates scheduled auction starts, finalization, reminders and email delivery
 CRON_SECRET="replace-with-another-random-secret"
 
 # Resend: required for the contact form; optional for notification emails
@@ -333,9 +334,17 @@ New listings require transmission, drivetrain, title status, service history, mo
 The six new `Listing` fields are nullable so existing MongoDB documents remain readable and display **Not provided** for missing information. Regenerate the contract/types with `npm run db:generate` when updating an existing checkout. This change adds no indexes and requires no data backfill; deploying the updated application enables reads and writes of the optional MongoDB fields.
 
 1. A submitted listing starts as `UPCOMING` with review status `PENDING`, visible only to its seller and admins.
-2. An admin approves the listing or requests changes with feedback. After approval, the listing is public and its seller starts the auction, setting a starting bid, bid increment, and future end time. The listing becomes `LIVE`.
+2. An admin approves the listing or requests changes with feedback. After approval, the listing is public. The seller sets the starting bid, bid increment and end time, then chooses to open immediately or schedule a future start. The listing becomes `LIVE` when bidding opens.
 3. Accepted bids update the current price and highest bidder. A bid in the final two minutes sets the end time to **two minutes after that bid**.
 4. Finalization changes an expired live auction to `ENDED`. The result is `SOLD` when a bid exists and meets any reserve; otherwise it is `RESERVE_NOT_MET`.
+
+### Scheduled starts
+
+A schedule keeps an approved listing Upcoming. Start and end times are local to the seller when entered, stored as instants and shown in the viewer’s time zone. The server requires a future start before the end. Sellers can start early, reschedule or cancel before the start time. Cancellation keeps Approval. Saving a Correction or requesting changes removes the schedule. Every replacement gets a new `scheduleId`, so a stale action cannot change its successor. Legacy dates alone never open bidding.
+
+`GET /api/cron/start-auctions` runs every minute with the same bearer secret as Finalization. Each run handles up to 100 openings and reminder claims in start-time order within a 40-second work budget. Watchers get a reminder during the hour before a scheduled start and a notification when bidding opens. A visible countdown also asks the server to open bidding at zero. An eligible first bid can open bidding in the same transaction if it arrives ahead of both requests. All three paths recheck the stored terms, server time and Approval. A late worker preserves the advertised deadline. If the entire window has passed, the seller is notified to choose new times and the listing stays Upcoming.
+
+**Before deploying these writers**, follow the [guarded rollout](docs/prisma-8-migration.md#database-management-rehearsal). Back up and rehearse, check `npm run db:plan`, then apply the Listing, User and Notification validators with `npm run db:push` and confirm an empty follow-up plan. Verify the deployed start job alongside the other workers.
 
 Public auction events use listing-specific channels (`listing-<id>`). Personal `watching-update` events use the authenticated account's `private-user-<id>` channel, shared with notifications; the authorization endpoint denies other users' channels. Public `watcher-count-update` events contain only a listing ID and aggregate count. Auction finalization runs through a scheduled endpoint, and active listing pages also request finalization when their countdown reaches zero.
 
@@ -397,7 +406,7 @@ prisma/
 prisma.config.ts     # Offline Prisma 8 contract emission
 proxy.ts             # Authentication for account, submission, and user routes
 public/              # Static assets
-vercel.json          # Auction finalization and notification email schedules
+vercel.json          # Auction and email schedules
 vitest.config.ts     # Test configuration
 ```
 
@@ -409,7 +418,10 @@ vitest.config.ts     # Test configuration
 | `/api/register`                 | POST      | Register a credentials account                             |
 | `/api/account/profile`          | PATCH     | Update the current user's profile                          |
 | `/api/new-listing`              | POST      | Create a vehicle listing                                   |
-| `/api/auction-start`            | POST      | Start a seller's upcoming auction                          |
+| `/api/auction-start`            | POST      | Start now, schedule or replace an approved auction start  |
+| `/api/auction-start`            | DELETE    | Cancel the seller's current schedule                       |
+| `/api/auction-open`             | POST      | Ask the server to open a due auction                       |
+| `/api/cron/start-auctions`      | GET       | Open due auctions and queue reminders for watchers         |
 | `/api/place-bid`                | POST      | Place a bid on a live auction (requires `Idempotency-Key`) |
 | `/api/auction-finalize`         | POST      | Finalize an expired auction (client expiry, seller retry)  |
 | `/api/cron/finalize-auctions`   | GET       | Finalize expired auctions in a batch                       |
@@ -518,9 +530,9 @@ Follow the [audited adoption flow](docs/prisma-8-migration.md#database-managemen
 
 Configure a [Resend](https://resend.com/docs/api-reference/emails/send-email) API key and a sender on a verified domain using `RESEND_API_KEY` and `EMAIL_FROM`. `NEXTAUTH_URL` supplies the public origin for auction and preference links; use HTTPS in production. Never use a `NEXT_PUBLIC_` variable for the API key. Without this configuration the worker returns `503` and leaves the email queue untouched.
 
-Listing reviews, outbid events, ending-soon reminders, and auction results enter the email queue in the same transaction as the in-app notification. The second schedule in `vercel.json` calls `/api/cron/send-notification-emails` every minute, independently of auction finalization. It uses the existing `CRON_SECRET` bearer header, processes up to 20 records within a 40-second work budget, and returns `checked`, `sent`, `skipped`, `retried`, `failed`, and `hasMore`. Typical notification latency is up to a scheduler interval plus provider processing. On other hosts, schedule this endpoint alongside the finalization endpoint. Local development requires an explicit authenticated request to exercise the worker.
+Listing reviews, outbid events, auction starts, reminders and auction results enter the email queue in the same transaction as the in-app notification. A schedule in `vercel.json` calls `/api/cron/send-notification-emails` every minute, independently of auction finalization. It uses the existing `CRON_SECRET` bearer header, processes up to 20 records within a 40-second work budget, and returns `checked`, `sent`, `skipped`, `retried`, `failed`, and `hasMore`. Typical notification latency is up to a scheduler interval plus provider processing. On other hosts, schedule this endpoint alongside the finalization endpoint. Local development requires an explicit authenticated request to exercise the worker.
 
-Each email preference defaults to enabled and can be disabled independently under **Account → Notifications → Email Preferences**. The worker checks the relevant preference before every attempt. For outbid emails, the first attempt also skips missing recipients, already-read alerts, closed or expired auctions, and bidders who have regained the lead.
+Auction start emails are opt-in under **Account → Notifications → Email Preferences**. Other email preferences default to enabled. Watchers who remove a vehicle from their Watchlist stop receiving its start emails. Replaced and cancelled schedules cannot send a pending reminder. The worker checks the relevant preference before every attempt. For outbid emails, the first attempt also skips missing recipients, already-read alerts, closed or expired auctions, and bidders who have regained the lead.
 
 Workers claim records with a two-minute lease. Before contacting Resend, the worker saves an immutable message payload and uses a key such as `outbid/<notification-id>` or `listing-review/<notification-id>` as its [idempotency key](https://resend.com/docs/dashboard/emails/idempotency-keys). Retried requests retain the original recipient and content; a changed recipient address cancels the queued message. Temporary failures retry with exponential delays from one minute to 30 minutes, honoring longer provider retry delays up to an hour, with at most eight claimed attempts. Rate-limit and authorization errors pause the rest of the batch. To stay inside Resend’s 24-hour duplicate-protection window, previously attempted messages stop retrying after 23 hours. A crashed worker can resume using the same request without creating a new event or key.
 
@@ -557,7 +569,7 @@ Before deploying, follow the [audited adoption flow](docs/prisma-8-migration.md#
 2. Ensure the deployment can reach MongoDB, Cloudinary, and Pusher.
 3. Build the app with `npm run build`, which emits only the v8 contract offline before running the Next.js production build. On Vercel, use `npm run build` as the Build Command. Rehearse and audit database adoption before using the guarded `npm run db:push`; do not run raw CLI updates against a shared database.
 4. On a Node.js host, run `npm start` to serve the build.
-5. Configure scheduled auction finalization. For Vercel, the included configuration declares the jobs at one-minute intervals; use a plan that supports that frequency. On another host, schedule authenticated GET requests to `/api/cron/finalize-auctions` and `/api/cron/ending-soon-reminders` every minute. To enable optional notification emails, configure Resend, apply the updated Prisma schema, and also schedule `/api/cron/send-notification-emails` every minute. If email delivery is disabled, remove its entry from `vercel.json` to avoid scheduled `503` responses.
+5. Configure scheduled auction starts and finalization. For Vercel, the included configuration declares the jobs at one-minute intervals; use a plan that supports that frequency. On another host, schedule authenticated GET requests to `/api/cron/start-auctions`, `/api/cron/finalize-auctions` and `/api/cron/ending-soon-reminders` every minute. To enable optional notification emails, configure Resend, apply the updated Prisma schema, and also schedule `/api/cron/send-notification-emails` every minute. If email delivery is disabled, remove its entry from `vercel.json` to avoid scheduled `503` responses.
 
 Local development does not run the Vercel schedule automatically. To exercise the cron route locally, send the same authenticated GET request using your configured `CRON_SECRET`.
 

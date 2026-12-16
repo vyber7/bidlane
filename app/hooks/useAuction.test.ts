@@ -49,6 +49,38 @@ afterEach(() => {
 });
 
 describe("auction state reconciliation", () => {
+  it("counts down to the new start, asks the server once, and waits for a confirmed opening", async () => {
+    const listing = makeListing({ status: "UPCOMING", scheduleId: "first", auctionStartsAt: new Date(Date.now() + 30000) });
+    const { result, rerender } = renderHook((value) => useAuction(value), { initialProps: listing });
+    expect(result.current.display.timer).toBe("opening");
+    expect(result.current.timeLeft).toBe("30s");
+    const sooner = { ...listing, scheduleId: "second", auctionStartsAt: new Date(Date.now() + 2000), auctionEndsAt: new Date(Date.now() + 50000) };
+    rerender(sooner);
+    expect(result.current.listing.auctionEndsAt).toEqual(sooner.auctionEndsAt);
+    expect(result.current.timeLeft).toBe("2s");
+    expect(mocks.post).not.toHaveBeenCalled();
+    await act(async () => vi.advanceTimersByTimeAsync(3000));
+    expect(mocks.post).toHaveBeenCalledExactlyOnceWith("/api/auction-open", { listingId: listing.id });
+    expect(result.current.phase?.phase).toBe("upcoming");
+    emit("auction-started", { auctionStartsAt: sooner.auctionStartsAt.toISOString(), auctionEndsAt: sooner.auctionEndsAt.toISOString(), startingBid: 10, bidIncrement: 1 });
+    expect(result.current.listing.scheduleId).toBeNull();
+    expect(result.current.display.action).toBe("place-bid");
+    rerender(listing);
+    expect(result.current.listing.auctionEndsAt).toEqual(sooner.auctionEndsAt);
+  });
+
+  it("clears the countdown when a schedule is cancelled", () => {
+    const listing = makeListing({ status: "UPCOMING", scheduleId: "first", auctionStartsAt: new Date(Date.now() + 30000) });
+    const { result, rerender } = renderHook((value) => useAuction(value), { initialProps: listing });
+    emit("auction-schedule-changed", {});
+    act(() => vi.advanceTimersByTime(500));
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+    rerender({ ...listing, scheduleId: null, auctionStartsAt: null, auctionEndsAt: null });
+    expect(result.current.listing.auctionEndsAt).toBeNull();
+    expect(result.current.display.timer).toBe("none");
+    act(() => vi.advanceTimersByTime(60000));
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
   it("updates aggregate watcher counts without receiving watcher identities", () => {
     const listing = makeListing();
     const { result } = renderHook(() => useAuction(listing));

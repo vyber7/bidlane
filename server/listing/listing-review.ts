@@ -8,7 +8,8 @@ import { getNativeRepositories } from "@/server/platform/native-repositories";
 import { checkAdmin } from "@/server/auth/admin";
 import { auctionPhase } from "@/domain/auction/auction-lifecycle";
 import { listingCapabilities } from "@/domain/listing/listing-capabilities";
-import { reviewNotifications } from "@/domain/notifications/notifications";
+import { publishScheduleChange } from "@/server/auction/auction-opening";
+import { reviewNotifications, scheduleNotification } from "@/domain/notifications/notifications";
 import { publishNotificationChanges, saveNotifications } from "@/server/notifications/notifications";
 
 // The visibility rule, Approval requirement and Review labels live in
@@ -53,14 +54,17 @@ export async function reviewListing(reviewer: Reviewer, id: string, input: z.out
     const { review } = listingCapabilities(listing, reviewer, now.getTime());
     if (!review.allowed) return refuse(review.reason);
     if (listing.reviewRevision !== input.revision) return refuse("stale");
-    const updated = await tx.listingAuthoring.setReview(id, input, now);
+    const cancelled = input.decision === "CHANGES_REQUESTED" && listing.scheduleId;
+    const updated = await tx.listingAuthoring.setReview(id, input, now, Boolean(cancelled));
     if (updated.count !== 1) return refuse("stale");
     await tx.listingAuthoring.addReview(id, input, { id: reviewer.id, name: reviewer.name }, now);
-    const users = await saveNotifications(tx, reviewNotifications(listing, input.decision, reviewRevision, now));
-    return { ok: true, users } as const;
+    const notices = reviewNotifications(listing, input.decision, reviewRevision, now);
+    if (cancelled) notices.push(scheduleNotification(listing, cancelled, "cancelled", now));
+    const users = await saveNotifications(tx, notices);
+    return { ok: true, users, cancelled } as const;
   }, {
     onContention: () => refuse("stale"),
-    afterCommit: ({ users }) => publishNotificationChanges(users),
+    afterCommit: ({ users, cancelled }) => cancelled ? publishScheduleChange(id, users) : publishNotificationChanges(users),
   });
   return result.ok ? { ok: true, reviewStatus: input.decision, reviewRevision } : result;
 }

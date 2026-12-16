@@ -25,6 +25,12 @@ const settings = {
     label: "Email me when my listing is reviewed",
     topic: "listing review",
   },
+  auctionStartEmailsEnabled: {
+    title: "Auction Starts",
+    description: "Get a reminder in the hour before a scheduled auction and an email when bidding opens on vehicles you watch.",
+    label: "Email me about watched auction starts",
+    topic: "auction start",
+  },
   auctionResultEmailsEnabled: {
     title: "Auction Results",
     description: "Find out whether your vehicle sold or see the next steps when you win.",

@@ -86,7 +86,10 @@ function VehicleList({ title, vehicles, empty }: { title: string; vehicles: NonN
         <ReserveBadge reserve={reserveBadge(vehicle)} />
         <div className="p-4"><h3 className="font-bold">{listingTitle(vehicle)}</h3>
           <p className="mt-1 text-sm text-slate-500">{vehicle.location}</p>
-          <p className="mt-3 text-sm font-semibold">{vehicle.status === "UPCOMING" ? "Coming soon" : sellerCardPrice(vehicle)}</p>
+          <p className="mt-3 text-sm font-semibold">
+            {vehicle.status === "UPCOMING" && !vehicle.scheduledStart ? "Coming soon" : sellerCardPrice(vehicle)}
+          </p>
+          {vehicle.scheduledStart && <p className="mt-1 text-sm text-slate-600">Opens <LocalTime date={vehicle.scheduledStart} /></p>}
         </div>
       </Link>
     </li>)}</ul> : <p className="rounded-xl border border-slate-200 p-6 text-sm text-slate-600">{empty}</p>}

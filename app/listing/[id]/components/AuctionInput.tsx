@@ -13,7 +13,7 @@ interface AuctionInputProps {
 
 export default function AuctionInput({ field, placeholder, disabled, invalid, describedBy }: AuctionInputProps) {
   const id = field.name;
-  const isAmount = id !== "endTime";
+  const isAmount = id !== "endTime" && id !== "startTime";
 
   return (
     <div className="relative min-w-0 sm:flex-1">

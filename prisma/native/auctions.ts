@@ -1,6 +1,6 @@
 import { Long, ObjectId, type ClientSession, type Db } from "mongodb";
 import type { AcceptedBidResponse } from "@/domain/types/auction-events";
-import { listingPredicates } from "./listing-guards";
+import { clearedSchedule, listingPredicates } from "./listing-guards";
 import { decodeListing, listingProjection, type ListingField, type ReviewStatus } from "@/domain/listing/listing-codec";
 
 type AuctionDocument = {
@@ -13,6 +13,8 @@ type AuctionDocument = {
   result?: string | null;
   reviewStatus?: ReviewStatus | null;
   reviewRevision?: number | Long | null;
+  scheduleId?: string | null;
+  startingSoonReminderAt?: Date | null;
   auctionStartsAt?: Date | null;
   auctionEndsAt?: Date | null;
   startingBid?: number | Long | null;
@@ -34,6 +36,7 @@ const auctionFields = [
   "result",
   "reviewStatus",
   "reviewRevision",
+  "scheduleId",
   "auctionStartsAt",
   "auctionEndsAt",
   "startingBid",
@@ -99,6 +102,44 @@ export function auctionRepositories(database: Db, session?: ClientSession) {
         );
         return document ? auction(document) : null;
       },
+      async scheduledActions(now: Date, windowEnd: Date, limit: number) {
+        const rows = await listings.find({
+          status: "UPCOMING", reviewStatus: "APPROVED", scheduleId: { $type: "string" },
+          $or: [
+            { auctionStartsAt: { $lte: now } },
+            { auctionStartsAt: { $gt: now, $lte: windowEnd }, startingSoonReminderAt: null },
+          ],
+        }, { ...options, projection: { _id: 1, auctionStartsAt: 1 } }).sort({ auctionStartsAt: 1, _id: 1 }).limit(limit).toArray();
+        return rows.map(row => ({ id: row._id.toHexString(), due: row.auctionStartsAt! <= now }));
+      },
+      async claimStartingReminder(id: string, now: Date, windowEnd: Date) {
+        const row = await listings.findOneAndUpdate({
+          _id: new ObjectId(id), status: "UPCOMING", reviewStatus: "APPROVED", scheduleId: { $type: "string" },
+          auctionStartsAt: { $gt: now, $lte: windowEnd }, startingSoonReminderAt: null,
+        }, { $set: { startingSoonReminderAt: now } }, { ...options, returnDocument: "after", projection });
+        return row ? auction(row) : null;
+      },
+      async clearSchedule(listing: AuctionListing, now: Date) {
+        const result = await listings.updateOne(
+          { _id: new ObjectId(listing.id), ...listingPredicates.startable(listing), scheduleId: listing.scheduleId },
+          { $set: { ...clearedSchedule, updatedAt: now } },
+          options,
+        );
+        return result.modifiedCount === 1;
+      },
+      async schedule(listing: AuctionListing, scheduleId: string, data: {
+        auctionStartsAt: Date; auctionEndsAt: Date; startingBid: number; bidIncrement: number;
+      }, now: Date) {
+        const result = await listings.updateOne(
+          { _id: new ObjectId(listing.id), ...listingPredicates.startable(listing), scheduleId: listing.scheduleId },
+          { $set: {
+            ...data, scheduleId, status: "UPCOMING", startingSoonReminderAt: null,
+            startingBid: Long.fromNumber(data.startingBid), bidIncrement: Long.fromNumber(data.bidIncrement), updatedAt: now,
+          } },
+          options,
+        );
+        return result.modifiedCount === 1;
+      },
       async start(
         listing: AuctionListing,
         data: {
@@ -107,11 +148,13 @@ export function auctionRepositories(database: Db, session?: ClientSession) {
           startingBid: number;
           bidIncrement: number;
         },
+        now = data.auctionStartsAt,
       ) {
         const result = await listings.updateOne(
           {
             _id: new ObjectId(listing.id),
             ...listingPredicates.startable(listing),
+            scheduleId: listing.scheduleId,
           },
           {
             $set: {
@@ -119,7 +162,8 @@ export function auctionRepositories(database: Db, session?: ClientSession) {
               startingBid: Long.fromNumber(data.startingBid),
               bidIncrement: Long.fromNumber(data.bidIncrement),
               status: "LIVE",
-              updatedAt: data.auctionStartsAt,
+              ...(listing.scheduleId && { scheduleId: null, startingSoonReminderAt: null }),
+              updatedAt: now,
             },
           },
           options,

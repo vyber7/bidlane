@@ -115,14 +115,15 @@ credentials or application account.
 
 ## Vercel scheduler verification
 
-`vercel.json` declares these four jobs, each on `* * * * *`:
+`vercel.json` declares these five jobs, each on `* * * * *`:
 
+- `/api/cron/start-auctions`
 - `/api/cron/finalize-auctions`
 - `/api/cron/send-notification-emails`
 - `/api/cron/send-recovery-emails`
 - `/api/cron/ending-soon-reminders`
 
-Verify all four on the actual Vercel project/deployment, including recent
+Verify all five on the actual Vercel project/deployment, including recent
 successful invocations and their worker summaries. The repository file alone
 does not prove a deployed job exists or runs. One-minute jobs require a plan
 that supports them: Vercel's [cron usage limits](https://vercel.com/docs/schedules/cron-jobs/usage-and-pricing)
@@ -211,7 +212,7 @@ Keep all old writers stopped. For the explicitly selected production target:
 
 ## Resume and observe
 
-Restore traffic and only the intended release's four schedules/workers. Verify
+Restore traffic and only the intended release's schedules and workers. Verify
 actual bids and exact replays, finalization, watchlists, notifications, and
 mail/verification behavior using designated test activity. Check invocation
 logs for authentication errors, contention/retry exhaustion, validation or

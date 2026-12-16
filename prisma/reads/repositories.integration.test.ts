@@ -449,6 +449,8 @@ describe.skipIf(!url)(
       const approved = await listing({
         status: "UPCOMING",
         reviewStatus: "APPROVED",
+        scheduleId: "planned",
+        auctionStartsAt: new Date("2030-01-25"),
         createdAt: new Date("2026-01-25"),
       });
       await listing({ userId: buyer.id, status: "ENDED", result: "SOLD" });
@@ -486,6 +488,7 @@ describe.skipIf(!url)(
           isNoReserve: row.reservePrice === null,
           isReserveMet: row.status === "ENDED",
           coverImage: row.coverImage,
+          scheduledStart: id === approved ? new Date("2030-01-25") : null,
           auctionEndsAt: row.auctionEndsAt,
         };
       };

@@ -22,6 +22,11 @@ function upcomingRevision({ reviewRevision }: CheckedListing) {
   };
 }
 
+export const clearedSchedule = {
+  scheduleId: null, startingSoonReminderAt: null, auctionStartsAt: null, auctionEndsAt: null,
+  startingBid: null, bidIncrement: null,
+};
+
 export const listingPredicates = {
   /** The `correct` capability: the seller's Listing, still Upcoming at the checked revision. */
   correctable: (listing: SellerListing) => ({

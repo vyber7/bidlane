@@ -93,7 +93,8 @@ export async function getListingPageView(id: string, viewer: ListingPageViewer, 
     },
     review: can.seeReviewStatus ? {
       label: reviewLabel(listing),
-      copy: isApproved(listing) ? reviewCopy.approved : reviewCopy.private,
+      copy: listing.scheduleId ? "Bidding will open automatically. Editing the listing cancels the schedule and requires another review."
+        : isApproved(listing) ? reviewCopy.approved : reviewCopy.private,
       note: listing.reviewNote || null,
       reviewHref: viewer?.role === "ADMIN" ? `/admin/listings/${listing.id}` : null,
     } : null,

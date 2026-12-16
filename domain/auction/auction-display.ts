@@ -14,7 +14,7 @@ export interface AuctionDisplay {
   group: AuctionGroup;
   price: { label: string; amount: number | null };
   /** Countdown while bids may arrive; closing once the deadline has passed and the Result is pending. */
-  timer: "countdown" | "closing" | "none";
+  timer: "opening" | "countdown" | "closing" | "none";
   /** What this viewer can do next, if anything. */
   action: "place-bid" | "view-bids" | "retry-finalization" | "watch" | "edit-listing" | null;
   /** Guidance for this viewer, including why they cannot bid. */
@@ -26,7 +26,7 @@ export interface AuctionDisplay {
   minimumBid: number | null;
 }
 
-type DisplayedAuction = Pick<PublicListing, "userId" | "status" | "result" | "startingBid" | "currentBid" | "isNoReserve" | "isReserveMet">;
+type DisplayedAuction = Pick<PublicListing, "userId" | "status" | "result" | "scheduleId" | "auctionStartsAt" | "startingBid" | "currentBid" | "isNoReserve" | "isReserveMet">;
 
 export function reserveBadge(
   listing: Pick<DisplayedAuction, "isNoReserve" | "isReserveMet" | "status" | "result">,
@@ -53,6 +53,12 @@ export function describeAuction(
   viewerId: string | null | undefined,
 ): AuctionDisplay {
   const display = describePhase(phase, viewerId === listing.userId);
+  if (phase?.phase === "upcoming" && listing.scheduleId && listing.auctionStartsAt) {
+    display.timer = "opening";
+    display.message = viewerId === listing.userId
+      ? "Bidding will open automatically. Manage your schedule in Auction Settings."
+      : "Watch this auction to get notified when bidding opens.";
+  }
   const group = auctionGroup(listing);
   return {
     ...display,

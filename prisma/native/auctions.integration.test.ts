@@ -46,6 +46,7 @@ import {
   finalizeAuction,
   finalizeExpiredAuctions,
 } from "@/server/auction/auction-finalization";
+import { openScheduledAuction, openScheduledAuctions } from "@/server/auction/auction-schedule";
 import { queueEndingSoonReminders } from "@/server/auction/ending-soon-reminders";
 import * as provider from "@/server/platform/native-repositories";
 import { withNativeTransaction } from "@/server/platform/native-repositories";
@@ -650,6 +651,99 @@ describe.skipIf(!url)(
         await connection.database.collection("AbuseQuota").countDocuments(),
       ).toBe(0);
       expect(state.trigger).not.toHaveBeenCalled();
+    });
+
+    it("reminds watchers once in the final hour before opening and suppresses stale and unwanted emails", async () => {
+      const listing = await seed({ status: "UPCOMING", reviewStatus: "APPROVED", watchersIds: [buyer.id, other.id, seller.id] });
+      const email = installFakeEmail();
+      vi.stubEnv("NEXTAUTH_URL", "https://bidlane.example");
+      try {
+        await repositories.users.updatePreferences(buyer.id, { auctionStartEmailsEnabled: true });
+        const now = new Date();
+        const schedule = (startsAt: Date, scheduleId?: string) => startAuction({
+          sellerId: seller.id, listingId: listing.id, startingBid: 0, bidIncrement: 1, startsAt,
+          endsAt: new Date(now.getTime() + 7200000), scheduleId,
+        }, now);
+        const first = await schedule(new Date(now.getTime() + 3600001));
+        if (!first.ok) throw new Error(first.reason);
+        await openScheduledAuctions(now);
+        expect(await repositories.notifications.count(buyer.id)).toBe(0);
+        await openScheduledAuctions(new Date(now.getTime() + 1));
+        await openScheduledAuctions(new Date(now.getTime() + 2));
+        expect(await repositories.notifications.count(buyer.id)).toBe(1);
+        const startsAt = new Date(now.getTime() + 1800000);
+        expect(await schedule(startsAt, first.scheduleId)).toMatchObject({ ok: true });
+        expect(await sendNotificationEmails()).toMatchObject({ sent: 0 });
+        await openScheduledAuctions(now);
+        expect(await sendNotificationEmails()).toMatchObject({ sent: 1 });
+        expect(email.sent[0].message).toMatchObject({ to: [buyer.email], subject: "Bidding opens soon — 2020 Porsche 911" });
+        await openScheduledAuction(listing.id, startsAt);
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(startsAt);
+        expect(await sendNotificationEmails()).toMatchObject({ sent: 1 });
+        expect(email.sent[1].message).toMatchObject({ to: [buyer.email], subject: "Bidding is open — 2020 Porsche 911" });
+        expect(await repositories.notifications.count(other.id)).toBe(3);
+      } finally {
+        vi.useRealTimers();
+        email.uninstall();
+      }
+    });
+
+    it("accepts the first eligible bid at the promised time even before the opening job runs", async () => {
+      const listing = await seed({ status: "UPCOMING", reviewStatus: "APPROVED", watchersIds: [other.id] });
+      const now = new Date(), startsAt = new Date(now.getTime() + 60000), endsAt = new Date(now.getTime() + 7200000);
+      const terms = { sellerId: seller.id, listingId: listing.id, startingBid: 700, bidIncrement: 20, startsAt, endsAt };
+      const scheduled = await startAuction(terms, now);
+      if (!scheduled.ok) throw new Error(scheduled.reason);
+      expect(await startAuction({ ...terms, scheduleId: scheduled.scheduleId, startsAt: new Date(now.getTime() + 90000) }, startsAt))
+        .toMatchObject({ ok: false, reason: "not-upcoming" });
+      const firstBid = { bidder: buyer, listingId: listing.id, amount: 700, key: "scheduled-first-bid-001" };
+      expect(await placeBid(firstBid, () => new Date(startsAt.getTime() - 1))).toMatchObject({ ok: false, reason: "not-open" });
+      expect(await placeBid(firstBid, () => startsAt)).toMatchObject({ ok: true, replayed: false });
+      expect(await placeBid(firstBid, () => startsAt)).toMatchObject({ ok: true, replayed: true });
+      expect(await repositories.auctions.find(listing.id)).toMatchObject({ status: "LIVE", currentBid: 700, scheduleId: null });
+      expect(await repositories.notifications.count(other.id)).toBe(1);
+      expect(state.trigger.mock.calls.filter(([, event]) => event === "auction-started")).toHaveLength(1);
+    });
+
+    it("keeps legacy dates inert and returns a missed window to the seller without telling watchers it opened", async () => {
+      const listing = await seed({ status: "UPCOMING", reviewStatus: "APPROVED", watchersIds: [buyer.id] });
+      const now = new Date(), startsAt = new Date(now.getTime() + 60000), endsAt = new Date(now.getTime() + 120000);
+      expect(await openScheduledAuctions(now)).toMatchObject({ checked: 0 });
+      await startAuction({ sellerId: seller.id, listingId: listing.id, startingBid: 1000, bidIncrement: 100, startsAt, endsAt }, now);
+      await rejectWrites("Notification", async () => {
+        expect(await openScheduledAuctions(startsAt)).toMatchObject({ failed: 1 });
+        expect(await repositories.auctions.find(listing.id)).toMatchObject({ status: "UPCOMING", auctionStartsAt: startsAt });
+      });
+      expect(await openScheduledAuctions(endsAt)).toMatchObject({ opened: 0, missed: 1 });
+      expect(await repositories.auctions.find(listing.id)).toMatchObject({
+        status: "UPCOMING", scheduleId: null, auctionStartsAt: null, reviewStatus: "APPROVED",
+      });
+      expect(await repositories.notifications.count(buyer.id)).toBe(0);
+      expect(await repositories.notifications.list(seller.id, true, null)).toContainEqual(
+        expect.objectContaining({ title: "Your auction could not open" }),
+      );
+    });
+
+    it("opens once at the scheduled time even when the job and a viewer race", async () => {
+      const listing = await seed({ status: "UPCOMING", reviewStatus: "APPROVED", watchersIds: [buyer.id, buyer.id] });
+      const now = new Date(), startsAt = new Date(now.getTime() + 60000);
+      const endsAt = new Date(now.getTime() + 7200000);
+      const scheduled = await startAuction({
+        sellerId: seller.id, listingId: listing.id, startingBid: 600, bidIncrement: 20, startsAt, endsAt,
+      }, now);
+      expect(scheduled.ok).toBe(true);
+      expect(await bid(buyer, listing.id)).toMatchObject({ ok: false, reason: "not-open" });
+      expect(await openScheduledAuction(listing.id, now)).toMatchObject({ ok: false, reason: "not-due" });
+      expect(await repositories.notifications.count(buyer.id)).toBe(0);
+      await Promise.all([openScheduledAuction(listing.id, startsAt), openScheduledAuctions(startsAt)]);
+      expect(await repositories.auctions.find(listing.id)).toMatchObject({
+        status: "LIVE", auctionStartsAt: startsAt, auctionEndsAt: endsAt, scheduleId: null,
+      });
+      expect(await repositories.notifications.count(buyer.id)).toBe(1);
+      expect(await repositories.notifications.count(seller.id)).toBe(2);
+      expect(state.trigger.mock.calls.filter(([, event]) => event === "auction-started")).toHaveLength(1);
+      expect(await openScheduledAuctions(startsAt)).toMatchObject({ checked: 0 });
     });
 
     it.each(["missing", "null", "zero"])(

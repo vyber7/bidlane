@@ -11,21 +11,26 @@ export const bidRequestSchema = z.object({
   bidAmount: safeIntegerSchema("Bid amount"),
 });
 
-const explicitEndTime = z.union([z.iso.datetime({ offset: true }), z.number()]);
+const explicitTime = z.union([z.iso.datetime({ offset: true }), z.number()]);
+const auctionTime = (label: string) => z.unknown().transform((value, context) => {
+  const parsed = explicitTime.safeParse(value);
+  const time = parsed.success ? new Date(parsed.data) : null;
+  if (time && Number.isFinite(time.getTime())) return time;
+  context.addIssue({ code: "custom", message: `Choose ${label} time with a time zone.` });
+  return z.NEVER;
+});
 
 /** A seller's request to open bidding. The closing time must name its time zone. */
 export const auctionStartRequestSchema = z.object({
   listingId: listingIdSchema,
   startingBid: safeIntegerSchema("Starting bid", { allowZero: true }),
   bidIncrement: safeIntegerSchema("Bid increment"),
-  endTime: z.unknown().transform((value, context) => {
-    const parsed = explicitEndTime.safeParse(value);
-    const endsAt = parsed.success ? new Date(parsed.data) : null;
-    if (endsAt && !Number.isNaN(endsAt.getTime())) return endsAt;
-    context.addIssue({ code: "custom", message: "Choose an end time with a time zone." });
-    return z.NEVER;
-  }),
+  endTime: auctionTime("an end"),
+  startTime: auctionTime("a start").optional(),
+  scheduleId: z.uuid().optional(),
 });
+
+export const cancelScheduleSchema = z.object({ listingId: listingIdSchema, scheduleId: z.uuid() });
 
 /** A request that names only a Listing, such as asking for Finalization or recording a view. */
 export const listingRequestSchema = z.object({

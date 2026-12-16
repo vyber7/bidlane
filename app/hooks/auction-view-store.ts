@@ -13,7 +13,7 @@ import { subscribeClock } from "./auction-clock";
 
 /** The fields of a Listing that its Auction changes while the page is open. */
 export type AuctionState = Pick<PublicListing,
-  "status" | "result" | "auctionStartsAt" | "auctionEndsAt" | "startingBid" | "bidIncrement" |
+  "status" | "result" | "scheduleId" | "auctionStartsAt" | "auctionEndsAt" | "startingBid" | "bidIncrement" |
   "currentBid" | "highestBidderId" | "isReserveMet" | "watcherCount"
 >;
 
@@ -44,7 +44,7 @@ export interface AuctionViewConsumer {
 }
 
 const auctionKeys = [
-  "status", "result", "auctionStartsAt", "auctionEndsAt", "startingBid", "bidIncrement",
+  "status", "result", "scheduleId", "auctionStartsAt", "auctionEndsAt", "startingBid", "bidIncrement",
   "currentBid", "highestBidderId", "isReserveMet", "watcherCount",
 ] as const satisfies readonly (keyof AuctionState)[];
 
@@ -68,8 +68,10 @@ function mergeAuction(previous: AuctionState, incoming: AuctionState): AuctionSt
   const keepBid = previous.currentBid !== null &&
     (incoming.currentBid === null || previous.currentBid > incoming.currentBid);
   const keepStatus = statusRank(previous.status) > statusRank(incoming.status);
-  const keepEnd = previous.auctionEndsAt !== null &&
-    (incoming.auctionEndsAt === null || time(previous.auctionEndsAt) > time(incoming.auctionEndsAt));
+  // A seller can bring a scheduled deadline forward or cancel it. Only
+  // deadlines after opening obey the monotonic Extension rule.
+  const keepEnd = keepStatus || (previous.status !== "UPCOMING" && previous.auctionEndsAt !== null &&
+    (incoming.auctionEndsAt === null || time(previous.auctionEndsAt) > time(incoming.auctionEndsAt)));
 
   return {
     ...auctionState(incoming),
@@ -79,6 +81,7 @@ function mergeAuction(previous: AuctionState, incoming: AuctionState): AuctionSt
     ...(keepStatus && {
       status: previous.status,
       result: previous.result,
+      scheduleId: previous.scheduleId,
       auctionStartsAt: previous.auctionStartsAt,
       startingBid: previous.startingBid,
       bidIncrement: previous.bidIncrement,
@@ -137,6 +140,8 @@ export class AuctionView {
   private readonly finalizations = new Map<string, Promise<unknown>>();
   /** The deadline Finalization was last asked for automatically. */
   private requested: string | null = null;
+  private opening: string | null = null;
+  private retryStartAt = 0;
   /** A deadline whose automatic request failed; asked again only when another component mounts. */
   private failed: string | null = null;
 
@@ -153,7 +158,7 @@ export class AuctionView {
     this.followClock();
     // A newly mounted component may ask again for a deadline whose request failed.
     this.failed = null;
-    this.checkFinalization();
+    this.checkTransitions();
     return () => {
       this.consumers.delete(listener);
       if (!this.consumers.size) this.release();
@@ -200,10 +205,12 @@ export class AuctionView {
         this.refresh();
       }),
       listenRealtime(channel, "new-end-time", ({ newEndTime }) => this.patch({ auctionEndsAt: new Date(newEndTime) })),
+      listenRealtime(channel, "auction-schedule-changed", () => this.refresh()),
       listenRealtime(channel, "auction-started", (event) => {
         this.patch({
           ...event,
           status: "LIVE",
+          scheduleId: null,
           auctionStartsAt: new Date(event.auctionStartsAt),
           auctionEndsAt: new Date(event.auctionEndsAt),
         });
@@ -251,7 +258,7 @@ export class AuctionView {
     if (nextAuction === previous.auction && bids === previous.bids && comments === previous.comments) return;
     this.snapshot = { ...previous, auction: nextAuction, bids, comments, finalizing: this.finalizations.has(this.deadlineId(nextAuction)) };
     this.followClock();
-    this.checkFinalization();
+    this.checkTransitions();
     this.notify();
   }
 
@@ -270,19 +277,38 @@ export class AuctionView {
     return [...this.consumers.values()].some((consumer) => consumer.requestsFinalization);
   }
 
-  /** Watches the page clock while a consumer requests Finalization and the Auction can reach its deadline. */
+  /** Follow scheduled openings and deadlines for visible cards and detail views. */
   private followClock() {
-    const { status, auctionEndsAt } = this.snapshot.auction;
-    const ticking = this.requestsFinalization() && status === "LIVE" && auctionEndsAt !== null;
-    if (ticking) this.stopClock ??= subscribeClock(() => this.checkFinalization());
+    const { status, scheduleId, auctionStartsAt, auctionEndsAt } = this.snapshot.auction;
+    const ticking = this.requestsFinalization() && (
+      (status === "LIVE" && auctionEndsAt !== null) || (status === "UPCOMING" && scheduleId && auctionStartsAt)
+    );
+    if (ticking) this.stopClock ??= subscribeClock(() => this.checkTransitions());
     else {
       this.stopClock?.();
       this.stopClock = null;
     }
   }
 
-  private checkFinalization() {
-    if (!this.requestsFinalization() || auctionPhase(this.snapshot.auction, Date.now()).phase !== "closing") return;
+  private checkTransitions() {
+    if (!this.requestsFinalization()) return;
+    const auction = this.snapshot.auction;
+    const now = Date.now();
+    if (auction.status === "UPCOMING" && auction.scheduleId && auction.auctionStartsAt && time(auction.auctionStartsAt) <= now) {
+      // The server owns the clock. A fast client or a missed event may need a
+      // later refresh. Share a single request across all instances of a card.
+      if (this.opening === auction.scheduleId && now < this.retryStartAt) return;
+      this.opening = auction.scheduleId;
+      this.retryStartAt = Infinity;
+      void api.post("/api/auction-open", { listingId: this.listingId })
+        .catch(() => { /* An early request or another viewer winning the race is expected. */ })
+        .finally(() => {
+          if (this.opening === auction.scheduleId) this.retryStartAt = Date.now() + 15000;
+          this.refresh();
+        });
+      return;
+    }
+    if (auctionPhase(auction, now).phase !== "closing") return;
     const deadline = this.deadlineId();
     if (this.requested === deadline || this.failed === deadline) return;
     this.requested = deadline;
