@@ -53,6 +53,8 @@ const endpoints: Record<string, Endpoint> = {
   "POST account/verify-email": { ...read("user"), private: true },
   "PATCH admin/listings/[id]/featured": write("admin", { isFeatured: true }),
   "POST admin/listings/[id]/review": write("admin", { revision: 1, decision: "APPROVED" }),
+  "PATCH admin/reports": { ...write("admin", { id: `${listingId}:${listingId}:1`, revision: 0, action: "review" }), private: true },
+  "POST listing/[id]/reports": { ...write("user", { number: 1, category: "unresponsive", description: "No response." }), private: true },
   "GET admin/overview": read("admin"),
   "POST auction-finalize": write("none", { listingId }),
   "POST auction-open": write("none", { listingId }),

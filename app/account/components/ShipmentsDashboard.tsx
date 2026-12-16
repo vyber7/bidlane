@@ -19,6 +19,7 @@ import { handoffSteps } from "@/domain/auction/auction-guidance";
 import { transactionAnchor } from "@/domain/listing/transaction-completion";
 import { formatAmount, formatPrice } from "@/domain/utils/format";
 import AccountTabs, { updateAccountUrl } from "./AccountTabs";
+import ProblemReports from "./ProblemReports";
 import CompletionChecklist from "./CompletionChecklist";
 
 type Tab = "all" | "purchases" | "sales";
@@ -173,7 +174,10 @@ const ShipmentRow = ({ shipment }: { shipment: ShipmentTransaction }) => {
         </div>
       </div>
       {shipment.completion ? (
-        <CompletionChecklist listingId={shipment.id} role={shipment.role} initialCompletion={shipment.completion} />
+        <>
+          <CompletionChecklist listingId={shipment.id} role={shipment.role} initialCompletion={shipment.completion} />
+          <ProblemReports listingId={shipment.id} role={shipment.role} reports={shipment.reports ?? []} />
+        </>
       ) : (
         <p className="mt-4 text-sm text-gray-500">A shared checklist is unavailable because this auction has no recorded buyer. <Link href="/contact" className="font-bold underline">Contact support</Link> for help.</p>
       )}

@@ -16,6 +16,7 @@ const nativeCollections = [
   "PasswordReset",
   "PasswordResetQuota",
   "RecoveryEmail",
+  "ProblemReport",
 ];
 
 // Independently reviewed persistence requirements, not generated model metadata.
@@ -152,7 +153,7 @@ describe("Prisma 8 storage compatibility", () => {
     }
   }, 30_000);
 
-  it("accounts for all ten managed and seven native collections", () => {
+  it("accounts for all ten managed and eight native collections", () => {
     expect(Object.keys(models).sort()).toEqual(
       Object.keys(storedFields).sort(),
     );

@@ -57,6 +57,12 @@ _Avoid_: Minimum bid (that is the bid ladder)
 The rule that a bid placed in the final two minutes resets the deadline to two minutes after that bid.
 _Avoid_: Anti-sniping, overtime
 
+**Problem report**:
+A private account of a problem with a Sold Auction’s handoff, submitted by the winning buyer or seller to BidLane. Each participant can have one active report per sale. Only the reporter and administrators outside the sale can see it.
+
+**Resolution**:
+An administrator’s message closing a Problem report. The reporter can read it in Purchases & Sales. Internal notes stay with administrators. A Resolution leaves the Auction’s Result and shared completion checklist unchanged.
+
 ## Submitting a Listing
 
 **Draft**:

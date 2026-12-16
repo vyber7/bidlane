@@ -1,3 +1,4 @@
+import type { ProblemReport } from "@/domain/listing/problem-report";
 import type { CompletionFields, TransactionCompletion } from "@/domain/listing/transaction-completion";
 import type { PublicListing } from "@/domain/listing/listing-codec";
 import type { Bid, Listing } from "@/domain/types/database";
@@ -74,4 +75,5 @@ export type ShipmentTransaction = {
   contactName: string;
   contactEmail: string | null;
   completion: TransactionCompletion | null;
+  reports?: ProblemReport[];
 };

@@ -293,6 +293,48 @@ test("seller submission through auction close and buyer/seller handoff", async (
       await expect(sellerPage.getByText(/sold at auction/i).filter({ visible: true })).toBeVisible();
       await expect(sellerPage.getByRole("heading", { name: vehicle })).toBeVisible();
     });
+
+    await test.step("Buyer reports a pickup problem privately and an independent admin resolves it", async () => {
+      const description = "The seller missed our agreed pickup time.";
+      const note = "Internal call record for support.";
+      const resolution = "Both parties agreed to a new pickup time.";
+      await winnerPage.setViewportSize({ width: 375, height: 812 });
+      await winnerPage.getByRole("button", { name: "Report a Problem" }).click();
+      await winnerPage.getByLabel("Problem category").selectOption("pickup");
+      await winnerPage.getByLabel("What happened?").fill(description);
+      await winnerPage.getByRole("button", { name: "Submit Report" }).click();
+      await expect(winnerPage.getByText("Submitted", { exact: true })).toBeVisible();
+      const outsider = await firstPage.request.post(`/api/listing/${id}/reports`, { data: { number: 1, category: "pickup", description } });
+      expect(outsider.status()).toBe(404);
+      await sellerPage.reload();
+      await expect(sellerPage.getByRole("button", { name: "Report a Problem" })).toBeVisible();
+      expect(await sellerPage.content()).not.toContain(description);
+
+      await adminPage.goto("/admin");
+      await adminPage.getByRole("link", { name: "Problem reports" }).click();
+      await expect(adminPage.getByText(description)).toBeVisible();
+      await adminPage.getByRole("button", { name: "Start Review" }).click();
+      await expect(adminPage.getByText("In review", { exact: true })).toBeVisible();
+      await adminPage.getByRole("button", { name: "Add Internal Note" }).click();
+      await adminPage.getByLabel(/Internal note/).fill(note);
+      await adminPage.getByRole("button", { name: "Save Note" }).click();
+      await expect(adminPage.getByText(note)).toBeVisible();
+      await adminPage.getByRole("button", { name: "Resolve Report" }).click();
+      await adminPage.getByLabel(/Resolution · Visible/).fill(resolution);
+      await adminPage.getByRole("button", { name: "Confirm Resolution" }).click();
+      await expect(adminPage.getByText("No active reports on this page.")).toBeVisible();
+      await adminPage.getByRole("link", { name: "Resolved" }).click();
+      await expect(adminPage.getByText(resolution)).toBeVisible();
+      await expect(adminPage.getByText(note)).toBeVisible();
+
+      await winnerPage.reload();
+      await expect(winnerPage.getByRole("region", { name: "Private problem reports" }).getByText(resolution)).toBeVisible();
+      expect(await winnerPage.content()).not.toContain(note);
+      await expect(winnerPage.getByRole("button", { name: "Report a Problem" })).toBeVisible();
+      await sellerPage.reload();
+      await expect(sellerPage.getByRole("button", { name: "Report a Problem" })).toBeVisible();
+      expect(await sellerPage.content()).not.toContain(resolution);
+    });
   } finally {
     await Promise.all(browser.contexts().map((context) => context.close()));
     try {
