@@ -117,6 +117,10 @@
               {
                 "name": "start",
                 "value": "start"
+              },
+              {
+                "name": "completion",
+                "value": "completion"
               }
             ]
           },
@@ -725,6 +729,20 @@
                   "kind": "scalar"
                 }
               },
+              "completionReminderClaimedFor": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/date@1",
+                  "kind": "scalar"
+                }
+              },
+              "completionReminderDueAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/date@1",
+                  "kind": "scalar"
+                }
+              },
               "coverImage": {
                 "nullable": true,
                 "type": {
@@ -1162,6 +1180,12 @@
                 },
                 "commentsIds": {
                   "field": "commentsIds"
+                },
+                "completionReminderClaimedFor": {
+                  "field": "completionReminderClaimedFor"
+                },
+                "completionReminderDueAt": {
+                  "field": "completionReminderDueAt"
                 },
                 "coverImage": {
                   "field": "coverImage"
@@ -1825,6 +1849,13 @@
                   "kind": "scalar"
                 }
               },
+              "completionEmailsEnabled": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/bool@1",
+                  "kind": "scalar"
+                }
+              },
               "createdAt": {
                 "nullable": false,
                 "type": {
@@ -2096,6 +2127,9 @@
                 },
                 "auctionStartEmailsEnabled": {
                   "field": "auctionStartEmailsEnabled"
+                },
+                "completionEmailsEnabled": {
+                  "field": "completionEmailsEnabled"
                 },
                 "createdAt": {
                   "field": "createdAt"
@@ -2532,6 +2566,20 @@
                   "keys": [
                     {
                       "direction": 1,
+                      "field": "completionReminderDueAt"
+                    },
+                    {
+                      "direction": 1,
+                      "field": "_id"
+                    }
+                  ],
+                  "kind": "mongo-index",
+                  "name": "Listing_completionReminderDueAt__id_idx"
+                },
+                {
+                  "keys": [
+                    {
+                      "direction": 1,
                       "field": "userId"
                     },
                     {
@@ -2623,6 +2671,18 @@
                       "items": {
                         "bsonType": "objectId"
                       }
+                    },
+                    "completionReminderClaimedFor": {
+                      "bsonType": [
+                        "null",
+                        "date"
+                      ]
+                    },
+                    "completionReminderDueAt": {
+                      "bsonType": [
+                        "null",
+                        "date"
+                      ]
                     },
                     "coverImage": {
                       "bsonType": [
@@ -3247,7 +3307,8 @@
                         "comment",
                         "review",
                         "result",
-                        "start"
+                        "start",
+                        "completion"
                       ]
                     },
                     "message": {
@@ -3330,6 +3391,12 @@
                       ]
                     },
                     "auctionStartEmailsEnabled": {
+                      "bsonType": [
+                        "null",
+                        "bool"
+                      ]
+                    },
+                    "completionEmailsEnabled": {
                       "bsonType": [
                         "null",
                         "bool"
@@ -3471,7 +3538,8 @@
                 "comment",
                 "review",
                 "result",
-                "start"
+                "start",
+                "completion"
               ]
             },
             "NotificationTone": {
@@ -3495,7 +3563,7 @@
         "kind": "mongo-database"
       }
     },
-    "storageHash": "9959dbcca3ee84653e8327bc257e7baca1afe522d505f367fa61f8027e99dbf1"
+    "storageHash": "f975299e00271bb123333561a5c0c3a485e999345f935e75fa51c861ef79c37d"
   },
   "execution": {
     "executionHash": "cae9bf47fa46800937a10e07ab2b7ad0c63254bebba7fc85b4557c02a75d1df4",

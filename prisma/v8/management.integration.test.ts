@@ -198,6 +198,29 @@ describe.skipIf(!suppliedUrl)(
         await connection.database.command({ collMod: name, validator: { $jsonSchema: jsonSchema }, validationLevel: "strict", validationAction: "error" });
       };
 
+      it("adopts completion reminders without backfilling historical sales or notifications", async () => {
+        const names = ["Listing", "Notification", "User"];
+        await connection.database.collection("Listing").updateMany({}, { $unset: { completionReminderDueAt: "", completionReminderClaimedFor: "" } });
+        await connection.database.collection("User").updateMany({}, { $unset: { completionEmailsEnabled: "" } });
+        expect((await manageDatabase("apply", connection.database, url)).applied).toBe(true);
+        const listing = contractValidator("Listing");
+        delete listing.jsonSchema.properties.completionReminderDueAt;
+        delete listing.jsonSchema.properties.completionReminderClaimedFor;
+        const user = contractValidator("User");
+        delete user.jsonSchema.properties.completionEmailsEnabled;
+        await installValidator("User", user.jsonSchema);
+        const notification = contractValidator("Notification");
+        notification.jsonSchema.properties.kind = { bsonType: "string", enum: ["bid", "auction", "comment", "review", "result", "start"] };
+        await installValidator("Listing", listing.jsonSchema);
+        await installValidator("Notification", notification.jsonSchema);
+        const before = await fingerprint(connection.database, names);
+        expect((await manageDatabase("apply", connection.database, url)).applied).toBe(true);
+        for (const name of names) {
+          expect(await liveValidator(name)).toEqual({ $jsonSchema: contractValidator(name).jsonSchema });
+        }
+        expect(await fingerprint(connection.database, names)).toEqual(before);
+      }, 120_000);
+
       it("adds scheduled starts to the Result contract without changing application data", async () => {
         const collections = ["Listing", "User", "Notification"];
         await connection.database.collection("User").updateMany({}, { $unset: { auctionStartEmailsEnabled: "" } });

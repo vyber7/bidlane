@@ -418,13 +418,16 @@ audit and operation guard pass. On declared managed collections, the guard
 accepts three operations: creating a collection, adding a validator to a
 collection that has none, and widening an existing validator. The general
 widening rule allows only new optional top-level properties. For Notification emails
-the guard also accepts adding `start` after the previous `bid`, `auction`,
-`comment`, `review`, `result` values of `kind`. Databases predating Review or
-Result notifications can add those missing kinds in the same operation.
+the guard also accepts appending `completion` after `bid`, `auction`,
+`comment`, `review`, `result`, and `start` in `kind`. Databases predating Review,
+Result or scheduled start notifications can add the missing kinds in the same operation.
 Every other part of the Notification validator must match. Scheduled starts add
 optional `Listing.scheduleId`, `Listing.startingSoonReminderAt` and
-`User.auctionStartEmailsEnabled` fields under the general rule. Missing
-start preferences mean no email. Install all three validator changes before
+`User.auctionStartEmailsEnabled` fields under the general rule. Completion
+reminders add optional `Listing.completionReminderDueAt`,
+`Listing.completionReminderClaimedFor`, and `User.completionEmailsEnabled`.
+Missing start and completion preferences mean no email. Add the due-date index
+with `npm run db:native:indexes -- apply` before the audit. Install all three validator changes before
 the app or its workers can write new schedules, accounts and notifications.
 These changes require no document rewrites. The
 guard judges a widening by comparing the validator the database holds now with

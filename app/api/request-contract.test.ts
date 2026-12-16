@@ -66,6 +66,7 @@ const endpoints: Record<string, Endpoint> = {
     ...write("none", { name: "Driver", email: "driver@example.com", topic: "General question", message: "Hello", submissionId: saveKey }),
     private: true,
   },
+  "GET cron/completion-reminders": read("scheduled-job"),
   "GET cron/ending-soon-reminders": read("scheduled-job"),
   "GET cron/start-auctions": read("scheduled-job"),
   "GET cron/finalize-auctions": read("scheduled-job"),

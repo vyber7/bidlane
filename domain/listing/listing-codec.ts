@@ -113,6 +113,8 @@ const fields: { [Field in ListingField]: Read<DecodedListing[Field]> } = {
   endingSoonReminderAt: nullable(date),
   status: or(text, "UPCOMING"),
   result: nullable(text),
+  completionReminderDueAt: nullable(date),
+  completionReminderClaimedFor: nullable(date),
   paymentBuyerConfirmedAt: nullable(date),
   paymentSellerConfirmedAt: nullable(date),
   paperworkBuyerConfirmedAt: nullable(date),

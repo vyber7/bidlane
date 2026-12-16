@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ job: vi.fn() }));
+vi.mock("@/server/listing/listing-completion", () => ({ queueCompletionReminders: mocks.job }));
 vi.mock("@/server/auction/auction-schedule", () => ({ openScheduledAuctions: mocks.job }));
 vi.mock("@/server/auction/ending-soon-reminders", () => ({ queueEndingSoonReminders: mocks.job }));
 vi.mock("@/server/auction/auction-finalization", () => ({ finalizeExpiredAuctions: mocks.job }));
@@ -8,6 +9,7 @@ vi.mock("@/server/notifications/notification-email-delivery", () => ({ sendNotif
 vi.mock("@/server/notifications/recovery-email-delivery", () => ({ sendRecoveryEmails: mocks.job }));
 vi.mock("@/server/platform/logger", () => ({ logger: { error: vi.fn(), warn: vi.fn() } }));
 
+import { GET as completionReminders } from "./completion-reminders/route";
 import { GET as scheduledStarts } from "./start-auctions/route";
 import { GET as endingSoonReminders } from "./ending-soon-reminders/route";
 import { GET as finalizeAuctions } from "./finalize-auctions/route";
@@ -16,6 +18,7 @@ import { GET as recoveryEmails } from "./send-recovery-emails/route";
 import { installFakeEmail, type FakeEmail } from "@/server/email/testing";
 
 const jobs = [
+  ["completion reminders", completionReminders],
   ["scheduled starts", scheduledStarts],
   ["ending-soon reminders", endingSoonReminders],
   ["Finalization", finalizeAuctions],

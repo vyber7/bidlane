@@ -31,6 +31,7 @@ export default async function Notifications({ searchParams }: {
           <EmailNotificationSettings preference="endingSoonEmailsEnabled" initialEnabled={preferences?.endingSoonEmailsEnabled ?? true} />
           <EmailNotificationSettings preference="reviewEmailsEnabled" initialEnabled={preferences?.reviewEmailsEnabled ?? true} />
           <EmailNotificationSettings preference="auctionStartEmailsEnabled" initialEnabled={preferences?.auctionStartEmailsEnabled ?? false} />
+          <EmailNotificationSettings preference="completionEmailsEnabled" initialEnabled={preferences?.completionEmailsEnabled ?? false} />
           <EmailNotificationSettings preference="auctionResultEmailsEnabled" initialEnabled={preferences?.auctionResultEmailsEnabled ?? true} />
         </div>
       </details>

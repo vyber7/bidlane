@@ -29,6 +29,7 @@ const NotificationKind = enumType(
   member("review", "review"),
   member("result", "result"),
   member("start", "start"),
+  member("completion", "completion"),
 );
 
 const NotificationTone = enumType(
@@ -105,6 +106,7 @@ const User = model("User", {
     reviewEmailsEnabled: field.scalar(type.Bool()).optional(),
     auctionStartEmailsEnabled: field.scalar(type.Bool()).optional(),
     auctionResultEmailsEnabled: field.scalar(type.Bool()).optional(),
+    completionEmailsEnabled: field.scalar(type.Bool()).optional(),
     listingsCommentedOnIds: field.scalar(type.ObjectId()).many(),
     watchListIds: field.scalar(type.ObjectId()).many(),
     BidOnListIds: field.scalar(type.ObjectId()).many(),
@@ -208,6 +210,8 @@ const Listing = model("Listing", {
     endingSoonReminderAt: field.scalar(type.DateTime()).optional(),
     status: field.scalar(type.String()),
     result: field.scalar(type.String()).optional(),
+    completionReminderDueAt: field.scalar(type.DateTime()).optional(),
+    completionReminderClaimedFor: field.scalar(type.DateTime()).optional(),
     paymentBuyerConfirmedAt: field.scalar(type.DateTime()).optional(),
     paymentSellerConfirmedAt: field.scalar(type.DateTime()).optional(),
     paperworkBuyerConfirmedAt: field.scalar(type.DateTime()).optional(),
@@ -246,6 +250,7 @@ const Listing = model("Listing", {
     bids: rel.hasMany("Bid", { from: "id", to: "listingId" }),
   },
   indexes: [
+    index({ completionReminderDueAt: 1, id: 1 }, { name: "Listing_completionReminderDueAt__id_idx" }),
     index({ userId: 1, createdAt: -1, id: -1 }, { name: "Listing_userId_createdAt__id_idx" }),
     index(
       { status: 1, auctionEndsAt: 1 },

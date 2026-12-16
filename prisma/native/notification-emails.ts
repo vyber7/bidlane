@@ -162,6 +162,7 @@ export function notificationEmailRepository(
                       endingSoonEmailsEnabled: 1,
                       reviewEmailsEnabled: 1,
                       auctionStartEmailsEnabled: 1,
+                      completionEmailsEnabled: 1,
                       auctionResultEmailsEnabled: 1,
                     },
                   },
@@ -194,6 +195,7 @@ export function notificationEmailRepository(
               endingSoonEmailsEnabled: preference(user.endingSoonEmailsEnabled),
               reviewEmailsEnabled: preference(user.reviewEmailsEnabled),
               auctionStartEmailsEnabled: user.auctionStartEmailsEnabled === true,
+              completionEmailsEnabled: user.completionEmailsEnabled === true,
               auctionResultEmailsEnabled: preference(user.auctionResultEmailsEnabled),
             }
           : null,

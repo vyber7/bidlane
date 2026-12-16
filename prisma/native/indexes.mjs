@@ -21,6 +21,7 @@ export const nativeIndexes = {
     },
   ],
   Listing: [
+    { key: { completionReminderDueAt: 1, _id: 1 }, name: "Listing_completionReminderDueAt__id_idx" },
     { key: { userId: 1, createdAt: -1, _id: -1 }, name: "Listing_userId_createdAt__id_idx" },
     {
       key: { status: 1, auctionEndsAt: 1 },

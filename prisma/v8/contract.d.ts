@@ -17,7 +17,7 @@ import type {
 } from '@prisma/orm-mongo/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'9959dbcca3ee84653e8327bc257e7baca1afe522d505f367fa61f8027e99dbf1'>;
+  StorageHashBase<'f975299e00271bb123333561a5c0c3a485e999345f935e75fa51c861ef79c37d'>;
 export type ExecutionHash =
   ExecutionHashBase<'cae9bf47fa46800937a10e07ab2b7ad0c63254bebba7fc85b4557c02a75d1df4'>;
 export type ProfileHash =
@@ -48,8 +48,10 @@ type FieldTypeOverrides = {
           readonly input: 'PENDING' | 'SENDING' | 'SENT' | 'SKIPPED' | 'FAILED';
         };
         readonly kind: {
-          readonly output: 'bid' | 'auction' | 'comment' | 'review' | 'result' | 'start';
-          readonly input: 'bid' | 'auction' | 'comment' | 'review' | 'result' | 'start';
+          readonly output:
+            'bid' | 'auction' | 'comment' | 'review' | 'result' | 'start' | 'completion';
+          readonly input:
+            'bid' | 'auction' | 'comment' | 'review' | 'result' | 'start' | 'completion';
         };
         readonly tone: {
           readonly output: 'success' | 'warning' | 'neutral';
@@ -145,6 +147,8 @@ export namespace Models {
     biddersIds: FieldOutputTypes['__unbound__']['Listing']['biddersIds'];
     commenterIds: FieldOutputTypes['__unbound__']['Listing']['commenterIds'];
     commentsIds: FieldOutputTypes['__unbound__']['Listing']['commentsIds'];
+    completionReminderClaimedFor: FieldOutputTypes['__unbound__']['Listing']['completionReminderClaimedFor'];
+    completionReminderDueAt: FieldOutputTypes['__unbound__']['Listing']['completionReminderDueAt'];
     coverImage: FieldOutputTypes['__unbound__']['Listing']['coverImage'];
     createdAt: FieldOutputTypes['__unbound__']['Listing']['createdAt'];
     currentBid: FieldOutputTypes['__unbound__']['Listing']['currentBid'];
@@ -253,6 +257,7 @@ export namespace Models {
     BidOnListIds: FieldOutputTypes['__unbound__']['User']['BidOnListIds'];
     auctionResultEmailsEnabled: FieldOutputTypes['__unbound__']['User']['auctionResultEmailsEnabled'];
     auctionStartEmailsEnabled: FieldOutputTypes['__unbound__']['User']['auctionStartEmailsEnabled'];
+    completionEmailsEnabled: FieldOutputTypes['__unbound__']['User']['completionEmailsEnabled'];
     createdAt: FieldOutputTypes['__unbound__']['User']['createdAt'];
     email: FieldOutputTypes['__unbound__']['User']['email'];
     emailVerified: FieldOutputTypes['__unbound__']['User']['emailVerified'];
@@ -530,6 +535,14 @@ type ContractBase = Omit<
               readonly indexes: readonly [
                 {
                   readonly keys: readonly [
+                    { readonly direction: 1; readonly field: 'completionReminderDueAt' },
+                    { readonly direction: 1; readonly field: '_id' },
+                  ];
+                  readonly kind: 'mongo-index';
+                  readonly name: 'Listing_completionReminderDueAt__id_idx';
+                },
+                {
+                  readonly keys: readonly [
                     { readonly direction: 1; readonly field: 'userId' },
                     { readonly direction: -1; readonly field: 'createdAt' },
                     { readonly direction: -1; readonly field: '_id' },
@@ -576,6 +589,12 @@ type ContractBase = Omit<
                     readonly commentsIds: {
                       readonly bsonType: 'array';
                       readonly items: { readonly bsonType: 'objectId' };
+                    };
+                    readonly completionReminderClaimedFor: {
+                      readonly bsonType: readonly ['null', 'date'];
+                    };
+                    readonly completionReminderDueAt: {
+                      readonly bsonType: readonly ['null', 'date'];
                     };
                     readonly coverImage: { readonly bsonType: readonly ['null', 'string'] };
                     readonly createdAt: { readonly bsonType: 'date' };
@@ -891,6 +910,7 @@ type ContractBase = Omit<
                         'review',
                         'result',
                         'start',
+                        'completion',
                       ];
                     };
                     readonly message: { readonly bsonType: 'string' };
@@ -946,6 +966,9 @@ type ContractBase = Omit<
                       readonly bsonType: readonly ['null', 'bool'];
                     };
                     readonly auctionStartEmailsEnabled: {
+                      readonly bsonType: readonly ['null', 'bool'];
+                    };
+                    readonly completionEmailsEnabled: {
                       readonly bsonType: readonly ['null', 'bool'];
                     };
                     readonly createdAt: { readonly bsonType: 'date' };
@@ -1388,6 +1411,14 @@ type ContractBase = Omit<
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/objectId@1' };
                 readonly many: { readonly elementNullable: false };
               };
+              readonly completionReminderClaimedFor: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/date@1' };
+              };
+              readonly completionReminderDueAt: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/date@1' };
+              };
               readonly coverImage: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/string@1' };
@@ -1644,6 +1675,10 @@ type ContractBase = Omit<
                 readonly biddersIds: { readonly field: 'biddersIds' };
                 readonly commenterIds: { readonly field: 'commenterIds' };
                 readonly commentsIds: { readonly field: 'commentsIds' };
+                readonly completionReminderClaimedFor: {
+                  readonly field: 'completionReminderClaimedFor';
+                };
+                readonly completionReminderDueAt: { readonly field: 'completionReminderDueAt' };
                 readonly coverImage: { readonly field: 'coverImage' };
                 readonly createdAt: { readonly field: 'createdAt' };
                 readonly currentBid: { readonly field: 'currentBid' };
@@ -1974,6 +2009,10 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/bool@1' };
               };
+              readonly completionEmailsEnabled: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/bool@1' };
+              };
               readonly createdAt: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/date@1' };
@@ -2145,6 +2184,7 @@ type ContractBase = Omit<
                   readonly field: 'auctionResultEmailsEnabled';
                 };
                 readonly auctionStartEmailsEnabled: { readonly field: 'auctionStartEmailsEnabled' };
+                readonly completionEmailsEnabled: { readonly field: 'completionEmailsEnabled' };
                 readonly createdAt: { readonly field: 'createdAt' };
                 readonly email: { readonly field: 'email' };
                 readonly emailVerified: { readonly field: 'emailVerified' };
@@ -2194,6 +2234,7 @@ type ContractBase = Omit<
               { readonly name: 'review'; readonly value: 'review' },
               { readonly name: 'result'; readonly value: 'result' },
               { readonly name: 'start'; readonly value: 'start' },
+              { readonly name: 'completion'; readonly value: 'completion' },
             ];
           };
           readonly NotificationTone: {
@@ -2232,6 +2273,7 @@ type ContractBase = Omit<
             { readonly name: 'review'; readonly value: 'review' },
             { readonly name: 'result'; readonly value: 'result' },
             { readonly name: 'start'; readonly value: 'start' },
+            { readonly name: 'completion'; readonly value: 'completion' },
           ];
           readonly NotificationTone: readonly [
             { readonly name: 'success'; readonly value: 'success' },

@@ -47,6 +47,7 @@ import {
   finalizeExpiredAuctions,
 } from "@/server/auction/auction-finalization";
 import { openScheduledAuction, openScheduledAuctions } from "@/server/auction/auction-schedule";
+import { confirmCompletion, queueCompletionReminders } from "@/server/listing/listing-completion";
 import { queueEndingSoonReminders } from "@/server/auction/ending-soon-reminders";
 import * as provider from "@/server/platform/native-repositories";
 import { withNativeTransaction } from "@/server/platform/native-repositories";
@@ -1104,6 +1105,110 @@ describe.skipIf(!url)(
           .collection("Listing")
           .countDocuments({ status: "LIVE" }),
       ).toBe(1);
+    });
+
+    it("notifies only the other participant once per new confirmation, even on concurrent retries", async () => {
+      const { id } = await seed({ status: "ENDED", result: "SOLD", highestBidderId: buyer.id });
+      const confirm = (completed = true) => confirmCompletion(id, buyer.id, { step: "pickup", completed });
+      const notifications = connection.database.collection("Notification");
+      const outcomes = await Promise.all([confirm(), confirm()]);
+      expect(outcomes.every(result => result.ok)).toBe(true);
+      expect(await notifications.countDocuments()).toBe(1);
+      expect(await notifications.findOne()).toMatchObject({
+        kind: "completion", title: "The buyer confirmed pickup", userId: new ObjectId(seller.id),
+        href: `/account/shipments#transaction-${id}`, emailStatus: "PENDING",
+      });
+      expect(state.trigger.mock.calls).toEqual([[`private-user-${seller.id}`, "notifications-changed", {}]]);
+      await confirm(false);
+      expect(await notifications.countDocuments()).toBe(1);
+      await confirm();
+      expect(await notifications.countDocuments()).toBe(2);
+    });
+
+    it("starts the stall timer at Finalization and claims one reminder per participant across workers", async () => {
+      const now = new Date();
+      const { id } = await seed({
+        auctionEndsAt: new Date(now.getTime() - 1000), highestBidderId: buyer.id, currentBid: 1000,
+        biddersIds: [buyer.id, other.id], watchersIds: [other.id],
+      });
+      await finalizeAuction(id, now);
+      const due = new Date(now.getTime() + 72 * 3600000);
+      expect((await queueCompletionReminders(new Date(due.getTime() - 1))).checked).toBe(0);
+      state.trigger.mockClear();
+      const results = await Promise.all([queueCompletionReminders(due), queueCompletionReminders(due)]);
+      expect(results.map(result => result.queued).sort()).toEqual([0, 1]);
+      expect((await queueCompletionReminders(due)).checked).toBe(0);
+      const notices = await connection.database.collection("Notification").find({ kind: "completion" }).toArray();
+      expect(notices.map(row => row.userId.toHexString()).sort()).toEqual([buyer.id, seller.id].sort());
+      expect(state.trigger).toHaveBeenCalledTimes(2);
+    });
+
+    it("delivers opted-in progress and stall emails through the outbox, preserving the retry payload", async () => {
+      const { id } = await seed({ status: "ENDED", result: "SOLD", highestBidderId: buyer.id });
+      const email = installFakeEmail();
+      vi.stubEnv("NEXTAUTH_URL", "https://bidlane.example");
+      try {
+        await repositories.users.updatePreferences(seller.id, { completionEmailsEnabled: true });
+        expect(await repositories.users.preferences(seller.id)).toMatchObject({ completionEmailsEnabled: true });
+        await confirmCompletion(id, buyer.id, { step: "payment", completed: true });
+        const [notice] = await repositories.notifications.list(seller.id, true, null);
+        email.failNext(new EmailProviderError("network_error", true));
+        expect(await sendNotificationEmails()).toMatchObject({ checked: 1, retried: 1 });
+        await connection.database.collection("Notification").updateOne(
+          { _id: new ObjectId(notice.id) }, { $set: { emailNextAttemptAt: new Date(0) } },
+        );
+        expect(await sendNotificationEmails()).toMatchObject({ sent: 1 });
+        expect(email.attempted[1]).toEqual(email.attempted[0]);
+        expect(email.sent[0]).toMatchObject({
+          idempotencyKey: `completion/${notice.id}`,
+          message: { to: [seller.email], subject: "The buyer confirmed payment — 2020 Porsche 911" },
+        });
+
+        expect(await queueCompletionReminders(new Date(Date.now() + 72 * 3600000))).toMatchObject({ queued: 1 });
+        expect(await sendNotificationEmails()).toMatchObject({ checked: 2, sent: 1, skipped: 1 });
+        expect(email.sent[1].message).toMatchObject({
+          to: [seller.email], subject: "Your handoff checklist is still open — 2020 Porsche 911",
+        });
+        expect(await repositories.notifications.unreadCount(buyer.id)).toBe(1);
+        expect(await sendNotificationEmails()).toMatchObject({ checked: 0 });
+      } finally {
+        email.uninstall();
+      }
+    });
+
+    it("suppresses queued reminders after progress, and suppresses progress emails after opt-out", async () => {
+      const now = new Date();
+      const { id } = await seed({
+        status: "ENDED", result: "SOLD", highestBidderId: buyer.id, completionReminderDueAt: now,
+      });
+      const email = installFakeEmail();
+      vi.stubEnv("NEXTAUTH_URL", "https://bidlane.example");
+      try {
+        await repositories.users.updatePreferences(buyer.id, { completionEmailsEnabled: true });
+        await repositories.users.updatePreferences(seller.id, { completionEmailsEnabled: true });
+        await queueCompletionReminders(now);
+        await confirmCompletion(id, buyer.id, { step: "pickup", completed: true });
+        await repositories.users.updatePreferences(seller.id, { completionEmailsEnabled: false });
+        expect(await sendNotificationEmails()).toMatchObject({ checked: 3, skipped: 3 });
+        expect(email.attempted).toHaveLength(0);
+        expect(await repositories.notifications.unreadCount(seller.id)).toBe(2);
+      } finally {
+        email.uninstall();
+      }
+    });
+
+    it("rolls back a confirmation or reminder claim when notification storage fails", async () => {
+      const now = new Date();
+      const { id } = await seed({
+        status: "ENDED", result: "SOLD", highestBidderId: buyer.id, completionReminderDueAt: now,
+      });
+      await rejectWrites("Notification", async () => {
+        await expect(confirmCompletion(id, seller.id, { step: "payment", completed: true })).rejects.toMatchObject({ code: 121 });
+        expect((await repositories.completion.find(id, seller.id))?.completion.payment.seller).toBeNull();
+        expect(await queueCompletionReminders(now)).toMatchObject({ failed: 1, queued: 0 });
+        expect(state.trigger).not.toHaveBeenCalled();
+      });
+      expect(await queueCompletionReminders(now)).toMatchObject({ failed: 0, queued: 1 });
     });
 
     it("claims ending-soon reminders once across workers, including a legacy missing marker", async () => {

@@ -31,7 +31,7 @@ export const PATCH = route({
   params,
   body: { schema: confirmationSchema },
   run: ({ user, params, body }) => confirmCompletion(params.id, user.id, body),
-  refusals,
+  refusals: { ...refusals, busy: [503, "The checklist is busy. Please try again."] },
   respond: ({ checklist }) => Response.json(checklist, { headers }),
   failure,
 });

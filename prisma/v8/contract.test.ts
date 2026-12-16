@@ -35,7 +35,7 @@ const storedFields = {
     "date?": "emailVerified",
     date: "createdAt updatedAt",
     bool: "outbidEmailsEnabled endingSoonEmailsEnabled",
-    "bool?": "reviewEmailsEnabled auctionResultEmailsEnabled auctionStartEmailsEnabled",
+    "bool?": "reviewEmailsEnabled auctionResultEmailsEnabled auctionStartEmailsEnabled completionEmailsEnabled",
     "objectId[]":
       "listingsCommentedOnIds watchListIds BidOnListIds seenListIds highestBidsIds",
   },
@@ -62,7 +62,7 @@ const storedFields = {
       "reservePrice reviewRevision startingBid currentBid bidIncrement lastCorrectionRevision",
     date: "createdAt",
     "date?":
-      "lastCommentAt updatedAt auctionStartsAt auctionEndsAt startingSoonReminderAt endingSoonReminderAt paymentBuyerConfirmedAt paymentSellerConfirmedAt paperworkBuyerConfirmedAt paperworkSellerConfirmedAt pickupBuyerConfirmedAt pickupSellerConfirmedAt",
+      "lastCommentAt updatedAt auctionStartsAt auctionEndsAt startingSoonReminderAt endingSoonReminderAt completionReminderDueAt completionReminderClaimedFor paymentBuyerConfirmedAt paymentSellerConfirmedAt paperworkBuyerConfirmedAt paperworkSellerConfirmedAt pickupBuyerConfirmedAt pickupSellerConfirmedAt",
     bool: "isFeatured",
     "objectId[]": "biddersIds seenIds watchersIds commentsIds commenterIds",
     "objectId?": "highestBidderId",
@@ -109,7 +109,7 @@ const storedFields = {
 } as const;
 const storedEnums = {
   UserRole: ["USER", "ADMIN"],
-  NotificationKind: ["bid", "auction", "comment", "review", "result", "start"],
+  NotificationKind: ["bid", "auction", "comment", "review", "result", "start", "completion"],
   NotificationTone: ["success", "warning", "neutral"],
   EmailDeliveryStatus: ["PENDING", "SENDING", "SENT", "SKIPPED", "FAILED"],
   ListingReviewStatus: ["PENDING", "APPROVED", "CHANGES_REQUESTED"],

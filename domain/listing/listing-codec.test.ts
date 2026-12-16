@@ -55,6 +55,8 @@ describe("the Listing codec", () => {
       endingSoonReminderAt: null,
       status: "UPCOMING",
       result: null,
+      completionReminderDueAt: null,
+      completionReminderClaimedFor: null,
       paymentBuyerConfirmedAt: null,
       paymentSellerConfirmedAt: null,
       paperworkBuyerConfirmedAt: null,
@@ -155,7 +157,7 @@ describe("the Listing codec", () => {
   });
 });
 
-const privateFields = ["reservePrice", "watchersIds", "seenIds", "biddersIds", "commenterIds", "commentsIds", "reviewNote", "reviewRevision", "reviewStatus", "lastCorrectionKey", "lastCorrectionDigest", "lastCorrectionRevision", "endingSoonReminderAt", "startingSoonReminderAt", "futureSecret", ...Object.values(completionFields).flatMap(Object.values)];
+const privateFields = ["reservePrice", "watchersIds", "seenIds", "biddersIds", "commenterIds", "commentsIds", "reviewNote", "reviewRevision", "reviewStatus", "lastCorrectionKey", "lastCorrectionDigest", "lastCorrectionRevision", "endingSoonReminderAt", "startingSoonReminderAt", "futureSecret", "completionReminderDueAt", "completionReminderClaimedFor", ...Object.values(completionFields).flatMap(Object.values)];
 const privateListing = () => ({ ...makeListing({
   reservePrice: 98765, watchersIds: ["watcher-a", "watcher-b"], seenIds: ["private-viewer"],
   biddersIds: ["private-bidder"], commenterIds: ["private-commenter"], commentsIds: ["private-comment"],

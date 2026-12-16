@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { MongoClient, ObjectId, type Db } from "mongodb";
 import ConnectionString from "mongodb-connection-string-url";
 import { completionRepository } from "./completion";
-import { transactionCompletion } from "@/domain/listing/transaction-completion";
+import { completionReminderDueAt, transactionCompletion } from "@/domain/listing/transaction-completion";
 
 const url = process.env.NATIVE_TEST_DATABASE_URL;
 describe.skipIf(!url)("shared completion persistence on local MongoDB", () => {
@@ -29,7 +29,7 @@ describe.skipIf(!url)("shared completion persistence on local MongoDB", () => {
   async function listing(overrides: Record<string, unknown> = {}) {
     const _id = new ObjectId();
     inserted.push(_id);
-    await database.collection("Listing").insertOne({ _id, userId: seller, highestBidderId: buyer, status: "ENDED", result: "SOLD", updatedAt: now, ...overrides });
+    await database.collection("Listing").insertOne({ _id, year: 2020, make: "Porsche", model: "911", userId: seller, highestBidderId: buyer, status: "ENDED", result: "SOLD", updatedAt: now, ...overrides });
     return _id.toHexString();
   }
 
@@ -46,9 +46,26 @@ describe.skipIf(!url)("shared completion persistence on local MongoDB", () => {
     { status: "LIVE" }, { status: "UPCOMING" }, { result: "RESERVE_NOT_MET" },
     { highestBidderId: null }, { highestBidderId: seller },
   ])("rejects an ineligible auction: %j", async (overrides) => {
-    const id = await listing(overrides);
+    const id = await listing({ ...overrides, completionReminderDueAt: now });
+    expect(await repository.claimReminder(id, now)).toBeNull();
     expect(await repository.find(id, seller.toHexString())).toBeNull();
     expect(await repository.confirm(id, seller.toHexString(), "payment", true, now)).toBeNull();
+  });
+
+  it("resets the stall timer only on a change and refuses stale claims", async () => {
+    const id = await listing();
+    const due = completionReminderDueAt(now);
+    const later = new Date(now.getTime() + 60000);
+    expect(await repository.reminderCandidates(due, 10)).toEqual([]);
+    await repository.confirm(id, buyer.toHexString(), "payment", true, now);
+    await repository.confirm(id, buyer.toHexString(), "payment", true, later);
+    expect(await repository.reminderCandidates(due, 10)).toEqual([{ id }]);
+    await repository.confirm(id, seller.toHexString(), "pickup", true, later);
+    expect(await repository.claimReminder(id, due)).toBeNull();
+    const nextDue = completionReminderDueAt(later);
+    expect(await repository.claimReminder(id, nextDue)).toMatchObject({ dueAt: nextDue });
+    await repository.confirm(id, seller.toHexString(), "pickup", true, nextDue);
+    expect(await repository.reminderCandidates(completionReminderDueAt(nextDue), 10)).toEqual([]);
   });
 
   it("preserves simultaneous confirmations, retries, and the other party's confirmation when reopened", async () => {
@@ -64,7 +81,9 @@ describe.skipIf(!url)("shared completion persistence on local MongoDB", () => {
     expect((await repository.find(id, buyer.toHexString()))?.completion).toEqual(complete);
     await repository.confirm(id, buyer.toHexString(), "payment", true, new Date(now.getTime() + 60_000));
     expect((await repository.find(id, seller.toHexString()))?.completion).toEqual(complete);
+    expect(await repository.reminderCandidates(completionReminderDueAt(now), 10)).toEqual([]);
     await repository.confirm(id, buyer.toHexString(), "pickup", false, now);
+    expect(await repository.reminderCandidates(completionReminderDueAt(now), 10)).toEqual([{ id }]);
     complete.pickup.buyer = null;
     expect((await repository.find(id, seller.toHexString()))?.completion).toEqual(complete);
     expect((await database.collection("Listing").findOne({ _id: new ObjectId(id) }))?.updatedAt).toEqual(now);

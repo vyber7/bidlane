@@ -180,6 +180,7 @@ describe.skipIf(!url)(
         endingSoonEmailsEnabled: true,
         reviewEmailsEnabled: true,
         auctionStartEmailsEnabled: false,
+        completionEmailsEnabled: false,
         auctionResultEmailsEnabled: true,
         listingsCommentedOnIds: [],
         watchListIds: [],
@@ -467,6 +468,7 @@ describe.skipIf(!url)(
         endingSoonEmailsEnabled: true,
         reviewEmailsEnabled: true,
         auctionStartEmailsEnabled: false,
+        completionEmailsEnabled: false,
         auctionResultEmailsEnabled: true,
       });
       const safe = await getCurrentUser();

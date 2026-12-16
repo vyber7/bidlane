@@ -45,6 +45,8 @@ export function makeListing(overrides: Partial<Listing> = {}): Listing {
     endingSoonReminderAt: null,
     status: "LIVE",
     result: null,
+    completionReminderDueAt: null,
+    completionReminderClaimedFor: null,
     paymentBuyerConfirmedAt: null,
     paymentSellerConfirmedAt: null,
     paperworkBuyerConfirmedAt: null,

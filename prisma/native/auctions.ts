@@ -1,5 +1,6 @@
 import { Long, ObjectId, type ClientSession, type Db } from "mongodb";
 import type { AcceptedBidResponse } from "@/domain/types/auction-events";
+import { completionReminderDueAt } from "@/domain/listing/transaction-completion";
 import { clearedSchedule, listingPredicates } from "./listing-guards";
 import { decodeListing, listingProjection, type ListingField, type ReviewStatus } from "@/domain/listing/listing-codec";
 
@@ -25,6 +26,7 @@ type AuctionDocument = {
   biddersIds?: ObjectId[];
   watchersIds?: ObjectId[];
   endingSoonReminderAt?: Date | null;
+  completionReminderDueAt?: Date | null;
   updatedAt?: Date | null;
 };
 const auctionFields = [
@@ -244,7 +246,11 @@ export function auctionRepositories(database: Db, session?: ClientSession) {
       ) {
         const updated = await listings.updateOne(
           previousState(listing),
-          { $set: { status: "ENDED", result, updatedAt: now } },
+          { $set: {
+            status: "ENDED", result, updatedAt: now,
+            completionReminderDueAt: result === "SOLD" && listing.highestBidderId && listing.highestBidderId !== listing.userId
+              ? completionReminderDueAt(now) : null,
+          } },
           options,
         );
         return { count: updated.modifiedCount };
