@@ -1,9 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { TransactionRetryLimitError } from "@/prisma/native/transaction-errors";
+import { installFakeRealtime } from "@/server/realtime/testing";
 import { transactionCompletion } from "@/domain/listing/transaction-completion";
 
-const mocks = vi.hoisted(() => ({ user: vi.fn(), find: vi.fn(), confirm: vi.fn() }));
+const mocks = vi.hoisted(() => ({ user: vi.fn(), find: vi.fn(), confirm: vi.fn(), insert: vi.fn() }));
 vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));
-vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({ completion: { find: mocks.find, confirm: mocks.confirm } }) }));
+vi.mock("@/server/platform/native-repositories", () => ({
+  getNativeRepositories: () => ({ completion: { find: mocks.find } }),
+  withNativeTransaction: (operation: (tx: unknown) => unknown) => operation({ completion: { confirm: mocks.confirm }, notifications: { insertOnce: mocks.insert } }),
+}));
 vi.mock("@/server/platform/logger", () => ({ logger: { error: vi.fn() } }));
 import { GET, PATCH } from "./route";
 
@@ -18,7 +23,7 @@ beforeEach(() => {
   mocks.user.mockResolvedValue({ id: "buyer" });
   const result = { role: "buyer", completion: transactionCompletion({}) };
   mocks.find.mockResolvedValue(result);
-  mocks.confirm.mockResolvedValue(result);
+  mocks.confirm.mockResolvedValue({ checklist: result, confirmedSale: null });
 });
 
 describe("private transaction completion API", () => {
@@ -61,6 +66,29 @@ describe("private transaction completion API", () => {
     mocks.find.mockResolvedValue(null);
     mocks.confirm.mockResolvedValue(null);
     expect((await handler(request(), context())).status).toBe(404);
+  });
+
+  it("keeps the notification recipient out of the response and updates only their badge", async () => {
+    const realtime = installFakeRealtime();
+    try {
+      const checklist = { role: "buyer", completion: transactionCompletion({ paymentBuyerConfirmedAt: new Date() }) };
+      mocks.confirm.mockResolvedValue({
+        checklist,
+        confirmedSale: { id, userId: "seller", highestBidderId: "buyer", year: 2020, make: "Porsche", model: "911" },
+      });
+      const response = await PATCH(request(), context());
+      expect(await response.json()).toEqual(checklist);
+      expect(mocks.insert).toHaveBeenCalledWith(expect.objectContaining({ userId: "seller", kind: "completion" }));
+      expect(realtime.published).toEqual([{ channel: "user:seller", event: "notifications-changed", payload: {} }]);
+    } finally {
+      realtime.uninstall();
+    }
+  });
+
+  it("asks the participant to retry after transaction contention", async () => {
+    mocks.confirm.mockRejectedValueOnce(new TransactionRetryLimitError());
+    expect((await PATCH(request(), context())).status).toBe(503);
+    expect(mocks.insert).not.toHaveBeenCalled();
   });
 
   it("returns a recoverable error if persistence fails", async () => {

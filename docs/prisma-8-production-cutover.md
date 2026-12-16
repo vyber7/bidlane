@@ -123,7 +123,9 @@ credentials or application account.
 - `/api/cron/send-recovery-emails`
 - `/api/cron/ending-soon-reminders`
 
-Verify all five on the actual Vercel project/deployment, including recent
+It also schedules `/api/cron/completion-reminders` every 15 minutes.
+
+Verify all six on the actual Vercel project/deployment, including recent
 successful invocations and their worker summaries. The repository file alone
 does not prove a deployed job exists or runs. One-minute jobs require a plan
 that supports them: Vercel's [cron usage limits](https://vercel.com/docs/schedules/cron-jobs/usage-and-pricing)

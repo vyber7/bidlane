@@ -12,6 +12,11 @@ export type TransactionCompletion = Record<CompletionStep, Record<TransactionRol
 
 export const soldAuction = { status: "ENDED", result: "SOLD" } as const;
 
+/** One reminder per period of inactivity, starting at Finalization or a checklist change. */
+export function completionReminderDueAt(changedAt: Date) {
+  return new Date(changedAt.getTime() + 72 * 60 * 60 * 1000);
+}
+
 export function transactionAnchor(listingId: string) {
   return `transaction-${listingId}`;
 }

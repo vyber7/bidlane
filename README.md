@@ -445,6 +445,7 @@ vitest.config.ts     # Test configuration
 | `/api/auction-start`            | POST      | Start now, schedule or replace an approved auction start  |
 | `/api/auction-start`            | DELETE    | Cancel the seller's current schedule                       |
 | `/api/auction-open`             | POST      | Ask the server to open a due auction                       |
+| `/api/cron/completion-reminders` | GET       | Remind participants with outstanding handoff steps        |
 | `/api/cron/start-auctions`      | GET       | Open due auctions and queue reminders for watchers         |
 | `/api/place-bid`                | POST      | Place a bid on a live auction (requires `Idempotency-Key`) |
 | `/api/auction-finalize`         | POST      | Finalize an expired auction (client expiry, seller retry)  |
@@ -467,9 +468,15 @@ Application-owned API failures return JSON with an `error` string and an appropr
 
 Account → **Purchases & sales** includes a shared payment, paperwork, and pickup checklist for each sold auction with a recorded buyer. Buyers and sellers can also open it from their win, sold listing, or the auction detail page. Each participant confirms their own side of each step; both confirmations are needed to complete a step, and all three steps must be complete for the transaction to show **Transaction complete**. Unchecking your own confirmation reopens that step. Confirmations are saved on the listing with timestamps and refresh every 20 seconds while the page is visible, and when returning to it. The checklist records the parties' agreement; it does not process payments, transfer documents, or book transport.
 
-Only the winning buyer and seller can read or change progress, and neither can change the other's confirmation. These fields are excluded from public listing payloads. Existing sold auctions start with an empty checklist; no backfill is required. Before deployment, use the [audited adoption flow](docs/prisma-8-migration.md#database-management-rehearsal) to update the Listing validator for the six optional confirmation dates, then deploy the generated contract and application together. No new collections or indexes are required.
+Only the winning buyer and seller can read or change progress. Neither can change the other's confirmation. Checklist dates and reminder timing stay private. Each new confirmation sends the other participant an in-app notification linking to that transaction. Retrying a confirmation or removing one sends nothing. Confirming again after reopening a step counts as new progress.
 
-Focused checks: `npm test -- app/api/listing/'[id]'/completion app/account/components/CompletionChecklist.test.tsx`. With a guarded local MongoDB configured in `NATIVE_TEST_DATABASE_URL`, `npm test -- prisma/native/completion.integration.test.ts` also exercises authorization, concurrent confirmations, retry timestamps, and reopening against persisted data.
+After 72 hours without a change, each participant with outstanding confirmations gets one in-app reminder listing their remaining steps. The timer starts at Finalization of a Sold auction with a distinct buyer and restarts when either party changes the checklist. Completing all steps cancels the reminder. Older sales enter the schedule on their next checklist change, so no backfill is needed. These notifications send no email.
+
+`GET /api/cron/completion-reminders` requires `Authorization: Bearer <CRON_SECRET>`. Vercel calls it every 15 minutes. Each run processes up to 100 handoffs in due order within 40 seconds. The response counts handoffs in `checked`, `queued`, `skipped`, and `failed`, with `hasMore` indicating a full batch or time limit. The job claims each reminder and saves its notifications in one transaction. Failed claims remain eligible for retry.
+
+**Before deployment**, run `npm run db:native:indexes -- apply` to add the due-date index. Follow the [audited adoption flow](docs/prisma-8-migration.md#database-management-rehearsal) to apply the optional `Listing.completionReminderDueAt` date and the `completion` Notification kind, then deploy the generated contract and application together.
+
+Focused checks include `npm test -- app/api/listing/'[id]'/completion app/account/components/CompletionChecklist.test.tsx domain/notifications/completion-notifications.test.ts`. With a guarded local MongoDB replica set in `NATIVE_TEST_DATABASE_URL`, run `npm test -- prisma/native/completion.integration.test.ts prisma/native/auctions.integration.test.ts` to exercise retries, concurrent claims, and rollback.
 
 ### Problem reports
 
@@ -603,7 +610,7 @@ Before deploying, follow the [audited adoption flow](docs/prisma-8-migration.md#
 2. Ensure the deployment can reach MongoDB, Cloudinary, and Pusher.
 3. Build the app with `npm run build`, which emits only the v8 contract offline before running the Next.js production build. On Vercel, use `npm run build` as the Build Command. Rehearse and audit database adoption before using the guarded `npm run db:push`; do not run raw CLI updates against a shared database.
 4. On a Node.js host, run `npm start` to serve the build.
-5. Configure scheduled auction starts and finalization. For Vercel, the included configuration declares the jobs at one-minute intervals; use a plan that supports that frequency. On another host, schedule authenticated GET requests to `/api/cron/start-auctions`, `/api/cron/finalize-auctions` and `/api/cron/ending-soon-reminders` every minute. To enable optional notification emails, configure Resend, apply the updated Prisma schema, and also schedule `/api/cron/send-notification-emails` every minute. If email delivery is disabled, remove its entry from `vercel.json` to avoid scheduled `503` responses.
+5. Configure scheduled auction starts and finalization. For Vercel, the included configuration declares the jobs at one-minute intervals; use a plan that supports that frequency. On another host, schedule authenticated GET requests to `/api/cron/start-auctions`, `/api/cron/finalize-auctions` and `/api/cron/ending-soon-reminders` every minute, plus `/api/cron/completion-reminders` every 15 minutes. To enable optional notification emails, configure Resend, apply the updated Prisma schema, and also schedule `/api/cron/send-notification-emails` every minute. If email delivery is disabled, remove its entry from `vercel.json` to avoid scheduled `503` responses.
 
 Local development does not run the Vercel schedule automatically. To exercise the cron route locally, send the same authenticated GET request using your configured `CRON_SECRET`.
 

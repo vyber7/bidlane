@@ -1,12 +1,14 @@
-import { ObjectId, type ClientSession, type Db } from "mongodb";
+import { ObjectId, type ClientSession, type Db, type Long } from "mongodb";
 import {
   completionFields,
+  completionReminderDueAt,
   soldAuction,
   transactionCompletion,
   type CompletionFields,
   type CompletionStep,
 } from "@/domain/listing/transaction-completion";
 import { transactionAccess } from "@/domain/listing/listing-capabilities";
+import { decodeListing, listingProjection } from "@/domain/listing/listing-codec";
 
 type CompletionDocument = CompletionFields & {
   _id: ObjectId;
@@ -14,67 +16,101 @@ type CompletionDocument = CompletionFields & {
   highestBidderId: ObjectId;
   status: string;
   result: string;
+  year: number | Long;
+  make: string;
+  model: string;
+  completionReminderDueAt?: Date | null;
 };
-const projection = {
-  userId: 1,
-  highestBidderId: 1,
-  status: 1,
-  result: 1,
-  ...Object.fromEntries(Object.values(completionFields).flatMap((roles) => Object.values(roles).map((field) => [field, 1]))),
+
+const confirmations = Object.values(completionFields).flatMap((roles) => Object.values(roles));
+const checklistFields = ["userId", "highestBidderId", "status", "result", ...confirmations] as const;
+const saleFields = ["completionReminderDueAt", "year", "make", "model", ...checklistFields] as const;
+const projection = listingProjection(checklistFields);
+const saleProjection = listingProjection(saleFields);
+const saleFilter = {
+  ...soldAuction,
+  userId: { $type: "objectId" as const },
+  highestBidderId: { $type: "objectId" as const },
+  $expr: { $ne: ["$userId", "$highestBidderId"] },
 };
+
+function saleDetails(document: object) {
+  const listing = decodeListing(document, saleFields);
+  if (!listing.highestBidderId) throw new Error("Missing buyer in Sold transaction");
+  return { ...listing, highestBidderId: listing.highestBidderId };
+}
 
 export function completionRepository(database: Db, session?: ClientSession) {
   const listings = database.collection<CompletionDocument>("Listing");
   const participantFilter = (id: string, viewer: ObjectId) => ({
+    ...saleFilter,
     _id: new ObjectId(id),
-    ...soldAuction,
-    highestBidderId: { $type: "objectId" as const },
-    $expr: { $ne: ["$userId", "$highestBidderId"] },
     $or: [{ userId: viewer }, { highestBidderId: viewer }],
   });
-  function completionRole(row: CompletionDocument, viewerId: string) {
-    if (!(row.userId instanceof ObjectId) || !(row.highestBidderId instanceof ObjectId)) return null;
-    const access = transactionAccess({
-      status: row.status,
-      result: row.result,
-      userId: row.userId.toHexString(),
-      highestBidderId: row.highestBidderId.toHexString(),
-    }, viewerId);
-    return access?.canComplete ? access.role : null;
-  }
+  const due = (now: Date) => ({ ...saleFilter, completionReminderDueAt: { $lte: now } });
 
-  function snapshot(row: CompletionDocument | null, viewerId: string) {
+  async function participant(id: string, userId: string) {
+    if (!ObjectId.isValid(id) || !ObjectId.isValid(userId)) return null;
+    const viewer = new ObjectId(userId);
+    const row = await listings.findOne(participantFilter(id, viewer), { session, projection });
     if (!row) return null;
-    const role = completionRole(row, viewerId);
-    return role ? { role, completion: transactionCompletion(row) } : null;
+    const listing = decodeListing(row, checklistFields);
+    const access = transactionAccess(listing, viewer.toHexString());
+    if (!access?.canComplete) return null;
+    return {
+      checklist: { role: access.role, completion: transactionCompletion(listing) },
+      participants: { userId: row.userId, highestBidderId: row.highestBidderId },
+    };
   }
 
   return {
     async find(id: string, userId: string) {
-      if (!ObjectId.isValid(id) || !ObjectId.isValid(userId)) return null;
-      const viewer = new ObjectId(userId);
-      const row = await listings.findOne(participantFilter(id, viewer), { session, projection });
-      return snapshot(row, viewer.toHexString());
+      return (await participant(id, userId))?.checklist ?? null;
     },
     async confirm(id: string, userId: string, step: CompletionStep, completed: boolean, now: Date) {
-      if (!ObjectId.isValid(id) || !ObjectId.isValid(userId)) return null;
-      const viewer = new ObjectId(userId);
-      const filter = participantFilter(id, viewer);
-      const previous = await listings.findOne(filter, { session, projection });
-      if (!previous) return null;
-      const viewerId = viewer.toHexString();
-      const role = completionRole(previous, viewerId);
-      if (!role) return null;
+      const current = await participant(id, userId);
+      if (!current) return null;
+      const { checklist, participants } = current;
+      const { role, completion } = checklist;
+      // A replay must neither notify again nor postpone a pending reminder.
+      if (Boolean(completion[step][role]) === completed) return { checklist, confirmedSale: null };
       const field = completionFields[step][role];
-      // Only this participant's field changes. The pipeline preserves the first
-      // confirmation time on retries, and concurrent confirmations cannot clobber
-      // one another. Recheck the sale and both participants in the atomic write.
       const row = await listings.findOneAndUpdate(
-        { ...filter, userId: previous.userId, highestBidderId: previous.highestBidderId },
-        [{ $set: { [field]: completed ? { $ifNull: [`$${field}`, now] } : null } }],
-        { session, projection, returnDocument: "after" },
+        {
+          _id: new ObjectId(id), ...soldAuction, ...participants,
+          [field]: completed ? null : { $type: "date" },
+        },
+        [
+          { $set: { [field]: completed ? now : null } },
+          // Evaluate the whole checklist after changing just the caller's field.
+          { $set: { completionReminderDueAt: {
+            $cond: [{ $and: confirmations.map(key => `$${key}`) }, null, completionReminderDueAt(now)],
+          } } },
+        ],
+        { session, projection: saleProjection, returnDocument: "after" },
       );
-      return snapshot(row, viewerId);
+      if (!row) return null;
+      const sale = saleDetails(row);
+      return {
+        checklist: { role, completion: transactionCompletion(sale) },
+        confirmedSale: completed ? sale : null,
+      };
+    },
+    async reminderCandidates(now: Date, limit: number) {
+      const rows = await listings.find(due(now), { session, projection: { _id: 1 } })
+        .sort({ completionReminderDueAt: 1, _id: 1 }).limit(limit).toArray();
+      return rows.map(row => ({ id: row._id.toHexString() }));
+    },
+    async claimReminder(id: string, now: Date) {
+      const row = await listings.findOneAndUpdate(
+        { _id: new ObjectId(id), ...due(now) },
+        { $set: { completionReminderDueAt: null } },
+        { session, projection: saleProjection, returnDocument: "before" },
+      );
+      if (!row) return null;
+      const sale = saleDetails(row);
+      if (!sale.completionReminderDueAt) throw new Error("Missing completion reminder deadline");
+      return { sale, completion: transactionCompletion(sale), dueAt: sale.completionReminderDueAt };
     },
   };
 }

@@ -160,7 +160,7 @@ const NotificationsCenter = ({ initialFeed, initialView, userId }: {
             </p>
             <h2 className="text-2xl font-bold text-gray-950">Notifications</h2>
             <p className="mt-1 text-sm text-gray-500">
-              Listing reviews, auction results, bid updates, and buyer questions.
+              Listing reviews, bids, buyer questions, auction results, and handoff updates.
             </p>
           </div>
           <button
@@ -288,7 +288,7 @@ const NotificationRow = ({
       <FiMessageSquare />
     ) : notification.kind === "bid" ? (
       <FiTrendingUp />
-    ) : notification.kind === "review" ? (
+    ) : notification.kind === "review" || notification.kind === "completion" ? (
       <FiClipboard />
     ) : (
       <FiClock />

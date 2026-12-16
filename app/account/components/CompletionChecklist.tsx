@@ -126,7 +126,7 @@ export default function CompletionChecklist({ listingId, role, initialCompletion
           {count === 3 ? "Transaction complete" : `${count} of 3 steps complete`}
         </span>
       </div>
-      <p className="mt-2 text-xs leading-5 text-gray-500">Shared with your {counterparty}. Each step is complete when you both confirm it. Confirmations track your agreement; payment and handoff are arranged directly.</p>
+      <p className="mt-2 text-xs leading-5 text-gray-500">Your {counterparty} gets a notification when you confirm a step. Each step is complete when you both confirm it. Arrange payment and handoff directly.</p>
       <ul className="mt-2 divide-y divide-gray-100">
         {completionSteps.map(({ id, title, description }) => {
           const own = completion[id][role];
