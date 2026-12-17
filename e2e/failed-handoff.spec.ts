@@ -1,14 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import bcrypt from "bcrypt";
-import { MongoClient, ObjectId } from "mongodb";
-import contract from "../prisma/v8/contract.json" with { type: "json" };
+import { ObjectId } from "mongodb";
 import { listingSchema } from "../domain/schemas/listing";
-import { ensureNativeIndexes } from "../prisma/native/indexes.mjs";
 import { createNativeRepositories } from "../prisma/native/repositories";
-import { password, photo, signIn } from "./support";
+import { password, photo, signIn, withEmptyDatabase } from "./support";
 
 const cron = { Authorization: "Bearer browser-test-cron-secret" };
-const sold = "2021 Porsche Cayman";
+const vehicle = "2021 Porsche Cayman";
 const buyerProblem = "The payment I sent was reversed by my bank.";
 const sellerProblem = "The buyer has not returned the signed bill of sale.";
 const resolution = "BidLane has closed this sale. The seller may relist the vehicle.";
@@ -38,22 +36,8 @@ async function fileReport(page: Page, category: string, description: string) {
 }
 
 test("an independent administrator declares a Failed handoff after a completed checklist", async ({ browser, request }) => {
-  const client = new MongoClient(process.env.E2E_MONGODB_URL!, { serverSelectionTimeoutMS: 5_000 });
-  const database = client.db();
-  let ownsDatabase = false;
-  try {
-    expect(await database.listCollections().toArray(), "Use an empty browser test database").toEqual([]);
-    ownsDatabase = true;
-    // Adopt every strict validator before any writer runs, as the rollout requires.
-    const definitions = contract.storage.namespaces.__unbound__.entries.collection;
-    for (const [name, definition] of Object.entries(definitions)) {
-      if (!("validator" in definition) || !definition.validator) continue;
-      await database.createCollection(name, {
-        validator: { $jsonSchema: definition.validator.jsonSchema },
-        validationLevel: "strict", validationAction: "error",
-      });
-    }
-    await ensureNativeIndexes(database);
+  // Adopt every strict validator before any writer runs, as the rollout requires.
+  await withEmptyDatabase(browser, "all", async database => {
     const repositories = createNativeRepositories(database);
     const hashedPassword = await bcrypt.hash(password, 4);
     const [seller, buyer, admin, viewer] = await Promise.all(
@@ -128,6 +112,19 @@ test("an independent administrator declares a Failed handoff after a completed c
       await stalePage.route(`**${completion}`, route => route.request().method() === "GET" ? route.abort() : route.fallback());
       await openSales(stalePage);
       await expect(stalePage.getByRole("checkbox", { name: "Confirm payment as seller" })).toBeEnabled();
+      // Open reports alone never make a Sold Auction eligible for Relisting.
+      await sellerPage.goto(`/listing/${id}`);
+      await expect(sellerPage.getByText("Sold to Handoff Buyer", { exact: false }).filter({ visible: true })).toBeVisible();
+      await expect(sellerPage.getByRole("button", { name: "Relist Vehicle" })).toHaveCount(0);
+      // Neither participant can declare a failure with a direct request.
+      for (const [page, reporter] of [[buyerPage, buyer.id], [sellerPage, seller.id]] as const) {
+        const direct = await page.request.patch("/api/admin/reports", { data: {
+          id: `${id}:${reporter}:1`, revision: 0, action: "resolve-and-declare-failure", confirmed: true,
+          resolution, category: "other", explanation: reason,
+        } });
+        expect(direct.status()).toBe(403);
+      }
+      expect((await listings.findOne({ _id: new ObjectId(id) }))?.handoffFailedAt ?? null).toBeNull();
     });
 
     await test.step("The administrator cancels, then confirms a Failed handoff on the buyer's report", async () => {
@@ -138,9 +135,9 @@ test("an independent administrator declares a Failed handoff after a completed c
       await buyerCase.getByLabel(/Failure category/).selectOption({ label: "Payment reversal" });
       await buyerCase.getByLabel("Explanation").fill(reason);
       await buyerCase.getByRole("button", { name: "Review Declaration" }).click();
-      const dialog = adminPage.getByRole("dialog", { name: `Declare a Failed handoff for the ${sold}?` });
+      const dialog = adminPage.getByRole("dialog", { name: `Declare a Failed Handoff for the ${vehicle}?` });
       await expect(dialog).toContainText("permanent");
-      await expect(dialog).toContainText("Relist");
+      await expect(dialog).toContainText("relist the vehicle");
       await dialog.getByRole("button", { name: "Cancel" }).click();
       await expect(dialog).toHaveCount(0);
       expect((await listings.findOne({ _id: new ObjectId(id) }))?.handoffFailedAt ?? null).toBeNull();
@@ -195,12 +192,18 @@ test("an independent administrator declares a Failed handoff after a completed c
       await expect(sellerPage.getByRole("link", { name: "View Resolution" })).toHaveCount(0);
       await openSales(sellerPage);
       await expect(sellerPage.getByText("Failed handoff", { exact: true })).toBeVisible();
-      for (const page of [buyerPage, sellerPage]) {
-        await page.goto("/account/notifications");
-        const html = await page.content();
-        for (const text of [reason, "Payment reversal", "paymentReversal"]) expect(html).not.toContain(text);
-      }
       expect(await sellerPage.content()).not.toContain(resolution);
+      // The Failure reason never reaches either participant's pages or the checklist API.
+      for (const page of [buyerPage, sellerPage]) {
+        const checklist = await page.request.get(completion);
+        expect(await checklist.json()).toMatchObject({ failed: true });
+        const views = [JSON.stringify(await checklist.json())];
+        for (const path of ["/account/notifications", "/account/shipments", `/listing/${id}`]) {
+          await page.goto(path);
+          views.push(await page.content());
+        }
+        for (const html of views) for (const text of [reason, "Payment reversal", "paymentReversal"]) expect(html).not.toContain(text);
+      }
     });
 
     await test.step("An unrelated viewer sees only the public Sold Result and is refused private routes", async () => {
@@ -212,31 +215,42 @@ test("an independent administrator declares a Failed handoff after a completed c
       for (const path of ["/admin/reports?status=resolved", "/admin/analytics"]) {
         await viewerPage.goto(path);
         await expect(viewerPage.getByRole("heading", { name: "Page Not Found" })).toBeVisible();
-        const page = await viewerPage.content();
-        for (const text of [reason, resolution, buyerProblem, "Handoff failure rate"]) expect(page).not.toContain(text);
+        const html = await viewerPage.content();
+        for (const text of [reason, resolution, buyerProblem, "Handoff failure rate"]) expect(html).not.toContain(text);
       }
       expect((await viewerPage.request.get(completion)).status()).toBe(404);
       const direct = await viewerPage.request.patch("/api/admin/reports", { data: {
         id: `${id}:${seller.id}:1`, revision: 0, action: "resolve-and-declare-failure", confirmed: true,
         resolution, category: "other", explanation: reason,
       } });
-      expect(direct.ok()).toBe(false);
+      expect(direct.status()).toBe(403);
     });
 
     await test.step("Ordinary Resolution closes the seller's report without changing the declaration", async () => {
-      const before = await listings.findOne({ _id: new ObjectId(id) });
+      // Compare only the Handoff: earlier pages can still record views on the Listing.
+      const handoffFields = ["result", "highestBidderId", "handoffFailedAt", "handoffFailureCategory",
+        "completionReminderDueAt", "completionReminderClaimedFor", ...["payment", "paperwork", "pickup"]
+          .flatMap(step => [`${step}BuyerConfirmedAt`, `${step}SellerConfirmedAt`])];
+      const handoff = async () => {
+        const listing = await listings.findOne({ _id: new ObjectId(id) }, { projection: { _id: 0, ...Object.fromEntries(handoffFields.map(field => [field, 1])) } });
+        expect(listing).toMatchObject({ handoffFailureCategory: "paymentReversal", paymentBuyerConfirmedAt: expect.any(Date) });
+        return listing;
+      };
+      const before = await handoff();
       await adminPage.goto("/admin/reports");
       await adminPage.getByRole("button", { name: "Resolve Report" }).click();
       await adminPage.getByLabel(/Resolution · Visible/).fill("We have shared the paperwork guidance with both parties.");
       await adminPage.getByRole("button", { name: "Confirm Resolution" }).click();
       await expect(adminPage.getByText("No active reports on this page.")).toBeVisible();
-      expect(await listings.findOne({ _id: new ObjectId(id) })).toEqual(before);
+      expect(await handoff()).toEqual(before);
       await sellerPage.goto("/account/notifications");
       await expect(sellerPage.getByRole("link", { name: "View Resolution" })).toBeVisible();
       expect(await database.collection("Notification").countDocuments({ eventKey: `handoff-failed:${id}` })).toBe(2);
     });
 
     await test.step("The seller relists through fresh Review while the original stays Sold", async () => {
+      await sellerPage.goto(`/listing/${unsoldId}`);
+      await expect(sellerPage.getByRole("button", { name: "Relist Vehicle" }).filter({ visible: true })).toBeVisible();
       await sellerPage.goto(`/listing/${id}`);
       await sellerPage.getByRole("button", { name: "Relist Vehicle" }).filter({ visible: true }).click();
       await expect(sellerPage).toHaveURL(/\/submit-listing\?draft=[a-f0-9]{24}$/);
@@ -269,12 +283,5 @@ test("an independent administrator declares a Failed handoff after a completed c
       await expect(adminPage.getByText(/^1 of 2 .*sold$/).filter({ visible: true })).toBeVisible();
       expect(await adminPage.content()).not.toContain(reason);
     });
-  } finally {
-    await Promise.all(browser.contexts().map(context => context.close()));
-    try {
-      if (ownsDatabase) await database.dropDatabase();
-    } finally {
-      await client.close();
-    }
-  }
+  });
 });

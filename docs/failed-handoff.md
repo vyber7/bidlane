@@ -61,7 +61,8 @@ A declaration is permanent, and no tool reverses one. If declarations must stop:
    declarations with `400` and keeps review, notes and ordinary Resolution.
 2. In `app/admin/reports/page.tsx`, pass `canDeclare={false}` to `ReportActions`
    to hide the action.
-3. Deploy only that change.
+3. Release only that change through the normal build and deployment. There is
+   no runtime switch, so declarations stay available until the new build is live.
 
 Do **not** roll back the validator, the contract or the rest of the application,
 and do not edit `handoffFailedAt` by hand. Earlier code ignores the failure

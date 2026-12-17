@@ -6,6 +6,7 @@ import { api, getApiErrorMessage } from "@/app/hooks/api-client";
 import useUnsavedChangesWarning from "@/app/hooks/useUnsavedChangesWarning";
 import { failureCategories, isFailureCategory } from "@/domain/listing/handoff-failure";
 import { reportTextLimit } from "@/domain/listing/problem-report";
+import type { ReportAction } from "@/domain/schemas/problem-report";
 
 const button = "rounded-lg border border-slate-300 px-4 py-2 font-bold hover:bg-slate-50 disabled:opacity-60";
 const primary = "rounded-lg bg-slate-950 px-4 py-2 font-bold text-white hover:bg-slate-800 disabled:opacity-60";
@@ -19,7 +20,7 @@ export default function ReportActions({ id, revision, vehicle, canDeclare }: Pro
   const busy = useRef(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const cancelButton = useRef<HTMLButtonElement>(null);
-  const [selected, setMode] = useState<Mode | null>(null);
+  const [requested, setRequested] = useState<Mode | null>(null);
   const [text, setText] = useState("");
   const [category, setCategory] = useState("");
   const [explanation, setExplanation] = useState("");
@@ -28,11 +29,11 @@ export default function ReportActions({ id, revision, vehicle, canDeclare }: Pro
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   // A refreshed queue can show that another report already failed this Handoff.
-  const mode = selected === "declare" && !canDeclare ? null : selected;
+  const mode = requested === "declare" && !canDeclare ? null : requested;
   const declaration = mode === "declare" && text.trim() && isFailureCategory(category) && explanation.trim()
     ? { resolution: text.trim(), category, explanation: explanation.trim(), confirmed: true as const }
     : null;
-  useUnsavedChangesWarning(Boolean(text.trim() || explanation.trim()) && !saved);
+  useUnsavedChangesWarning(Boolean(mode && (text.trim() || (mode === "declare" && explanation.trim()))) && !saved);
 
   useEffect(() => {
     const modal = dialog.current;
@@ -46,7 +47,7 @@ export default function ReportActions({ id, revision, vehicle, canDeclare }: Pro
     setConfirming(false);
   }
 
-  async function save(action: "review" | "note" | "resolve" | "resolve-and-declare-failure") {
+  async function save(action: ReportAction["action"]) {
     if (busy.current) return;
     busy.current = true;
     setSaving(true);
@@ -70,8 +71,9 @@ export default function ReportActions({ id, revision, vehicle, canDeclare }: Pro
     }
   }
 
-  function cancel() {
-    setMode(null);
+  // Every mode starts empty, so no draft carries into a message for someone else.
+  function open(next: Mode | null) {
+    setRequested(next);
     setText("");
     setCategory("");
     setExplanation("");
@@ -83,9 +85,9 @@ export default function ReportActions({ id, revision, vehicle, canDeclare }: Pro
       <legend className="sr-only">Report actions</legend>
       {!mode ? <>
         {revision === 0 && <button className={button} onClick={() => save("review")}>Start Review</button>}
-        <button className={button} onClick={() => setMode("note")}>Add Internal Note</button>
-        <button className={button} onClick={() => setMode("resolve")}>Resolve Report</button>
-        {canDeclare && <button className={`${button} border-rose-300 text-rose-800 hover:bg-rose-50`} onClick={() => setMode("declare")}>
+        <button className={button} onClick={() => open("note")}>Add Internal Note</button>
+        <button className={button} onClick={() => open("resolve")}>Resolve Report</button>
+        {canDeclare && <button className={`${button} border-rose-300 text-rose-800 hover:bg-rose-50`} onClick={() => open("declare")}>
           Resolve and Declare Failed Handoff
         </button>}
       </> : <div className="w-full">
@@ -123,7 +125,7 @@ export default function ReportActions({ id, revision, vehicle, canDeclare }: Pro
             : <button disabled={!text.trim()} className={primary} onClick={() => save(mode)}>
               {mode === "note" ? "Save Note" : "Confirm Resolution"}
             </button>}
-          <button className="font-bold underline" onClick={cancel}>Cancel</button>
+          <button className="font-bold underline" onClick={() => open(null)}>Cancel</button>
         </div>
       </div>}
     </fieldset>
@@ -136,13 +138,13 @@ export default function ReportActions({ id, revision, vehicle, canDeclare }: Pro
       }}
       className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto overscroll-contain rounded-xl bg-white p-5 text-sm text-slate-950 shadow-xl backdrop:bg-black/60 sm:p-6"
     >
-      <h3 id={`${id}-declare-title`} className="text-lg font-bold">Declare a Failed handoff for the {vehicle}?</h3>
+      <h3 id={`${id}-declare-title`} className="text-lg font-bold">Declare a Failed Handoff for the {vehicle}?</h3>
       <ul className="mt-3 list-disc space-y-2 pl-5 leading-6 text-slate-700">
         <li>This is permanent. No one can reverse it, and later reports can’t repeat it.</li>
-        <li>The Completion Checklist becomes read-only. Earlier confirmations are kept.</li>
+        <li>The Completion checklist becomes read-only. Earlier Confirmations are kept.</li>
         <li>Completion reminders stop for good.</li>
         <li>The buyer and seller each get a Handoff failure notification. Only the reporter sees your resolution.</li>
-        <li>The seller can Relist the vehicle through Review. The Auction stays Sold in public.</li>
+        <li>The seller can relist the vehicle through Review. The Auction stays Sold in public.</li>
       </ul>
       <div className="mt-5 flex flex-wrap justify-end gap-3">
         <button ref={cancelButton} type="button" aria-disabled={saving} className={button}

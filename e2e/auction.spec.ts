@@ -1,12 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import bcrypt from "bcrypt";
-import { MongoClient, ObjectId } from "mongodb";
-import contract from "../prisma/v8/contract.json" with { type: "json" };
+import { ObjectId } from "mongodb";
 import { listingSchema } from "../domain/schemas/listing";
-import { ensureNativeIndexes } from "../prisma/native/indexes.mjs";
 import { createNativeRepositories } from "../prisma/native/repositories";
 import type { AcceptedBidResponse } from "../domain/types/auction-events";
-import { password, photo, pixel, signIn } from "./support";
+import { password, photo, pixel, signIn, withEmptyDatabase } from "./support";
 
 const vehicle = /2021 Porsche Cayman/i;
 
@@ -54,14 +52,7 @@ async function confirmBid(page: Page, amount: number) {
 }
 
 test("seller submission through auction close and buyer/seller handoff", async ({ browser, request }) => {
-  const client = new MongoClient(process.env.E2E_MONGODB_URL!, { serverSelectionTimeoutMS: 5_000 });
-  const database = client.db();
-  let ownsDatabase = false;
-  try {
-    // The config restricts the URL to a dedicated loopback database. Preserve existing data.
-    expect(await database.listCollections().toArray(), "Use an empty browser test database").toEqual([]);
-    ownsDatabase = true;
-    await ensureNativeIndexes(database);
+  await withEmptyDatabase(browser, [], async database => {
     const repositories = createNativeRepositories(database);
     const hashedPassword = await bcrypt.hash(password, 4);
     const createUser = async (name: string, email: string) => {
@@ -337,32 +328,12 @@ test("seller submission through auction close and buyer/seller handoff", async (
       await sellerPage.goto("/account/notifications");
       await expect(sellerPage.getByRole("link", { name: "View Resolution" })).toHaveCount(0);
     });
-  } finally {
-    await Promise.all(browser.contexts().map((context) => context.close()));
-    try {
-      if (ownsDatabase) await database.dropDatabase();
-    } finally {
-      await client.close();
-    }
-  }
+  });
 });
 
 test("a watched auction opens at zero with strict validators and no real-time updates", async ({ browser, request }) => {
-  const client = new MongoClient(process.env.E2E_MONGODB_URL!, { serverSelectionTimeoutMS: 5_000 });
-  const database = client.db();
-  let ownsDatabase = false;
-  try {
-    expect(await database.listCollections().toArray(), "Use an empty browser test database").toEqual([]);
-    ownsDatabase = true;
-    // Exercise the real HTTP writers with all three strict schema changes.
-    const definitions = contract.storage.namespaces.__unbound__.entries.collection;
-    for (const name of ["User", "Listing", "Notification"] as const) {
-      await database.createCollection(name, {
-        validator: { $jsonSchema: definitions[name].validator.jsonSchema },
-        validationLevel: "strict", validationAction: "error",
-      });
-    }
-    await ensureNativeIndexes(database);
+  // Exercise the real HTTP writers with all three strict schema changes.
+  await withEmptyDatabase(browser, ["User", "Listing", "Notification"], async database => {
     const repositories = createNativeRepositories(database);
     const hashedPassword = await bcrypt.hash(password, 4);
     const [seller, watcher] = await Promise.all(["seller", "watcher"].map(name =>
@@ -394,12 +365,5 @@ test("a watched auction opens at zero with strict validators and no real-time up
     expect(await repositories.notifications.list(watcher.id, true, null)).toMatchObject([
       { title: "A watched auction is live" }, { title: "Bidding opens soon" },
     ]);
-  } finally {
-    await Promise.all(browser.contexts().map(context => context.close()));
-    try {
-      if (ownsDatabase) await database.dropDatabase();
-    } finally {
-      await client.close();
-    }
-  }
+  });
 });

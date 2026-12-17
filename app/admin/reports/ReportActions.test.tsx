@@ -81,9 +81,9 @@ describe("Failure declaration", () => {
     vi.stubGlobal("fetch", send);
     render(<ReportActions id="case" revision={1} vehicle={vehicle} canDeclare />);
     fireEvent.click(fillDeclaration());
-    const dialog = within(screen.getByRole("dialog", { name: `Declare a Failed handoff for the ${vehicle}?` }));
+    const dialog = within(screen.getByRole("dialog", { name: `Declare a Failed Handoff for the ${vehicle}?` }));
     const consequences = screen.getByRole("dialog").textContent;
-    for (const text of [/permanent/i, /read-only/i, /reminders stop/i, /buyer and seller/i, /Relist/]) expect(consequences).toMatch(text);
+    for (const text of [/permanent/i, /read-only/i, /reminders stop/i, /buyer and seller/i, /relist/]) expect(consequences).toMatch(text);
     expect(document.activeElement).toBe(dialog.getByRole("button", { name: "Cancel" }));
     fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -101,6 +101,15 @@ describe("Failure declaration", () => {
       resolution: "The sale cannot proceed.", category: "paymentReversal", explanation: "Bank confirmed the reversal.",
     });
     expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("drops an open declaration when another report has already failed the Handoff", () => {
+    const { rerender } = render(<ReportActions id="case" revision={1} vehicle={vehicle} canDeclare />);
+    fillDeclaration();
+    rerender(<ReportActions id="case" revision={1} vehicle={vehicle} canDeclare={false} />);
+    expect(screen.queryByLabelText(/Explanation/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Resolve Report" }));
+    expect(screen.getByLabelText(/Visible to the reporter/)).toHaveProperty("value", "");
   });
 
   it.each([
