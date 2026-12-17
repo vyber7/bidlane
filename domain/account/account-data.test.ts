@@ -77,6 +77,17 @@ describe("account shipments", () => {
     expect(buildShipments([{ ...listing, startingBid: null, updatedAt: null, user: { name: null, email: null } }], "buyer")[0]).toMatchObject({ price: 0, soldAt: auctionNow.toISOString(), contactName: "the seller", contactEmail: null });
   });
 
+  it("keeps contacts and history available after failure only to the participants", () => {
+    const listing = { ...sold(), handoffFailedAt: auctionNow, paymentBuyerConfirmedAt: auctionNow };
+    for (const userId of ["buyer", "seller"]) {
+      expect(buildShipments([listing], userId)).toMatchObject([{
+        failed: true, contactEmail: userId === "buyer" ? "seller@example.com" : "buyer@example.com",
+        completion: { payment: { buyer: auctionNow.toISOString() } },
+      }]);
+    }
+    expect(buildShipments([listing], "stranger")).toEqual([]);
+  });
+
   it("restores shared confirmations for both parties and handles sales without a buyer", () => {
     const listing = { ...sold(), paymentBuyerConfirmedAt: auctionNow, paymentSellerConfirmedAt: auctionNow };
     for (const userId of ["buyer", "seller"]) {

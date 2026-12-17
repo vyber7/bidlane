@@ -154,7 +154,7 @@ const ShipmentRow = ({ shipment }: { shipment: ShipmentTransaction }) => {
                 <FiClock aria-hidden="true" className="text-gray-500" /> Contact {isBuyer ? "the seller" : "the buyer"}
               </p>
               <p className="mt-0.5 break-words text-xs text-gray-500">
-                {shipment.contactEmail ? `Coordinate payment, paperwork, and pickup with ${shipment.contactName}.` : "Contact details are unavailable. Ask BidLane support for help with the handoff."}
+                {shipment.contactEmail ? shipment.failed ? shipment.contactName : `Coordinate payment, paperwork, and pickup with ${shipment.contactName}.` : "Contact details are unavailable. Ask BidLane support for help with the handoff."}
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-3">
@@ -180,7 +180,7 @@ const ShipmentRow = ({ shipment }: { shipment: ShipmentTransaction }) => {
       </div>
       {shipment.completion ? (
         <>
-          <CompletionChecklist listingId={shipment.id} role={shipment.role} initialCompletion={shipment.completion} />
+          <CompletionChecklist listingId={shipment.id} role={shipment.role} initialCompletion={shipment.completion} initialFailed={shipment.failed} />
           <ProblemReports listingId={shipment.id} role={shipment.role} reports={shipment.reports ?? []} />
         </>
       ) : (

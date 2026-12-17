@@ -85,6 +85,11 @@ describe.skipIf(!url)("private problem reports on local MongoDB", () => {
     }
     expect(await reports.submit(id, buyer, { ...input, number: 2 }, now)).toMatchObject({ status: "open" });
     expect(await reports.submit(id, seller, input, now)).toMatchObject({ status: "open" });
+    expect(await reports.submit(id, buyer, { ...input, number: 3 }, now)).toBe("conflict");
+    expect(await reports.submit(id, seller, { ...input, number: 2 }, now)).toBe("conflict");
+    expect(await reports.forReporter(buyer, [id])).toHaveLength(2);
+    expect(await reports.forReporter(seller, [id])).toHaveLength(1);
+    expect(await reports.forReporter(other, [id])).toEqual([]);
   });
 
   it("deduplicates concurrent submissions and protects notes, resolution history and the shared checklist", async () => {

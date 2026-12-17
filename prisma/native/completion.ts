@@ -19,12 +19,13 @@ type CompletionDocument = CompletionFields & {
   year: number | Long;
   make: string;
   model: string;
+  handoffFailedAt?: Date | null;
   completionReminderDueAt?: Date | null;
   completionReminderClaimedFor?: Date | null;
 };
 
 const confirmations = Object.values(completionFields).flatMap((roles) => Object.values(roles));
-const checklistFields = ["userId", "highestBidderId", "status", "result", ...confirmations] as const;
+const checklistFields = ["userId", "highestBidderId", "status", "result", "handoffFailedAt", ...confirmations] as const;
 const saleFields = ["completionReminderDueAt", "year", "make", "model", ...checklistFields] as const;
 const projection = listingProjection(checklistFields);
 const saleProjection = listingProjection(saleFields);
@@ -48,7 +49,7 @@ export function completionRepository(database: Db, session?: ClientSession) {
     _id: new ObjectId(id),
     $or: [{ userId: viewer }, { highestBidderId: viewer }],
   });
-  const due = (now: Date) => ({ ...saleFilter, completionReminderDueAt: { $lte: now } });
+  const due = (now: Date) => ({ ...saleFilter, handoffFailedAt: null, completionReminderDueAt: { $lte: now } });
 
   async function participant(id: string, userId: string) {
     if (!ObjectId.isValid(id) || !ObjectId.isValid(userId)) return null;
@@ -57,9 +58,9 @@ export function completionRepository(database: Db, session?: ClientSession) {
     if (!row) return null;
     const listing = decodeListing(row, checklistFields);
     const access = transactionAccess(listing, viewer.toHexString());
-    if (!access?.canComplete) return null;
+    if (!access?.canRead) return null;
     return {
-      checklist: { role: access.role, completion: transactionCompletion(listing) },
+      checklist: { role: access.role, failed: !access.canComplete, completion: transactionCompletion(listing) },
       participants: { userId: row.userId, highestBidderId: row.highestBidderId },
     };
   }
@@ -72,13 +73,14 @@ export function completionRepository(database: Db, session?: ClientSession) {
       const current = await participant(id, userId);
       if (!current) return null;
       const { checklist, participants } = current;
+      if (checklist.failed) return "failed" as const;
       const { role, completion } = checklist;
       // A replay must neither notify again nor postpone a pending reminder.
       if (Boolean(completion[step][role]) === completed) return { checklist, confirmedSale: null };
       const field = completionFields[step][role];
       const row = await listings.findOneAndUpdate(
         {
-          _id: new ObjectId(id), ...soldAuction, ...participants,
+          _id: new ObjectId(id), ...soldAuction, ...participants, handoffFailedAt: null,
           [field]: completed ? null : { $type: "date" },
         },
         [
@@ -93,7 +95,7 @@ export function completionRepository(database: Db, session?: ClientSession) {
       if (!row) return null;
       const sale = saleDetails(row);
       return {
-        checklist: { role, completion: transactionCompletion(sale) },
+        checklist: { role, failed: false, completion: transactionCompletion(sale) },
         confirmedSale: completed ? sale : null,
       };
     },

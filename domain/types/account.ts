@@ -7,7 +7,7 @@ import type { Bid, Listing } from "@/domain/types/database";
 export type BidWithListing = Bid & { listing: Listing };
 
 /** A Sold Listing with its seller and buyer contacts, as the account shipments read it. */
-export type SoldListing = Pick<Listing, "id" | "status" | "result" | "userId" | "highestBidderId" | "year" | "make" | "model" | "location" | "coverImage" | "currentBid" | "startingBid" | "auctionEndsAt" | "updatedAt" | "createdAt"> & CompletionFields & {
+export type SoldListing = Pick<Listing, "id" | "status" | "result" | "userId" | "highestBidderId" | "year" | "make" | "model" | "location" | "coverImage" | "currentBid" | "startingBid" | "auctionEndsAt" | "updatedAt" | "createdAt" | "handoffFailedAt"> & CompletionFields & {
   user: { name: string | null; email: string | null };
   highestBidder: { name: string | null; email: string | null } | null;
 };
@@ -74,6 +74,7 @@ export type ShipmentTransaction = {
   role: "buyer" | "seller";
   contactName: string;
   contactEmail: string | null;
+  failed: boolean;
   completion: TransactionCompletion | null;
   reports?: ProblemReport[];
 };

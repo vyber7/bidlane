@@ -372,6 +372,15 @@ describe("whether a Notification email is still worth sending", () => {
       }
     });
 
+    it("preserves confirmation history but drops a Failed handoff reminder even with saved email content", () => {
+      const failed = { ...handoff, handoffFailedAt: auctionNow };
+      const attempt = { ...reminder, recipient: optedIn };
+      const original = verdict(attempt, handoff);
+      if (!original.send) throw new Error("Expected the original reminder");
+      expect(verdict({ ...attempt, savedEmail: original.email }, failed).send).toBe(false);
+      expect(verdict({ ...confirmation, recipient: optedIn }, failed).send).toBe(true);
+    });
+
     it("skips withdrawn or replaced confirmations and reminders from a previous stall", () => {
       const later = new Date(auctionNow.getTime() + 1);
       for (const date of [null, later]) {

@@ -633,6 +633,7 @@ describe.skipIf(!url)(
           status: "ENDED",
           result: "SOLD",
           currentBid: 15000,
+          handoffFailedAt: new Date(),
           highestBidderId: buyer.id,
         });
         await listing({
@@ -667,6 +668,7 @@ describe.skipIf(!url)(
             role,
             contactName: role === "seller" ? "Buyer" : "Seller",
             contactEmail: role === "seller" ? buyer.email : seller.email,
+            failed: true,
             completion: transactionCompletion(expected),
           },
         ]);
