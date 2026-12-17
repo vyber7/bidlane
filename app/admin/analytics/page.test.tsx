@@ -5,7 +5,7 @@ vi.mock("@/server/queries/marketplace-analytics", () => ({ getMarketplaceAnalyti
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect, notFound: mocks.notFound }));
 import MarketplaceAnalyticsPage from "./page";
 import { renderToStaticMarkup } from "react-dom/server";
-import { marketplaceAnalytics } from "@/domain/marketplace-analytics";
+import { emptyHandoffs, marketplaceAnalytics } from "@/domain/marketplace-analytics";
 
 const render = async (days?: string | string[]) =>
   renderToStaticMarkup(await MarketplaceAnalyticsPage({ searchParams: Promise.resolve({ days }) }));
@@ -27,7 +27,7 @@ describe("marketplace analytics page", () => {
         { state: "idle", step: 2, count: 3 },
         { state: "deleted", step: null, count: 1 },
       ],
-      [{ category: null, count: 1 }],
+      { ...emptyHandoffs, total: 1 },
     ));
     const html = await render("90");
     expect(mocks.analytics).toHaveBeenCalledWith(90);
@@ -35,7 +35,7 @@ describe("marketplace analytics page", () => {
     expect(html).toContain("1 of 4 auctions sold");
     expect(html).toContain("0 of 1 handoff failed");
     expect(html).toContain(">0%<");
-    expect(html.match(/>Unavailable</g)).toHaveLength(6);
+    expect(html.match(/>Unavailable</g)).toHaveLength(7);
     expect(html).toContain("75%");
     expect(html).toContain("3 of 4 auctions received bids");
     expect(html).toContain("1,234");
@@ -48,12 +48,27 @@ describe("marketplace analytics page", () => {
     expect(html).toMatch(/aria-current="page"[^>]*>90 days</);
   });
 
-  it("shows the Handoff denominator and each category’s share of failures", async () => {
+  it("shows completion, timed sample size, outstanding steps, reports and failure shares", async () => {
     mocks.analytics.mockResolvedValue(report(
       { ...noAuctions, ended: 100, sold: 80 }, [],
-      [{ category: null, count: 76 }, { category: "paymentReversal", count: 2 }, { category: "other", count: 2 }],
+      {
+        total: 80, completed: 60, reported: 8, stalled: 5, timed: 50, medianCompletionMs: 36 * 3600_000,
+        outstanding: { payment: 2, paperwork: 4, pickup: 3 },
+        failures: [{ category: "paymentReversal", count: 2 }, { category: "other", count: 2 }],
+      },
     ));
     const html = await render();
+    expect(html).toContain("60 of 80 handoffs complete");
+    expect(html).toContain(">75%<");
+    expect(html).toContain("1d 12h");
+    expect(html).toContain("50 of 60 completed handoffs timed");
+    expect(html).toContain("8 of 80 handoffs with at least one report");
+    expect(html).toContain(">10%<");
+    expect(html).toContain("Stalled Handoffs (5)");
+    expect(html).toContain("at least 72 hours");
+    expect(html).toMatch(/Payment<\/dt><dd[^>]*>2</);
+    expect(html).toMatch(/Paperwork<\/dt><dd[^>]*>4</);
+    expect(html).toMatch(/Pickup<\/dt><dd[^>]*>3</);
     expect(html).toContain("Handoff failure rate");
     expect(html).toContain("4 of 80 handoffs failed");
     expect(html).toContain(">5%<");
@@ -61,12 +76,22 @@ describe("marketplace analytics page", () => {
     expect(html).toMatch(/Mutual withdrawal<\/th><td[^>]*>0<\/td><td[^>]*>0%</);
   });
 
+  it.each([[0, "Under 1 min"], [90_000, "2 min"], [5_400_000, "1h 30m"]] as const)(
+    "displays a measured duration of %i ms", async (medianCompletionMs, display) => {
+      mocks.analytics.mockResolvedValue(report(
+        { ...noAuctions, ended: 1, sold: 1 }, [],
+        { ...emptyHandoffs, total: 1, completed: 1, timed: 1, medianCompletionMs },
+      ));
+      expect(await render()).toContain(display);
+    },
+  );
+
   it("explains an empty period instead of showing zero rates", async () => {
-    mocks.analytics.mockResolvedValue(report(noAuctions, [], []));
+    mocks.analytics.mockResolvedValue(report(noAuctions, [], emptyHandoffs));
     const html = await render(["30", "90"]);
     expect(mocks.analytics).toHaveBeenCalledWith(null);
     expect(html).toContain("0 of 0 handoffs failed");
-    expect(html.match(/>Unavailable</g)).toHaveLength(7);
+    expect(html.match(/>Unavailable</g)).toHaveLength(10);
     expect(html).toContain("No finalized auctions in this period.");
     expect(html).toContain("No drafts started in this period.");
     expect(html).not.toContain("Where Sellers Stopped");
@@ -74,7 +99,7 @@ describe("marketplace analytics page", () => {
   });
 
   it("omits the step table when no Draft was abandoned", async () => {
-    mocks.analytics.mockResolvedValue(report(noAuctions, [{ state: "inProgress", step: 0, count: 2 }], []));
+    mocks.analytics.mockResolvedValue(report(noAuctions, [{ state: "inProgress", step: 0, count: 2 }], emptyHandoffs));
     const html = await render();
     expect(html).toContain("0 of 2 drafts abandoned");
     expect(html).not.toContain("Where Sellers Stopped");

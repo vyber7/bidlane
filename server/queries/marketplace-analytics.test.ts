@@ -1,3 +1,4 @@
+import { emptyHandoffs } from "@/domain/marketplace-analytics";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ checkAdmin: vi.fn(), analytics: vi.fn() }));
@@ -11,7 +12,7 @@ const auctions = { ended: 2, sold: 1, withBids: 2, bids: 5, distinctBidders: 3, 
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.analytics.mockResolvedValue({ auctions, drafts: [], handoffs: [{ category: null, count: 1 }] });
+  mocks.analytics.mockResolvedValue({ auctions, drafts: [], handoffs: { ...emptyHandoffs, total: 1 } });
 });
 
 describe("marketplace analytics access", () => {
@@ -26,7 +27,7 @@ describe("marketplace analytics access", () => {
     const result = await getMarketplaceAnalytics(90);
     expect(result).toMatchObject({
       ok: true, auctions: { sellThrough: 0.5, participation: 1 },
-      handoffs: { total: 1, failed: 0, failureRate: 0 },
+      handoffs: { total: 1, failed: 0, failureRate: 0, completionRate: 0, reportRate: 0 },
     });
     const [{ since, idleThrough }] = mocks.analytics.mock.calls[0];
     expect(Date.now() - since.getTime()).toBeCloseTo(90 * 86_400_000, -4);

@@ -228,6 +228,7 @@ const Listing = model("Listing", {
     startingSoonReminderAt: field.scalar(type.DateTime()).optional(),
     auctionStartsAt: field.scalar(type.DateTime()).optional(),
     auctionEndsAt: field.scalar(type.DateTime()).optional(),
+    finalizedAt: field.scalar(type.DateTime()).optional(),
     endingSoonReminderAt: field.scalar(type.DateTime()).optional(),
     status: field.scalar(type.String()),
     result: field.scalar(type.String()).optional(),

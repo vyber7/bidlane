@@ -17,7 +17,7 @@ import type {
 } from '@prisma/orm-mongo/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'ae02db62c68f988f079bda69349dbe4e3ed35d194f843ce7d368b17f748c1ce0'>;
+  StorageHashBase<'260cfd99a7f357cc60107670d93c63032b2c19d19aa3b946d0a03a29708ae45b'>;
 export type ExecutionHash =
   ExecutionHashBase<'cae9bf47fa46800937a10e07ab2b7ad0c63254bebba7fc85b4557c02a75d1df4'>;
 export type ProfileHash =
@@ -187,6 +187,7 @@ export namespace Models {
     description: FieldOutputTypes['__unbound__']['Listing']['description'];
     drivetrain: FieldOutputTypes['__unbound__']['Listing']['drivetrain'];
     endingSoonReminderAt: FieldOutputTypes['__unbound__']['Listing']['endingSoonReminderAt'];
+    finalizedAt: FieldOutputTypes['__unbound__']['Listing']['finalizedAt'];
     handoffFailedAt: FieldOutputTypes['__unbound__']['Listing']['handoffFailedAt'];
     handoffFailureCategory: FieldOutputTypes['__unbound__']['Listing']['handoffFailureCategory'];
     highestBidderId: FieldOutputTypes['__unbound__']['Listing']['highestBidderId'];
@@ -639,6 +640,7 @@ type ContractBase = Omit<
                     readonly description: { readonly bsonType: 'string' };
                     readonly drivetrain: { readonly bsonType: readonly ['null', 'string'] };
                     readonly endingSoonReminderAt: { readonly bsonType: readonly ['null', 'date'] };
+                    readonly finalizedAt: { readonly bsonType: readonly ['null', 'date'] };
                     readonly handoffFailedAt: { readonly bsonType: readonly ['null', 'date'] };
                     readonly handoffFailureCategory: {
                       readonly bsonType: readonly ['null', 'string'];
@@ -1532,6 +1534,10 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/date@1' };
               };
+              readonly finalizedAt: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/date@1' };
+              };
               readonly handoffFailedAt: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/date@1' };
@@ -1782,6 +1788,7 @@ type ContractBase = Omit<
                 readonly description: { readonly field: 'description' };
                 readonly drivetrain: { readonly field: 'drivetrain' };
                 readonly endingSoonReminderAt: { readonly field: 'endingSoonReminderAt' };
+                readonly finalizedAt: { readonly field: 'finalizedAt' };
                 readonly handoffFailedAt: { readonly field: 'handoffFailedAt' };
                 readonly handoffFailureCategory: { readonly field: 'handoffFailureCategory' };
                 readonly highestBidderId: { readonly field: 'highestBidderId' };

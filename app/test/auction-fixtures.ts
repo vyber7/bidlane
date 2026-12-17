@@ -42,6 +42,7 @@ export function makeListing(overrides: Partial<Listing> = {}): Listing {
     startingSoonReminderAt: null,
     auctionStartsAt: new Date(auctionNow.getTime() - 3600000),
     auctionEndsAt: new Date(auctionNow.getTime() + 60000),
+    finalizedAt: null,
     endingSoonReminderAt: null,
     status: "LIVE",
     result: null,

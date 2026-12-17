@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { analyticsPeriods, idleDays, parseAnalyticsPeriod } from "@/domain/marketplace-analytics";
+import { completionReminderHours } from "@/domain/listing/transaction-completion";
 import { formatAmount, formatCount } from "@/domain/utils/format";
 import { getMarketplaceAnalytics } from "@/server/queries/marketplace-analytics";
 
@@ -12,10 +13,27 @@ const percent = new Intl.NumberFormat("en-US", { style: "percent", maximumFracti
 const average = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 const card = "mt-4 overflow-hidden rounded-xl border border-slate-200 bg-white";
 
-function Rate({ label, rate, detail, className = "" }: { label: string; rate: number | null; detail: string; className?: string }) {
+function completionTime(ms: number | null) {
+  if (ms === null) return "Unavailable";
+  if (ms < 60_000) return "Under 1 min";
+  const minutes = Math.round(ms / 60_000);
+  const hours = Math.floor(minutes / 60);
+  if (hours < 1) return `${minutes} min`;
+  if (hours < 24) return `${hours}h ${minutes % 60}m`;
+  const roundedHours = Math.round(minutes / 60);
+  return `${Math.floor(roundedHours / 24)}d ${roundedHours % 24}h`;
+}
+
+type MetricProps = { label: string; detail: string; className?: string };
+
+function Rate({ rate, ...props }: MetricProps & { rate: number | null }) {
+  return <Metric {...props} value={rate === null ? "Unavailable" : percent.format(rate)} />;
+}
+
+function Metric({ label, value, detail, className = "" }: MetricProps & { value: string }) {
   return <div className={`p-5 sm:p-6 ${className}`}>
     <dt className="font-bold text-slate-600">{label}</dt>
-    <dd className="mt-2 text-4xl font-black tracking-tight">{rate === null ? "Unavailable" : percent.format(rate)}</dd>
+    <dd className="mt-2 text-4xl font-black tracking-tight">{value}</dd>
     <dd className="mt-2 text-slate-600">{detail}</dd>
   </div>;
 }
@@ -37,6 +55,7 @@ export default async function MarketplaceAnalyticsPage({
     notFound();
   }
   const { auctions, drafts, handoffs } = result;
+  const handoffCount = formatCount(handoffs.total, "handoff");
   const ended = formatCount(auctions.ended, "auction");
 
   return <div className="mx-auto max-w-5xl px-4 pb-12 pt-24 text-sm tabular-nums text-slate-950 sm:px-6">
@@ -80,14 +99,31 @@ export default async function MarketplaceAnalyticsPage({
     <section aria-labelledby="handoffs" className="mt-9">
       <h2 id="handoffs" className="text-xl font-bold">Handoffs</h2>
       <p className="mt-1 max-w-2xl leading-6 text-slate-600">
-        Each sold auction with a recorded buyer other than the seller counts once.
-        Failures count in the period when the auction ended, even if declared later.
+        Each sold auction with a distinct recorded buyer counts once, by auction end date.
+        These figures reflect the current checklist, reports and failure declarations.
       </p>
       <div className={card}>
-        <dl>
+        <dl className="grid sm:grid-cols-2">
+          <Rate label="Handoff completion rate" rate={handoffs.completionRate}
+            detail={`${formatAmount(handoffs.completed)} of ${handoffCount} complete`} />
+          <Metric label="Median time to completion" value={completionTime(handoffs.medianCompletionMs)}
+            detail={`From finalization to the last confirmation · ${formatAmount(handoffs.timed)} of ${formatCount(handoffs.completed, "completed handoff")} timed`} />
+          <Rate label="Problem report rate" rate={handoffs.reportRate}
+            detail={`${formatAmount(handoffs.reported)} of ${handoffCount} with at least one report`} />
           <Rate label="Handoff failure rate" rate={handoffs.failureRate}
-            detail={`${formatAmount(handoffs.failed)} of ${formatCount(handoffs.total, "handoff")} failed`} />
+            detail={`${formatAmount(handoffs.failed)} of ${handoffCount} failed`} />
         </dl>
+        <div className="border-y border-slate-200 bg-slate-50 px-5 py-4 sm:px-6">
+          <h3 className="text-base font-bold">Stalled Handoffs ({formatAmount(handoffs.stalled)})</h3>
+          <p className="mt-1 leading-5 text-slate-600">
+            Incomplete handoffs with no checklist changes for at least {completionReminderHours} hours.
+            Each counts once per step still awaiting confirmation.
+          </p>
+          <dl className="mt-3 grid gap-2 sm:grid-cols-3 sm:gap-4">
+            {handoffs.steps.map(step => <Stat key={step.label} label={step.label} value={formatAmount(step.outstanding)}
+              className="flex items-baseline justify-between gap-2 sm:block" />)}
+          </dl>
+        </div>
         <table className="w-full text-right text-xs sm:text-sm">
           <caption className="sr-only">Handoff failures by category</caption>
           <thead className="bg-slate-50 text-slate-600">

@@ -17,12 +17,12 @@ export default function Loading() {
           ))}
         </div>
       </div>
-      {["Auction Results", "Seller Submissions"].map((title, index) => (
+      {["Auction Results", "Handoffs", "Seller Submissions"].map((title, index) => (
         <section key={title} className={index ? "mt-9" : "mt-8"}>
           <h2 className="text-xl font-bold">{title}</h2>
           <Line className="mt-1 h-5"><Bone className="h-3 w-72 max-w-full bg-slate-100" /></Line>
           <div className={`${card} grid sm:grid-cols-2`}>
-            {[0, 1].map((cell) => (
+            {(title === "Handoffs" ? [0, 1, 2, 3] : [0, 1]).map((cell) => (
               <div key={cell} className="p-5 sm:p-6">
                 <Line><Bone className="h-4 w-32" /></Line>
                 <Line className="mt-2 h-10"><Bone className="h-9 w-24" /></Line>

@@ -300,8 +300,8 @@ records need no backfill.
 
 Open **Administration → Marketplace analytics** (`/admin/analytics`) to see
 marketplace-wide rates for the last 30 days, the last 90 days or all time. The
-page authorizes through `checkAdmin()` before reading and returns only counts,
-never account or listing identities.
+page authorizes through `checkAdmin()` before reading. Only aggregate statistics
+reach the page. Account identities, listing IDs and report content stay private.
 
 Auction rates cover finalized auctions that ended in the period, including
 those that received no bids. Sell-through is the share that sold. Bidder
@@ -309,11 +309,26 @@ participation is the share that received at least one accepted bid. The unique
 bidder count includes each account once across the period. The per-auction
 average counts an account once in every auction it bid on.
 
-The Handoff failure rate uses the same auction end dates. Each sold auction
-with a distinct recorded buyer contributes one handoff. A later failure counts
-against the original period and leaves sell-through unchanged. Category shares
-use all failures in that period as their denominator. A rate or share with an
-empty denominator is unavailable.
+Handoffs use the same auction end dates. Each sold auction with a recorded
+buyer other than the seller contributes one handoff. Later changes update the
+original period. Rates and shares with an empty denominator are unavailable.
+
+- **Handoff completion rate** counts handoffs with all six confirmations in
+  place. A withdrawal reopens the checklist. A failure overrides completion.
+- **Median time to completion** measures from finalization to the last of the
+  six current confirmations. The page shows how many completed handoffs have
+  a measurable duration. Older sales without a recorded finalization time
+  still count toward the completion rate. If none can be timed, the median
+  is unavailable.
+- **Stalled handoffs** have gone at least 72 hours since finalization or the
+  last checklist change. The count uses the pending or claimed reminder
+  deadline and excludes completed or failed handoffs and older records without
+  a deadline. Each outstanding step counts the handoff once, so the step
+  counts can add up to more than the stalled total.
+- **Problem report rate** counts handoffs with any open, in-review or resolved
+  report once, even if both participants filed reports.
+- **Handoff failure rate** counts declared failures. Category shares use all
+  failures in the period as their denominator. Sell-through stays unchanged.
 
 Seller submissions count each draft first saved in the period, including
 relisting drafts. A draft counts as abandoned if the seller deleted it or
@@ -325,8 +340,13 @@ without changes leaves the timer unchanged.
 Visits that end before the first save and step changes that never finish saving
 are invisible to the report. Older deletions appear as Unknown.
 
-The report reads existing data and needs no new index or backfill. Draft counts
-scan `ListingDraft` by creation date, so they cost more as that collection grows.
+Before deploying the Finalization timestamp writer, add the
+`ProblemReport_listingId_idx` index with `npm run db:native:indexes -- apply`
+and follow the [audited adoption flow](docs/prisma-8-migration.md#database-management-rehearsal)
+to widen the Listing validator for optional `finalizedAt`. No backfill is
+required. The auction deadline and last edit time cannot reliably reconstruct
+when Finalization occurred. Draft counts scan `ListingDraft` by creation date,
+so they cost more as that collection grows.
 
 ## Listing review and moderation
 
@@ -525,7 +545,7 @@ Resolving a report saves one in-app notification for the reporter in the same tr
 
 **Before deploying notifications**, follow the [audited adoption flow](docs/prisma-8-migration.md#database-management-rehearsal) to add `report` to the `Notification.kind` validator. Deploy the generated contract and application together. Previously resolved reports need no backfill.
 
-**Rollout.** Run `npm run db:native:indexes -- apply` and verify with `npm run db:native:indexes` before deploying. The native `ProblemReport` collection has three secondary indexes for reporter history and the two admin queues. It needs no Listing changes or backfill. Each report's string ID combines the Listing ID, reporter ID and consecutive report number. The previous report must be resolved before the next number can be used. A repeated submission with the same number and content returns the existing report. Different content for that number returns 409. Admin actions require the current history length as their revision, so a stale action cannot append a duplicate note or overwrite a resolution.
+**Rollout.** Run `npm run db:native:indexes -- apply` and verify with `npm run db:native:indexes` before deploying. The native `ProblemReport` collection has four secondary indexes for reporter history, the two admin queues and the handoff analytics lookup. It needs no Listing changes or backfill. Each report's string ID combines the Listing ID, reporter ID and consecutive report number. The previous report must be resolved before the next number can be used. A repeated submission with the same number and content returns the existing report. Different content for that number returns 409. Admin actions require the current history length as their revision, so a stale action cannot append a duplicate note or overwrite a resolution.
 
 ### Failed handoffs
 

@@ -63,7 +63,7 @@ const storedFields = {
       "reservePrice reviewRevision startingBid currentBid bidIncrement lastCorrectionRevision",
     date: "createdAt",
     "date?":
-      "lastCommentAt updatedAt auctionStartsAt auctionEndsAt startingSoonReminderAt endingSoonReminderAt handoffFailedAt completionReminderDueAt completionReminderClaimedFor paymentBuyerConfirmedAt paymentSellerConfirmedAt paperworkBuyerConfirmedAt paperworkSellerConfirmedAt pickupBuyerConfirmedAt pickupSellerConfirmedAt",
+      "lastCommentAt updatedAt auctionStartsAt auctionEndsAt finalizedAt startingSoonReminderAt endingSoonReminderAt handoffFailedAt completionReminderDueAt completionReminderClaimedFor paymentBuyerConfirmedAt paymentSellerConfirmedAt paperworkBuyerConfirmedAt paperworkSellerConfirmedAt pickupBuyerConfirmedAt pickupSellerConfirmedAt",
     bool: "isFeatured",
     "objectId[]": "biddersIds seenIds watchersIds commentsIds commenterIds",
     "objectId?": "highestBidderId",
