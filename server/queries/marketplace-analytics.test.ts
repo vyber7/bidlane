@@ -11,7 +11,7 @@ const auctions = { ended: 2, sold: 1, withBids: 2, bids: 5, distinctBidders: 3, 
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.analytics.mockResolvedValue({ auctions, drafts: [] });
+  mocks.analytics.mockResolvedValue({ auctions, drafts: [], handoffs: [{ category: null, count: 1 }] });
 });
 
 describe("marketplace analytics access", () => {
@@ -24,7 +24,10 @@ describe("marketplace analytics access", () => {
   it("reads the requested period for an administrator", async () => {
     mocks.checkAdmin.mockResolvedValue({ ok: true, user: { id: "admin" } });
     const result = await getMarketplaceAnalytics(90);
-    expect(result).toMatchObject({ ok: true, auctions: { sellThrough: 0.5, participation: 1 } });
+    expect(result).toMatchObject({
+      ok: true, auctions: { sellThrough: 0.5, participation: 1 },
+      handoffs: { total: 1, failed: 0, failureRate: 0 },
+    });
     const [{ since, idleThrough }] = mocks.analytics.mock.calls[0];
     expect(Date.now() - since.getTime()).toBeCloseTo(90 * 86_400_000, -4);
     expect(Date.now() - idleThrough.getTime()).toBeCloseTo(7 * 86_400_000, -4);

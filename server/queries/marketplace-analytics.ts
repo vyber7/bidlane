@@ -8,6 +8,6 @@ export async function getMarketplaceAnalytics(days: AnalyticsPeriod) {
   if (!access.ok) return access;
 
   const window = analyticsWindow(days, new Date());
-  const { auctions, drafts } = await getReadRepositories().marketplace.analytics(window);
-  return { ok: true, ...marketplaceAnalytics(auctions, drafts) } as const;
+  const { auctions, drafts, handoffs } = await getReadRepositories().marketplace.analytics(window);
+  return { ok: true, ...marketplaceAnalytics(auctions, drafts, handoffs) } as const;
 }
