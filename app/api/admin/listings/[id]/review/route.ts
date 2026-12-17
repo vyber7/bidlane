@@ -13,6 +13,7 @@ export const POST = route({
   refusals: {
     "not-found": [404, "Listing not found."],
     "not-admin": administratorRequired,
+    "own-listing": [403, "Another administrator must review your listing."],
     "not-upcoming": [409, "Only upcoming listings can be reviewed."],
     stale: [409, "This listing changed. Reload and review the latest version."],
   },

@@ -12,7 +12,7 @@ import { isApproved, isPublicListing } from "./listing-review-rules";
 /** Who is asking. Nobody when signed out. */
 export type Viewer = { id: string; role?: string | null } | null | undefined;
 
-export type CapabilityRefusal = "not-seller" | "not-admin" | "not-upcoming" | "not-approved";
+export type CapabilityRefusal = "not-seller" | "not-admin" | "own-listing" | "not-upcoming" | "not-approved";
 /** Whether the viewer may do something, and if not, why. */
 export type Capability<Reason extends CapabilityRefusal = CapabilityRefusal> =
   | { allowed: true }
@@ -32,7 +32,7 @@ export interface ListingCapabilities {
   /** Make a Correction, including uploading a file for the Listing. */
   correct: Capability<"not-seller" | "not-upcoming">;
   /** Record a Review decision. */
-  review: Capability<"not-admin" | "not-upcoming">;
+  review: Capability<"not-admin" | "own-listing" | "not-upcoming">;
   /** See the Listing at all. */
   view: boolean;
   /** See the Listing's Review state on the listing page. */
@@ -62,7 +62,7 @@ export function listingCapabilities(listing: CapabilityListing, viewer: Viewer, 
   return {
     start: !correct.allowed ? correct : !isApproved(listing) ? refused("not-approved") : allowed,
     correct,
-    review: !admin ? refused("not-admin") : !upcoming ? refused("not-upcoming") : allowed,
+    review: !admin ? refused("not-admin") : !upcoming ? refused("not-upcoming") : seller ? refused("own-listing") : allowed,
     view: canViewListing(listing, viewer),
     seeReviewStatus: upcoming && (seller || admin),
     transactionAccess: transactionAccess(listing, viewer?.id),

@@ -38,7 +38,7 @@ export async function getListingReview(id: string) {
 }
 
 type Reviewer = { id: string; name: string | null; role?: string | null };
-export type ReviewRefusal = { ok: false; reason: "not-found" | "not-admin" | "not-upcoming" | "stale" };
+export type ReviewRefusal = { ok: false; reason: "not-found" | "not-admin" | "own-listing" | "not-upcoming" | "stale" };
 export type ReviewOutcome = { ok: true; reviewStatus: ReviewStatus; reviewRevision: number } | ReviewRefusal;
 
 const refuse = (reason: ReviewRefusal["reason"]): ReviewRefusal => ({ ok: false, reason });

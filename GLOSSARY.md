@@ -5,7 +5,7 @@ An online marketplace where sellers list vehicles and buyers bid on them in time
 ## Auction lifecycle
 
 **Listing**:
-A vehicle a seller has submitted, together with its Auction. Before Submission it is a Draft.
+A seller’s submitted vehicle description together with its **Auction**. Before **Submission**, the description is a private **Draft**.
 _Avoid_: Vehicle (when you mean the auction), post
 
 **Auction**:
@@ -13,48 +13,48 @@ The timed bidding process for a **Listing**. It enters the **Upcoming** phase at
 _Avoid_: Sale (an Auction may end unsold)
 
 **Auction phase**:
-Where an Auction stands right now: Upcoming, Open, Closing, Sold or Unsold.
-_Avoid_: Status (the stored field holds only Upcoming, Live and Ended)
+The current stage of an **Auction**. The five phases are **Upcoming**, **Open**, **Closing**, **Sold** and **Unsold**.
+_Avoid_: Status (when referring to the current phase)
 
 **Upcoming**:
-The phase before bidding starts, including during Review.
+The **Auction phase** before bidding starts, including time spent in **Review**.
 _Avoid_: Scheduled, pending
 
 **Scheduled start**:
-The seller’s instruction to open bidding automatically on an approved Upcoming Listing at a future time. The seller can reschedule or cancel it before that time. A Correction or Changes requested cancels it.
+The future time a seller chooses for bidding to open automatically on an approved **Upcoming** **Listing**. The seller can reschedule or cancel it before that time, and a **Correction** or a decision of **Changes requested** cancels it.
 
 **Open**:
-The phase in which the Auction is live and its deadline has not passed. Bidding may still be blocked, for example while the auction is not fully configured.
+The **Auction phase** after an **Auction** goes live and before its bidding deadline. An **Open** **Auction** may still be unable to accept bids if its bidding terms are incomplete.
 _Avoid_: Active, live (when you mean bids can be placed)
 
 **Closing**:
-The phase after the deadline has passed but before Finalization has recorded a Result. It normally lasts seconds.
+The **Auction phase** from the bidding deadline until **Finalization**.
 _Avoid_: Finalizing, expired, bidding closed
 
 **Sold**:
 The phase of an ended **Auction** with a winning bid that met any **Reserve**. The public **Result** stays **Sold** even after a **Failed handoff**.
 
 **Unsold**:
-The phase of an ended Auction that received no bids or whose highest bid did not meet the Reserve.
+The final **Auction phase** when there were no bids or the highest bid fell short of the **Reserve**.
 _Avoid_: Failed, reserve not met (that is only one of the two reasons)
 
 **Auction group**:
-Where a list files an Auction: Upcoming, Live (Open or Closing) or Results (Sold or Unsold). Worked out from the stored Auction alone; it never depends on the clock.
-_Avoid_: Bucket, tab (the homepage's tabs include No Reserve, which is not an Auction group)
+A category for grouping **Auctions** by phase. Upcoming covers **Upcoming**, Live covers **Open** and **Closing**, and Results covers **Sold** and **Unsold**.
+_Avoid_: Bucket, tab
 
 **Result**:
 The outcome of an **Auction** recorded at **Finalization**, either **Sold** or **Unsold**.
 
 **Finalization**:
-Recording an Auction's Result once its deadline has passed.
+The recording of an **Auction**’s **Result** once its bidding deadline has passed.
 _Avoid_: Ending the auction (sellers cannot end an auction early)
 
 **Reserve**:
-The seller's minimum sale price. An Auction with no Reserve sells to its highest bid.
+The seller’s minimum sale price. In an **Auction** without a **Reserve**, the highest bid wins if anyone bids.
 _Avoid_: Minimum bid (that is the bid ladder)
 
 **Extension**:
-The rule that a bid placed in the final two minutes resets the deadline to two minutes after that bid.
+A change to an **Auction**’s deadline when a bid arrives in the final two minutes. The new deadline is two minutes after that bid.
 _Avoid_: Anti-sniping, overtime
 
 ## Post-auction handoff
@@ -100,7 +100,7 @@ The administrator’s grounds for a **Failure declaration**, requiring both a **
 The administrator’s classification of why the **Handoff** failed, independent of the category the reporter chose for the **Problem report**. The choices are Buyer failed to pay, Seller refused to complete the sale, Vehicle misrepresentation, Payment reversal, Mutual withdrawal and Other.
 
 **Completion reminder**:
-A **Notification** listing a participant’s outstanding steps, sent once after 72 hours of inactivity since **Finalization** or the last **Completion checklist** change. Reminders stop permanently upon a **Failed handoff**.
+A **Notification** each participant with outstanding steps receives once per period of inactivity, after 72 hours without a **Completion checklist** change. The clock starts at **Finalization**, restarts with each checklist change and stops permanently upon a **Failed handoff**.
 
 **Handoff failure notification**:
 A **Notification** to both the winning buyer and seller that their **Handoff** has permanently ended in failure. It discloses neither the **Problem report** nor the private **Resolution**.
@@ -113,58 +113,61 @@ An administrator’s decision closing one **Problem report** while leaving any o
 
 ## Marketplace analytics
 
+**Reporting period**:
+The time range used to group finalized **Auctions** and their **Handoffs** by the final bidding deadline, including any **Extension**. A later **Finalization** or change to the **Handoff** leaves both in the same period.
+
 **Sell-through rate**:
-The share of finalized **Auctions** that ended in the reporting period with a **Sold** **Result**. A later **Failed handoff** leaves this rate unchanged.
+The share of finalized **Auctions** in the **Reporting period** with a **Sold** **Result**. A later **Failed handoff** leaves this rate unchanged.
 
 **Handoff completion rate**:
-The share of **Handoffs** currently **Transaction complete** among those whose **Auctions** ended in the reporting period. A withdrawn **Confirmation** or a **Failure declaration** removes the **Handoff** from the completed count.
+The share of **Handoffs** in the **Reporting period** that are currently **Transaction complete**. A withdrawn **Confirmation** or a **Failure declaration** removes the **Handoff** from the completed count.
 
 **Median time to completion**:
 The median duration from **Finalization** to the latest of the six current **Confirmations** for **Handoffs** that are **Transaction complete** and have a recorded **Finalization** time.
 
 **Stalled handoff**:
-An incomplete **Handoff** whose **Completion reminder** deadline has arrived, even if the reminder has already been sent. Each stalled **Handoff** counts once overall and once for each step still missing either **Confirmation**. A checklist change restarts the 72-hour clock. A **Failed handoff** cannot be stalled.
+An incomplete **Handoff** that has reached its **Completion reminder** deadline and has no **Failure declaration**, even if the reminder has already been sent. It counts once overall and once for each step missing one or both **Confirmations**.
 
 **Problem report rate**:
-The share of **Handoffs** with at least one **Problem report** among those whose **Auctions** ended in the reporting period. Reports from either participant count, including resolved reports. Multiple reports on one **Handoff** count once.
+The share of **Handoffs** in the **Reporting period** with at least one **Problem report**. Reports from either participant count, including resolved reports, and multiple reports on one **Handoff** count once.
 
 **Handoff failure rate**:
-The share of **Handoffs** declared failed, visible only to administrators. Each **Handoff** counts once in the period when its original **Auction** ended, even if an administrator declares the failure later.
+The share of **Handoffs** in the **Reporting period** declared failed, visible only to administrators. Each **Failed handoff** counts once, even if an administrator declares the failure later.
 
 **Handoff failures by category**:
-An administrator-only breakdown showing each **Failure category**’s count and share of all **Failed handoffs** whose original **Auctions** ended in the reporting period. Each **Failed handoff** counts once under the category chosen by the declaring administrator, with no individual identities or written explanations shown.
+An administrator-only breakdown showing each **Failure category**’s count and share of all **Failed handoffs** in the **Reporting period**. Each **Failed handoff** counts once under the category chosen by the declaring administrator, with no individual identities or written explanations shown.
 
 ## Submitting a Listing
 
 **Draft**:
-A vehicle a seller is still describing, saved privately as they go and not yet submitted.
+A seller’s private description of a vehicle before **Submission**.
 _Avoid_: Listing (before Submission), unpublished listing
 
 **Submission**:
-Handing in a Draft, which creates the Listing and sends it to Review. A Draft can be submitted once.
+The one-time act of sending a **Draft** for **Review**, creating a **Listing**.
 _Avoid_: Publishing (the Listing is not public until Approval)
 
 **Relisting**:
 Starting a private **Draft** from the seller’s own **Listing** after an **Unsold** **Result** or a **Failed handoff**, with the option to revise the vehicle details and **Reserve**. In both cases, **Submission** creates a separate **Listing** for fresh **Review**, leaving the original **Auction**’s bids, **Result** and any private **Handoff** history intact.
 
 **Review**:
-An administrator's check of a submitted Listing, ending in Approval or Changes requested.
+A check of a submitted **Listing** by an administrator other than its seller, ending in **Approval** or **Changes requested**.
 _Avoid_: Moderation
 
 **Awaiting review**:
-The state of a Listing after Submission or a Correction, until Review ends. The Listing is hidden from the public.
+The state of a **Listing** after **Submission** or a **Correction** until **Review** ends. The **Listing** remains hidden from the public.
 _Avoid_: Pending
 
 **Approval**:
-The Review outcome that makes an Upcoming Listing public and lets its seller start the Auction.
+The **Review** decision that makes an **Upcoming** **Listing** public and lets its seller start the **Auction**.
 _Avoid_: Publishing, accepted
 
 **Changes requested**:
-The Review outcome that keeps the Listing hidden from the public and returns it to the seller with a note on what to fix.
+The **Review** decision that returns a **Listing** to the seller with a note on what to fix and keeps it hidden from the public.
 _Avoid_: Rejected, declined
 
 **Correction**:
-Any seller change to a submitted Listing before bidding opens. Every Correction, even to a single photo, returns the Listing to Awaiting review.
+A seller’s change to a submitted **Listing**, allowed only before bidding opens and before any **Scheduled start** arrives, even if bidding opens late. Every **Correction**, even to a single photo, returns the **Listing** to **Awaiting review**.
 _Avoid_: Edit, revision
 
 ## Following an Auction
@@ -174,48 +177,20 @@ A user who follows a **Listing** for updates about its **Auction**, whether or n
 _Avoid_: Follower, subscriber
 
 **Watchlist**:
-The Listings a user is watching.
+The **Listings** a user watches.
 _Avoid_: Favourites, saved listings
 
 **Saved search**:
-A buyer’s search text and optional No Reserve filter. When a matching Listing becomes public at Approval, the buyer receives one Notification for that Listing, even if several searches match.
+A buyer’s saved search text and optional No Reserve filter. When **Approval** makes a matching **Listing** public, the buyer receives one **Notification** for that **Listing**, even if several searches match.
 
 **Notification**:
-A message saved to a user’s account about a **Listing** they submitted, a **Saved search** match, a **Problem report** they filed, their **Handoff** or an **Auction** they bid on, sell or watch. Examples include a **Review** decision, being outbid, an ending-soon reminder, a **Result**, the other party’s **Confirmation**, a **Completion reminder** or a **Resolution**.
-_Avoid_: Alert; notification (when you mean a Real-time update)
-
-**Email outbox**:
-Where emails queued in the database, of every Email kind, are delivered from by scheduled jobs, so each is sent at most once and retried safely.
-_Avoid_: Mailer, email queue (when you mean delivery)
-
-**Email kind**:
-One sort of email the Email outbox delivers, such as Notification emails or Recovery emails. A kind brings only what is its own: where its emails are queued, how often to retry them, whether one is still worth sending, and how to build it.
-_Avoid_: Email type, template, channel
+A message kept in a user’s account about their **Listing**, **Saved search**, **Problem report**, **Handoff** or an **Auction** they run, bid on or watch. Examples include a **Review** decision, an outbid notice and a **Completion reminder**.
+_Avoid_: Alert, **Real-time update**
 
 **Email preference**:
-A per-User switch that allows the emails for one kind of **Notification**. Each is either _on by default_ or _opt-in_, and a missing stored value means its default. Turning one off never removes the in-app Notification.
+A user’s choice to receive emails for a particular kind of **Notification**. Some emails are on by default and others require opting in, but the **Notification** always remains in the user’s account.
 _Avoid_: Notification setting, subscription, unsubscribe
 
-**Recovery email**:
-An email that helps a user get back into their account: a password reset link, or a notice that their password was changed. A reset email carries a working link, so it is never stored.
-_Avoid_: Reset mail, auth email, transactional email
-
 **Real-time update**:
-A change shown to people viewing a Listing, or to one signed-in user, without reloading. It can be missed, so it is never the record of what happened.
+A change shown immediately to people viewing a **Listing** or to an individual user. Someone who misses the update can still find any related **Notification** in their account.
 _Avoid_: Live update, push, broadcast
-
-## Saving changes
-
-**Uncertain write**:
-A user's write whose outcome the browser cannot know, because no response arrived, the request timed out, was rate limited or hit a server error. It might have committed, so it is settled only by replaying it with the same key and the same request, before anything newer is sent.
-_Avoid_: Failed save (when it might have committed), lost request
-
-**Rejected write**:
-A write the server definitely refused, so it did not commit. The user may change it and send a fresh write.
-_Avoid_: Uncertain (for a refusal), error (when you mean a refusal)
-
-## Interface copy
-
-**Copy case**:
-Buttons, button-styled links, and headings use Title Case ("Place a Bid", "Review Your Bid"). Body text, eyebrows, badges, navigation link lists, links inside sentences, and headlines written as full sentences ("Great cars. Worth the chase.") use sentence case.
-_Avoid_: Mixing cases within one kind of control

@@ -82,6 +82,16 @@ const requestChanges = (reason: string) => reviewListing(admin, listingId, { rev
 const buyer = { id: "buyer", name: "Buyer", role: "USER" };
 
 describe("a Review decision", () => {
+  it("requires another administrator for both Review decisions on an administrator’s own Listing", async () => {
+    store.listings.set(listingId, stored({ userId: admin.id }));
+    expect(await getListingReview(listingId)).toMatchObject({ ok: true, listing: { canReview: false } });
+    expect(await approve()).toEqual({ ok: false, reason: "own-listing" });
+    expect(await requestChanges("Add photos")).toEqual({ ok: false, reason: "own-listing" });
+    expect(store.reviews).toEqual([]);
+    expect(store.insertOnce).not.toHaveBeenCalled();
+    expect(await approve(3, { ...admin, id: "another-admin" })).toMatchObject({ ok: true });
+  });
+
   it("notifies only the seller for each decision and never includes the private note", async () => {
     await requestChanges("Remove the home address.");
     await approve(4);

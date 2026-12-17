@@ -63,6 +63,17 @@ describe("listingCapabilities: start", () => {
 });
 
 describe("listingCapabilities: correct", () => {
+  it("locks Corrections at the Scheduled start even while the Auction remains Upcoming", () => {
+    const listing = decodeListing(makeListing({
+      ...phases.upcoming, reviewStatus: "APPROVED", scheduleId: "schedule",
+      auctionStartsAt: auctionNow, auctionEndsAt: new Date(now + 3_600_000),
+    }));
+    const canCorrect = (time: number) => listingCapabilities(listing, viewers.seller, time).correct.allowed;
+    expect(canCorrect(now - 1)).toBe(true);
+    expect(canCorrect(now)).toBe(false);
+    expect(canCorrect(now + 60_000)).toBe(false);
+  });
+
   it.each(reviewStates)("lets the seller correct an Upcoming Listing whose Review state is %s", (reviewStatus) => {
     expect(capabilitiesOf("upcoming", "seller", { reviewStatus }).correct).toEqual({ allowed: true });
   });
