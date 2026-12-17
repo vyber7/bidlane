@@ -95,36 +95,36 @@ describe("listingCapabilities: seeReviewStatus", () => {
   });
 });
 
-describe("listingCapabilities: completeTransaction", () => {
+describe("listingCapabilities: transactionAccess", () => {
   it.each(allViewers)("preserves only participant reads and reporting after failure for %s", (viewer) => {
-    const access = capabilitiesOf("sold", viewer, { handoffFailedAt: auctionNow, handoffFailureCategory: "other" }).completeTransaction;
+    const access = capabilitiesOf("sold", viewer, { handoffFailedAt: auctionNow, handoffFailureCategory: "other" }).transactionAccess;
     expect(access).toEqual(viewer === "buyer" || viewer === "seller"
       ? { role: viewer, canRead: true, canReport: true, canComplete: false }
       : null);
   });
 
   it("lets the winning buyer complete the transaction on a Sold Auction", () => {
-    expect(capabilitiesOf("sold", "buyer").completeTransaction).toEqual({ role: "buyer", canRead: true, canReport: true, canComplete: true });
+    expect(capabilitiesOf("sold", "buyer").transactionAccess).toEqual({ role: "buyer", canRead: true, canReport: true, canComplete: true });
   });
 
   it("lets the seller complete the transaction on a Sold Auction with a buyer", () => {
-    expect(capabilitiesOf("sold", "seller").completeTransaction).toEqual({ role: "seller", canRead: true, canReport: true, canComplete: true });
+    expect(capabilitiesOf("sold", "seller").transactionAccess).toEqual({ role: "seller", canRead: true, canReport: true, canComplete: true });
   });
 
   it("gives the seller no checklist when they are their own highest bidder", () => {
-    expect(capabilitiesOf("sold", "seller", { highestBidderId: "seller" }).completeTransaction).toEqual({ role: "seller", canRead: false, canReport: false, canComplete: false });
+    expect(capabilitiesOf("sold", "seller", { highestBidderId: "seller" }).transactionAccess).toEqual({ role: "seller", canRead: false, canReport: false, canComplete: false });
   });
 
   it("gives the seller no checklist when a Sold Auction has no recorded buyer", () => {
-    expect(capabilitiesOf("sold", "seller", { highestBidderId: null }).completeTransaction).toEqual({ role: "seller", canRead: false, canReport: false, canComplete: false });
+    expect(capabilitiesOf("sold", "seller", { highestBidderId: null }).transactionAccess).toEqual({ role: "seller", canRead: false, canReport: false, canComplete: false });
   });
 
   it.each(["anonymous", "other", "admin"] as const)("offers %s nothing on a Sold Auction", (viewer) => {
-    expect(capabilitiesOf("sold", viewer).completeTransaction).toBeNull();
+    expect(capabilitiesOf("sold", viewer).transactionAccess).toBeNull();
   });
 
   it.each(["upcoming", "open", "closing", "unsold"] as const)("offers nobody a transaction while the Auction is %s", (phase) => {
-    for (const viewer of allViewers) expect(capabilitiesOf(phase, viewer).completeTransaction).toBeNull();
+    for (const viewer of allViewers) expect(capabilitiesOf(phase, viewer).transactionAccess).toBeNull();
   });
 });
 
@@ -168,7 +168,7 @@ describe("listingCapabilities: legacy Listings", () => {
       review: { allowed: false, reason: "not-admin" },
       view: true,
       seeReviewStatus: true,
-      completeTransaction: null,
+      transactionAccess: null,
       group: "upcoming",
     });
   });

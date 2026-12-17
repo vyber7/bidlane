@@ -37,7 +37,7 @@ export interface ListingCapabilities {
   view: boolean;
   /** See the Listing's Review state on the listing page. */
   seeReviewStatus: boolean;
-  completeTransaction: TransactionAccess | null;
+  transactionAccess: TransactionAccess | null;
   group: AuctionGroup;
 }
 
@@ -65,7 +65,7 @@ export function listingCapabilities(listing: CapabilityListing, viewer: Viewer, 
     review: !admin ? refused("not-admin") : !upcoming ? refused("not-upcoming") : allowed,
     view: canViewListing(listing, viewer),
     seeReviewStatus: upcoming && (seller || admin),
-    completeTransaction: transactionAccess(listing, viewer?.id),
+    transactionAccess: transactionAccess(listing, viewer?.id),
     group: auctionGroup(listing),
   };
 }

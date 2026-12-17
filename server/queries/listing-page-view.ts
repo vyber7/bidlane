@@ -84,7 +84,7 @@ export async function getListingPageView(id: string, viewer: ListingPageViewer, 
     canRelist(listing, viewer?.id) ? getNativeRepositories().drafts.relistings(listing.userId, [listing.id]) : null,
   ]);
   const listed = isPublicListing(listing);
-  const transaction = can.completeTransaction?.canRead ? can.completeTransaction : null;
+  const transaction = can.transactionAccess?.canRead ? can.transactionAccess : null;
   return {
     listing,
     auction: toPublicListing(listing, viewer?.id),
