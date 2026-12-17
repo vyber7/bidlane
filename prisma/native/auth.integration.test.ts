@@ -488,6 +488,37 @@ describe.skipIf(!url)(
       });
     });
 
+    it.each(["missing", "null"])(
+      "reads default email preferences for %s legacy fields",
+      async (kind) => {
+        const user = await repositories.users.create({ email: `legacy-${kind}@example.com` });
+        const fields = [
+          "outbidEmailsEnabled",
+          "endingSoonEmailsEnabled",
+          "reviewEmailsEnabled",
+          "auctionStartEmailsEnabled",
+          "savedSearchEmailsEnabled",
+          "completionEmailsEnabled",
+          "auctionResultEmailsEnabled",
+        ];
+        await connection.database.collection("User").updateOne(
+          { _id: new ObjectId(user.id) },
+          kind === "missing"
+            ? { $unset: Object.fromEntries(fields.map((field) => [field, ""])) }
+            : { $set: Object.fromEntries(fields.map((field) => [field, null])) },
+        );
+        expect(await repositories.users.preferences(user.id)).toEqual({
+          outbidEmailsEnabled: true,
+          endingSoonEmailsEnabled: true,
+          reviewEmailsEnabled: true,
+          auctionStartEmailsEnabled: false,
+          savedSearchEmailsEnabled: false,
+          completionEmailsEnabled: false,
+          auctionResultEmailsEnabled: true,
+        });
+      },
+    );
+
     it("rejects adapter email changes and ignores privilege fields during profile updates", async () => {
       const user = await repositories.users.create({
         email: "Owner@Example.COM",
