@@ -20,11 +20,12 @@ export async function getCompletion(listingId: string, userId: string): Promise<
 }
 
 /** Records this participant's confirmation of one step, or withdraws it. */
-export async function confirmCompletion(listingId: string, userId: string, { step, completed }: { step: CompletionStep; completed: boolean }): Promise<CompletionOutcome | Busy> {
+export async function confirmCompletion(listingId: string, userId: string, { step, completed }: { step: CompletionStep; completed: boolean }): Promise<CompletionOutcome | Busy | { ok: false; reason: "failed" }> {
   const now = new Date();
   const result = await runCommandTransaction(async tx => {
     const change = await tx.completion.confirm(listingId, userId, step, completed, now);
     if (!change) return { ok: false, reason: "not-found" } as const;
+    if (change === "failed") return { ok: false, reason: "failed" } as const;
     const { checklist, confirmedSale } = change;
     const users = confirmedSale
       ? await saveNotifications(tx, [confirmationNotification(confirmedSale, checklist.role, step, now)])

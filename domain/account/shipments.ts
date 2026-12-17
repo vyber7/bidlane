@@ -24,6 +24,7 @@ export function buildShipments(
       role,
       contactName: contact?.name?.split(" ")[0] ?? (role === "seller" ? "the buyer" : "the seller"),
       contactEmail: contact?.email ?? null,
+      failed: canRead && Boolean(listing.handoffFailedAt),
       completion: canRead ? transactionCompletion(listing) : null,
     };
   });

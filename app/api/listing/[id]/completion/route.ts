@@ -14,7 +14,7 @@ const headers = { "Cache-Control": "private, no-store" };
 const failure = {
   event: "transaction.completion_failed",
   message: "Unable to load or update the checklist. Please try again.",
-  context: ({ params }: { params?: { id: string } }) => ({ listingId: params?.id }),
+  private: true,
 };
 
 export const GET = route({
@@ -31,7 +31,7 @@ export const PATCH = route({
   params,
   body: { schema: confirmationSchema },
   run: ({ user, params, body }) => confirmCompletion(params.id, user.id, body),
-  refusals: { ...refusals, busy: [503, "The checklist is busy. Please try again."] },
+  refusals: { ...refusals, failed: [409, "This handoff has failed. The checklist is read-only.", headers], busy: [503, "The checklist is busy. Please try again."] },
   respond: ({ checklist }) => Response.json(checklist, { headers }),
   failure,
 });

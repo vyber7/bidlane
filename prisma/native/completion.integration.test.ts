@@ -1,6 +1,8 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { MongoClient, ObjectId, type Db } from "mongodb";
 import ConnectionString from "mongodb-connection-string-url";
+import { completionEmail, reminderContent } from "@/domain/notifications/completion-email";
+import { notificationEmailRepository } from "./notification-emails";
 import { completionRepository } from "./completion";
 import { completionReminderDueAt, transactionCompletion } from "@/domain/listing/transaction-completion";
 
@@ -35,11 +37,41 @@ describe.skipIf(!url)("shared completion persistence on local MongoDB", () => {
 
   it("starts historical sales empty and exposes the same state to only the buyer and seller", async () => {
     const id = await listing();
-    expect(await repository.find(id, buyer.toHexString())).toEqual({ role: "buyer", completion: transactionCompletion({}) });
-    expect(await repository.find(id, seller.toHexString())).toEqual({ role: "seller", completion: transactionCompletion({}) });
+    expect(await repository.find(id, buyer.toHexString())).toEqual({ role: "buyer", failed: false, completion: transactionCompletion({}) });
+    expect(await repository.find(id, seller.toHexString())).toEqual({ role: "seller", failed: false, completion: transactionCompletion({}) });
     expect(await repository.find(id, stranger.toHexString())).toBeNull();
     expect(await repository.confirm(id, stranger.toHexString(), "payment", true, now)).toBeNull();
     expect(await repository.find(new ObjectId().toHexString(), buyer.toHexString())).toBeNull();
+  });
+
+  it("preserves Failed handoff history for participants and rejects edits and stale reminders", async () => {
+    const id = await listing({ paymentBuyerConfirmedAt: now, completionReminderDueAt: now });
+    expect(await repository.reminderCandidates(now, 10)).toEqual([{ id }]);
+    await database.collection("Listing").updateOne({ _id: new ObjectId(id) }, { $set: { handoffFailedAt: now } });
+    expect(await repository.confirm(id, buyer.toHexString(), "payment", false, now)).toBe("failed");
+    expect(await repository.confirm(id, seller.toHexString(), "pickup", true, now)).toBe("failed");
+    expect(await repository.confirm(id, stranger.toHexString(), "pickup", true, now)).toBeNull();
+    expect(await repository.find(id, stranger.toHexString())).toBeNull();
+    for (const viewer of [buyer, seller]) {
+      expect(await repository.find(id, viewer.toHexString())).toMatchObject({
+        failed: true, completion: transactionCompletion({ paymentBuyerConfirmedAt: now }),
+      });
+    }
+    expect(await repository.reminderCandidates(now, 10)).toEqual([]);
+    expect(await repository.claimReminder(id, now)).toBeNull();
+  });
+
+  it("suppresses an already claimed reminder on first delivery and retry after failure", async () => {
+    const id = await listing({ location: "Miami", description: "911", completionReminderDueAt: now });
+    const claim = await repository.claimReminder(id, now);
+    const reminder = reminderContent(claim!.sale, "buyer", claim!.completion, now)!;
+    const emails = notificationEmailRepository(database);
+    const attempt = { userId: buyer.toHexString(), eventKey: reminder.eventKey, read: false, retry: false };
+    expect(completionEmail.isRelevant((await emails.listing(id))!, attempt)).toBe(true);
+    await database.collection("Listing").updateOne({ _id: new ObjectId(id) }, { $set: { handoffFailedAt: now } });
+    const failed = (await emails.listing(id))!;
+    expect(completionEmail.isRelevant(failed, attempt)).toBe(false);
+    expect(completionEmail.isRelevant(failed, { ...attempt, retry: true })).toBe(false);
   });
 
   it.each([
