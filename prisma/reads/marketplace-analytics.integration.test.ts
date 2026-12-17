@@ -5,7 +5,7 @@ import { createDatabaseV8, type DatabaseV8 } from "../v8/client";
 import { createReadRepositories } from "./repositories";
 import { createNativeRepositories } from "../native/repositories";
 import { ensureNativeIndexes } from "../native/indexes.mjs";
-import { analyticsWindow } from "@/domain/marketplace-analytics";
+import { analyticsWindow, emptyHandoffs } from "@/domain/marketplace-analytics";
 import { emptyDraftPayload } from "@/domain/schemas/listing-draft";
 
 const url = process.env.NATIVE_TEST_DATABASE_URL;
@@ -99,9 +99,9 @@ describe.skipIf(!url)("marketplace analytics on a local replica set", () => {
     const marketplace = createReadRepositories(connection).marketplace;
     const january = await marketplace.analytics(analyticsWindow(30, february));
     expect(january.auctions).toMatchObject({ ended: 100, sold: 80 });
-    expect(january.handoffs).toHaveLength(4);
-    expect(january.handoffs).toEqual(expect.arrayContaining([
-      { category: null, count: 76 },
+    expect(january.handoffs).toMatchObject({ total: 80, completed: 1, reported: 2, stalled: 0, timed: 0, medianCompletionMs: null });
+    expect(january.handoffs.failures).toHaveLength(3);
+    expect(january.handoffs.failures).toEqual(expect.arrayContaining([
       { category: "paymentReversal", count: 2 },
       { category: "buyerNonpayment", count: 1 },
       { category: "other", count: 1 },
@@ -111,13 +111,53 @@ describe.skipIf(!url)("marketplace analytics on a local replica set", () => {
     await auction({ ...sold, auctionEndsAt: february, highestBidderId: userId });
     const next = await marketplace.analytics(analyticsWindow(30, new Date("2026-03-03T00:00:00Z")));
     expect(next.auctions).toMatchObject({ ended: 2, sold: 2 });
-    expect(next.handoffs).toEqual([]);
+    expect(next.handoffs).toEqual(emptyHandoffs);
+  });
+
+  it("times the current sixth Confirmation from Finalization, excluding reopened and Failed handoffs", async () => {
+    const sold = {
+      status: "ENDED", result: "SOLD", userId: new ObjectId(), highestBidderId: new ObjectId(),
+      auctionEndsAt: daysAgo(12), finalizedAt: daysAgo(10), updatedAt: now,
+      paymentBuyerConfirmedAt: daysAgo(9), paymentSellerConfirmedAt: daysAgo(9),
+      paperworkBuyerConfirmedAt: daysAgo(9), paperworkSellerConfirmedAt: daysAgo(9),
+      pickupBuyerConfirmedAt: daysAgo(9), pickupSellerConfirmedAt: daysAgo(9),
+    };
+    await auction({ ...sold, paymentSellerConfirmedAt: daysAgo(7) });
+    await auction({ ...sold, pickupBuyerConfirmedAt: daysAgo(3) });
+    await auction({ ...sold, handoffFailedAt: now, handoffFailureCategory: "other" });
+    await auction({ ...sold, paperworkSellerConfirmedAt: null, completionReminderDueAt: daysAgo(-3) });
+    await auction({ ...sold, finalizedAt: null });
+    await auction({ ...sold, auctionEndsAt: daysAgo(35) });
+    expect((await analytics(30)).handoffs).toMatchObject({
+      total: 5, completed: 3, stalled: 0, timed: 2, medianCompletionMs: 5 * 86_400_000,
+      failures: [{ category: "other", count: 1 }],
+    });
+    await auction(sold);
+    expect((await analytics(30)).handoffs).toMatchObject({ completed: 4, timed: 3, medianCompletionMs: 3 * 86_400_000 });
+  });
+
+  it("counts each stalled Handoff once and every outstanding step before and after reminder delivery", async () => {
+    const sold = {
+      status: "ENDED", result: "SOLD", userId: new ObjectId(), highestBidderId: new ObjectId(),
+      auctionEndsAt: daysAgo(7), completionReminderDueAt: now,
+      paymentBuyerConfirmedAt: daysAgo(3), paymentSellerConfirmedAt: daysAgo(3),
+      paperworkSellerConfirmedAt: daysAgo(3),
+    };
+    await auction(sold);
+    await auction({ ...sold, completionReminderDueAt: null, completionReminderClaimedFor: daysAgo(1),
+      paymentSellerConfirmedAt: null, pickupBuyerConfirmedAt: daysAgo(4), pickupSellerConfirmedAt: daysAgo(4) });
+    await auction({ ...sold, completionReminderDueAt: new Date(now.getTime() + 1) });
+    await auction({ ...sold, handoffFailedAt: now, handoffFailureCategory: "other" });
+    await auction({ ...sold, paperworkBuyerConfirmedAt: now, pickupBuyerConfirmedAt: now, pickupSellerConfirmedAt: now });
+    expect((await analytics(30)).handoffs).toMatchObject({
+      total: 5, stalled: 2, outstanding: { payment: 1, paperwork: 2, pickup: 1 },
+    });
   });
 
   it("reports zeros for a marketplace without Results", async () => {
     expect(await analytics(30)).toEqual({
       auctions: { ended: 0, sold: 0, withBids: 0, bids: 0, distinctBidders: 0, bidderEntries: 0 },
-      drafts: [], handoffs: [],
+      drafts: [], handoffs: emptyHandoffs,
     });
   });
 

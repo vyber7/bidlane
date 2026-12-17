@@ -4,6 +4,7 @@ import { MongoServerError } from "mongodb";
 // application deliberately retains reset and delivery records for its retries.
 export const nativeIndexes = {
   ProblemReport: [
+    { key: { listingId: 1 }, name: "ProblemReport_listingId_idx" },
     { key: { reporterId: 1, listingId: 1, number: -1 }, name: "ProblemReport_reporterId_listingId_number_idx" },
     { key: { status: 1, createdAt: 1, _id: 1 }, name: "ProblemReport_status_createdAt__id_idx" },
     { key: { status: 1, resolvedAt: -1, _id: -1 }, name: "ProblemReport_status_resolvedAt__id_idx" },

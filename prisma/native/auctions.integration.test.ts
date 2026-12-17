@@ -995,6 +995,7 @@ describe.skipIf(!url)(
         status: "ENDED",
         result: "SOLD",
         auctionEndsAt: listing.auctionEndsAt,
+        finalizedAt: now,
       });
       expect(
         await connection.database.collection("Notification").countDocuments({}),

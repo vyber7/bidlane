@@ -235,6 +235,18 @@ describe.skipIf(!suppliedUrl)(
         for (const name of names) expect(await liveValidator(name)).toEqual({ $jsonSchema: contractValidator(name).jsonSchema });
       }, 120_000);
 
+      it("adopts Finalization timestamps without rewriting old Listings", async () => {
+        await connection.database.collection("Listing").updateMany({}, { $unset: { finalizedAt: "" } });
+        expect((await manageDatabase("apply", connection.database, url)).applied).toBe(true);
+        const listing = contractValidator("Listing");
+        delete listing.jsonSchema.properties.finalizedAt;
+        await installValidator("Listing", listing.jsonSchema);
+        const before = await fingerprint(connection.database, ["Listing"]);
+        expect((await manageDatabase("apply", connection.database, url)).applied).toBe(true);
+        expect(await liveValidator("Listing")).toEqual({ $jsonSchema: contractValidator("Listing").jsonSchema });
+        expect(await fingerprint(connection.database, ["Listing"])).toEqual(before);
+      }, 120_000);
+
       it("adopts completion reminders without backfilling historical sales or notifications", async () => {
         const names = ["Listing", "Notification", "User"];
         await connection.database.collection("Listing").updateMany({}, { $unset: { completionReminderDueAt: "", completionReminderClaimedFor: "" } });

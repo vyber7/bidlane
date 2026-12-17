@@ -822,6 +822,13 @@
                   "kind": "scalar"
                 }
               },
+              "finalizedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/date@1",
+                  "kind": "scalar"
+                }
+              },
               "handoffFailedAt": {
                 "nullable": true,
                 "type": {
@@ -1261,6 +1268,9 @@
                 },
                 "endingSoonReminderAt": {
                   "field": "endingSoonReminderAt"
+                },
+                "finalizedAt": {
+                  "field": "finalizedAt"
                 },
                 "handoffFailedAt": {
                   "field": "handoffFailedAt"
@@ -2807,6 +2817,12 @@
                         "date"
                       ]
                     },
+                    "finalizedAt": {
+                      "bsonType": [
+                        "null",
+                        "date"
+                      ]
+                    },
                     "handoffFailedAt": {
                       "bsonType": [
                         "null",
@@ -3747,7 +3763,7 @@
         "kind": "mongo-database"
       }
     },
-    "storageHash": "ae02db62c68f988f079bda69349dbe4e3ed35d194f843ce7d368b17f748c1ce0"
+    "storageHash": "260cfd99a7f357cc60107670d93c63032b2c19d19aa3b946d0a03a29708ae45b"
   },
   "execution": {
     "executionHash": "cae9bf47fa46800937a10e07ab2b7ad0c63254bebba7fc85b4557c02a75d1df4",

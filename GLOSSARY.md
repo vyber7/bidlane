@@ -116,6 +116,18 @@ An administrator’s decision closing one **Problem report** while leaving any o
 **Sell-through rate**:
 The share of finalized **Auctions** that ended in the reporting period with a **Sold** **Result**. A later **Failed handoff** leaves this rate unchanged.
 
+**Handoff completion rate**:
+The share of **Handoffs** currently **Transaction complete** among those whose **Auctions** ended in the reporting period. A withdrawn **Confirmation** or a **Failure declaration** removes the **Handoff** from the completed count.
+
+**Median time to completion**:
+The median duration from **Finalization** to the latest of the six current **Confirmations** for **Handoffs** that are **Transaction complete** and have a recorded **Finalization** time.
+
+**Stalled handoff**:
+An incomplete **Handoff** whose **Completion reminder** deadline has arrived, even if the reminder has already been sent. Each stalled **Handoff** counts once overall and once for each step still missing either **Confirmation**. A checklist change restarts the 72-hour clock. A **Failed handoff** cannot be stalled.
+
+**Problem report rate**:
+The share of **Handoffs** with at least one **Problem report** among those whose **Auctions** ended in the reporting period. Reports from either participant count, including resolved reports. Multiple reports on one **Handoff** count once.
+
 **Handoff failure rate**:
 The share of **Handoffs** declared failed, visible only to administrators. Each **Handoff** counts once in the period when its original **Auction** ended, even if an administrator declares the failure later.
 

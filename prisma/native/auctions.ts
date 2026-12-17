@@ -18,6 +18,7 @@ type AuctionDocument = {
   startingSoonReminderAt?: Date | null;
   auctionStartsAt?: Date | null;
   auctionEndsAt?: Date | null;
+  finalizedAt?: Date | null;
   startingBid?: number | Long | null;
   currentBid?: number | Long | null;
   bidIncrement?: number | Long | null;
@@ -247,7 +248,7 @@ export function auctionRepositories(database: Db, session?: ClientSession) {
         const updated = await listings.updateOne(
           previousState(listing),
           { $set: {
-            status: "ENDED", result, updatedAt: now,
+            status: "ENDED", result, finalizedAt: now, updatedAt: now,
             completionReminderDueAt: result === "SOLD" && listing.highestBidderId && listing.highestBidderId !== listing.userId
               ? completionReminderDueAt(now) : null,
           } },

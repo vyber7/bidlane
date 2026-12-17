@@ -101,6 +101,11 @@ test("an independent administrator declares a Failed handoff after a completed c
       await openSales(sellerPage);
       await confirmSteps(sellerPage, "seller");
       await expect(sellerPage.getByText("Transaction complete", { exact: true })).toBeVisible();
+      await adminPage.goto("/admin/analytics?days=30");
+      const handoffs = adminPage.getByRole("region", { name: "Handoffs" });
+      await expect(handoffs.getByText("1 of 1 handoff complete", { exact: true })).toBeVisible();
+      await expect(handoffs.getByText(/1 of 1 completed handoff timed/)).toBeVisible();
+      await expect(handoffs.getByText("0 of 1 handoff with at least one report")).toBeVisible();
     });
 
     const stalePage = await sellerPage.context().newPage();
@@ -191,7 +196,7 @@ test("an independent administrator declares a Failed handoff after a completed c
       await expect(sellerPage.getByRole("heading", { name: "Failed handoff" })).toBeVisible();
       await expect(sellerPage.getByRole("link", { name: "View Resolution" })).toHaveCount(0);
       await openSales(sellerPage);
-      await expect(sellerPage.getByText("Failed handoff", { exact: true })).toBeVisible();
+      await expect(sellerPage.getByRole("tabpanel", { name: /sales/i }).getByText("Failed handoff", { exact: true })).toBeVisible();
       expect(await sellerPage.content()).not.toContain(resolution);
       // The Failure reason never reaches either participant's pages or the checklist API.
       for (const page of [buyerPage, sellerPage]) {
@@ -216,7 +221,8 @@ test("an independent administrator declares a Failed handoff after a completed c
         await viewerPage.goto(path);
         await expect(viewerPage.getByRole("heading", { name: "Page Not Found" })).toBeVisible();
         const html = await viewerPage.content();
-        for (const text of [reason, resolution, buyerProblem, "Handoff failure rate"]) expect(html).not.toContain(text);
+        for (const text of [reason, resolution, buyerProblem, "Handoff failure rate", "Handoff completion rate", "Problem report rate"])
+          expect(html).not.toContain(text);
       }
       expect((await viewerPage.request.get(completion)).status()).toBe(404);
       const direct = await viewerPage.request.patch("/api/admin/reports", { data: {
@@ -277,6 +283,8 @@ test("an independent administrator declares a Failed handoff after a completed c
       await adminPage.goto("/admin/analytics");
       const handoffs = adminPage.getByRole("region", { name: "Handoffs" });
       await expect(handoffs.getByText("1 of 1 handoff failed")).toBeVisible();
+      await expect(handoffs.getByText("0 of 1 handoff complete", { exact: true })).toBeVisible();
+      await expect(handoffs.getByText("1 of 1 handoff with at least one report")).toBeVisible();
       await expect(handoffs.getByRole("row", { name: /Payment reversal/ })).toContainText("100%");
       await expect(handoffs.getByRole("row", { name: /Buyer failed to pay/ })).toContainText("0%");
       // The failure leaves sell-through unchanged: one Sold of two finalized Auctions.
