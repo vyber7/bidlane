@@ -333,10 +333,14 @@ describe.skipIf(!url)(
       );
     });
 
+    const relistingCases = [
+      { source: "an Unsold Result", result: "RESERVE_NOT_MET" },
+      { source: "a Failed handoff", result: "SOLD" },
+    ] as const;
     const openRelisting = (id: string, actor: AuthUser | null = seller) =>
       asUser(actor, () => relist(request({}), context(id)));
 
-    it.each(["RESERVE_NOT_MET", "SOLD"])("opens one private Draft from %s, preserves edits on retry and submits a fresh Listing for Review", async (result) => {
+    it.each(relistingCases)("opens one private Draft from $source, preserves edits on retry and submits a fresh Listing for Review", async ({ result }) => {
       const { id } = await repositories.listingAuthoring.create(seller.id, validated(), new Date());
       const listings = connection.database.collection("Listing");
       const original = { _id: new ObjectId(id) };
@@ -402,7 +406,7 @@ describe.skipIf(!url)(
       expect((await decide(newId)).status).toBe(200);
     });
 
-    it.each(["RESERVE_NOT_MET", "SOLD"])("allows a fresh attempt after deletion and skips unregistered media for %s", async (result) => {
+    it.each(relistingCases)("allows a fresh attempt after deletion and skips unregistered media for $source", async ({ result }) => {
       const { id } = await repositories.listingAuthoring.create(seller.id, validated(), new Date());
       await connection.database.collection("Listing").updateOne({ _id: new ObjectId(id) }, { $set: {
         status: "ENDED", result, images: [image, image.replace("car", "legacy")],

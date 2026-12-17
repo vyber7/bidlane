@@ -42,6 +42,8 @@ describe("purchases and sales handoff", () => {
     for (const step of Object.values(completion)) step.buyer = step.seller = "2026-11-14T12:00:00.000Z";
     render(<ShipmentsDashboard shipments={[{ ...purchase, failed: true, completion }]} />);
     expect(screen.getByText("Failed handoff")).toBeDefined();
+    expect(screen.queryByText("Your Next Steps")).toBeNull();
+    expect(screen.queryByText(/to complete payment/i)).toBeNull();
     expect(screen.queryByText("Transaction complete")).toBeNull();
     expect(screen.getAllByText("Nov 14, 2026, 12:00 PM UTC")).toHaveLength(6);
     for (const checkbox of screen.getAllByRole("checkbox")) expect(checkbox).toHaveProperty("disabled", true);

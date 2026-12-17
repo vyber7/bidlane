@@ -468,13 +468,13 @@ const resultEmail = {
     return buildNotificationEmail({
       ...base,
       title: won ? "You won the auction" : "Your vehicle sold",
-      message: access.canRead
+      message: access.canComplete
         ? `${result} Contact the ${contact} to arrange payment, paperwork, and pickup.`
         : result,
       href: access.canRead
         ? `/signin?callbackUrl=${encodeURIComponent(transactionHref(listing.id))}`
         : listingHref,
-      actionLabel: access.canRead ? (won ? "Contact Seller" : "Contact Buyer") : "View Result",
+      actionLabel: access.canComplete ? (won ? "Contact Seller" : "Contact Buyer") : access.canRead ? "View Handoff" : "View Result",
       reason: won ? "you won this auction" : "you listed this vehicle",
     });
   },

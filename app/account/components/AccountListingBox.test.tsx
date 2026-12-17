@@ -60,5 +60,5 @@ it("keeps relisting out of the Watchlist and away from non-sellers and ineligibl
   const sold = makeSellerListing({ id: "sold", status: "ENDED", result: "SOLD", highestBidderId: "buyer" });
   rerender(<AccountListingBox listing={sold} uploaded currentUserId="seller" />);
   expect(screen.queryByText("Relist Vehicle")).toBeNull();
-  expect(screen.getByText("Complete Transaction")).toBeDefined();
+  expect(screen.getByText("View Handoff")).toBeDefined();
 });

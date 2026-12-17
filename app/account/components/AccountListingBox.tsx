@@ -135,7 +135,7 @@ const AccountListingBox: React.FC<AccountListingBoxProps> = ({
                 href={transaction?.canRead ? transactionHref(listing.id) : `/listing/${listing.id}`}
                 className="inline-flex items-center gap-1 text-sm font-bold text-gray-950 hover:underline"
               >
-                {transaction?.canRead ? "Complete Transaction" : "View Listing"} <FiArrowUpRight aria-hidden="true" />
+                {transaction?.canRead ? "View Handoff" : "View Listing"} <FiArrowUpRight aria-hidden="true" />
               </Link>
               {relisting !== undefined && <RelistVehicle listingId={listing.id} existing={relisting} />}
             </div>

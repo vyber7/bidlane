@@ -309,6 +309,12 @@ participation is the share that received at least one accepted bid. The unique
 bidder count includes each account once across the period. The per-auction
 average counts an account once in every auction it bid on.
 
+The Handoff failure rate uses the same auction end dates. Each sold auction
+with a distinct recorded buyer contributes one handoff. A later failure counts
+against the original period and leaves sell-through unchanged. Category shares
+use all failures in that period as their denominator. A rate or share with an
+empty denominator is unavailable.
+
 Seller submissions count each draft first saved in the period, including
 relisting drafts. A draft counts as abandoned if the seller deleted it or
 left it unsubmitted for at least seven days without saving changes. Saving
@@ -482,7 +488,7 @@ vitest.config.ts     # Test configuration
 | `/api/uploads`                  | GET, POST | Check upload policy or upload one authorized file         |
 | `/api/cloudinary-images`        | GET       | Read saved listing images                                  |
 | `/api/listing/[id]`             | PATCH     | Correct a listing and return it to review                  |
-| `/api/listing/[id]/relist`      | POST      | Create or reopen the seller’s Draft for an Unsold Auction |
+| `/api/listing/[id]/relist`      | POST      | Create or reopen an eligible seller’s Relisting Draft |
 | `/api/listing/[id]/reports` | POST | Submit a private problem report for a Sold Auction |
 | `/api/admin/reports` | PATCH | Start review, add an internal note, or resolve a problem report |
 | `/api/listing/[id]/completion` | GET, PATCH | Read shared progress or confirm a transaction step as the current participant |
@@ -494,6 +500,8 @@ Application-owned API failures return JSON with an `error` string and an appropr
 ### Post-auction completion
 
 Account → **Purchases & sales** includes a shared payment, paperwork, and pickup checklist for each sold auction with a recorded buyer. Buyers and sellers can also open it from their win, sold listing, or the auction detail page. Each participant confirms their own side of each step; both confirmations are needed to complete a step, and all three steps must be complete for the transaction to show **Transaction complete**. Unchecking your own confirmation reopens that step. Confirmations are saved on the listing with timestamps and refresh every 20 seconds while the page is visible, and when returning to it. The checklist records the parties' agreement; it does not process payments, transfer documents, or book transport.
+
+A **Failed handoff** permanently freezes the checklist, even when all six confirmations are present. Both participants can review the saved confirmations and file private problem reports. Completion reminders stop, including queued reminder emails. The public Result remains Sold.
 
 Only the winning buyer and seller can read or change progress. Neither can change the other's confirmation. Checklist dates and reminder timing stay private. Each new confirmation sends the other participant an in-app notification linking to that transaction. Retrying a confirmation or removing one sends nothing. Confirming again after reopening a step counts as new progress.
 
@@ -547,11 +555,11 @@ The photo step provides an optional private checklist for exterior, interior, en
 
 Before deploying, follow the [audited adoption flow](docs/prisma-8-migration.md#database-management-rehearsal) against the target database to create `ListingDraft` and its owner/status/update index, then deploy the updated contract and app together. MongoDB transactions are required for draft creation/publication. Existing listings need no backfill. Tests mock database and uploads; verify a real save, cross-device resume, and publication after setup.
 
-### Relisting an Unsold Auction
+### Relisting after an Unsold Result or a Failed handoff
 
-The seller can choose **Relist Vehicle** from **Account → Listings → My Vehicles** or the original Listing once Finalization records no bids or a missed Reserve. The private Draft starts at Details with the previous Reserve, vehicle details, disclosures, registered photos and records. The cover moves to the front and the photo checklist starts empty. Files must be registered to the seller for the correct purpose and either unbound or bound to the source Listing. The seller can upload missing files again and change or remove the Reserve before Submission.
+The seller can choose **Relist Vehicle** from **Account → Listings → My Vehicles** or the original Listing after an Unsold Result or a Failed handoff. Filing a problem report alone does not grant eligibility. The private Draft starts at Details with the previous Reserve, vehicle details, disclosures, registered photos and records. The cover moves to the front and the photo checklist starts empty. Files must be registered to the seller for the correct purpose and either unbound or bound to the source Listing. The seller can upload missing files again and change or remove the Reserve before Submission.
 
-`POST /api/listing/[id]/relist` takes an empty JSON object. The server reads the source, and a unique partial index on `ListingDraft.relistedFromId` ensures concurrent requests open the same Draft. Deleting the Draft releases the source. Submission keeps the link so the original points to the new Listing, which starts Awaiting review with fresh Auction and engagement data. The original bids, comments and Result stay in place.
+`POST /api/listing/[id]/relist` takes an empty JSON object. The server reads the source, and a unique partial index on `ListingDraft.relistedFromId` ensures concurrent requests open the same Draft. Deleting the Draft releases the source. Submission keeps the link so the original points to the new Listing, which starts Awaiting review with fresh Auction and engagement data. The original bids, comments, Result and private handoff history stay in place.
 
 Before deployment, add and verify `ListingDraft_relistedFromId_key` using `npm run db:native:indexes -- apply` and `npm run db:native:indexes`. Follow the [audited adoption flow](docs/prisma-8-migration.md#database-management-rehearsal) to widen the ListingDraft validator for the optional source ID. Existing Drafts require no backfill.
 

@@ -115,6 +115,13 @@ describe("the Listing page", () => {
     expect((await html()).split("/account/shipments").length - 1).toBe(1);
   });
 
+  it("keeps the Failed handoff link without asking the buyer to finish it", async () => {
+    given({ ...sold, handoffFailedAt: new Date() }, { transaction: { role: "buyer", href: "/account/shipments" } });
+    const page = await html();
+    expect(page).toContain("/account/shipments");
+    expect(page).not.toContain("Finish the Handoff");
+  });
+
   it("offers Relisting on a Sold Listing only when the server grants it to the seller", async () => {
     const viewer = { id: "seller", emailVerified: true };
     given(sold, { viewer });

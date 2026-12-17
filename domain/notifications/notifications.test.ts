@@ -296,6 +296,14 @@ describe("whether a Notification email is still worth sending", () => {
     }
   });
 
+  it.each([sale, win])("links $userId to a Failed handoff without requesting payment in a delayed Result email", (draft) => {
+    const result = verdict(draft, { ...sold, handoffFailedAt: auctionNow });
+    expect(result.send).toBe(true);
+    if (!result.send) return;
+    expect(result.email.text).toContain(encodeURIComponent(draft.href));
+    expect(result.email.text).not.toMatch(/arrange payment|Contact Buyer|Contact Seller/i);
+  });
+
   it("offers no private handoff when a Sold Auction has no distinct buyer", () => {
     const listing = { ...sold, highestBidderId: sold.userId };
     const drafts = auctionResultNotifications(listing, "SOLD", auctionNow);
