@@ -6,8 +6,8 @@ available. There is no standalone declaration endpoint or environment switch.
 
 Before enabling declarations, adopt and verify the Listing and ProblemReport
 validators and the recipient/event unique Notification index. Verify that all
-readers, checklist writers, reminder workers and email workers recognize failed
-Handoffs and still accept older Sold Listings. Finish the independent administrator
+readers, checklist writers, reminder workers and email workers recognize Failed
+handoffs and still accept older Sold Listings. Finish the independent administrator
 and participant views, including the separate vehicle-specific confirmation.
 Exercise the transaction and privacy checks on a disposable replica set.
 

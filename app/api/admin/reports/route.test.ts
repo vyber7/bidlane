@@ -100,13 +100,13 @@ describe("admin report access", () => {
     expect((await PATCH(request(action))).status).toBe(503);
     expect(mocks.insert).not.toHaveBeenCalled();
   });
-});
 
-it("keeps confirmed declarations off the deployed PATCH route until rollout", async () => {
-  mocks.user.mockResolvedValue({ id: "admin", role: "ADMIN" });
-  const response = await PATCH(request({
-    ...action, action: "resolve-and-declare-failure", category: "other", explanation: "Private evidence", confirmed: true,
-  }));
-  expect(response.status).toBe(400);
-  expect(mocks.act).not.toHaveBeenCalled();
+  it("keeps confirmed Failure declarations off the deployed PATCH route until rollout", async () => {
+    mocks.user.mockResolvedValue({ id: "admin", role: "ADMIN" });
+    const response = await PATCH(request({
+      ...action, action: "resolve-and-declare-failure", category: "other", explanation: "Private evidence", confirmed: true,
+    }));
+    expect(response.status).toBe(400);
+    expect(mocks.act).not.toHaveBeenCalled();
+  });
 });

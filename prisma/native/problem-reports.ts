@@ -10,7 +10,7 @@ import { isDuplicateKey } from "./transaction-errors";
 type FailureReason = { reportId: string; category: FailureCategory; explanation: string };
 type HistoryActor = { adminId: ObjectId; at: Date };
 type ReportHistory = HistoryActor & (
-  | { action: "review" | "note" | "resolve"; note?: string; failure?: never }
+  | { action: Exclude<ReportAction["action"], "resolve-and-declare-failure">; note?: string; failure?: never }
   | { action: "resolve"; failure: FailureReason; note?: never }
 );
 
@@ -146,7 +146,8 @@ export function problemReportRepository(database: Db, session?: ClientSession) {
       });
       if (!report) return null;
       if (decision) {
-        // Refusal aborts the command transaction, including the report update above.
+        // Null leaves the report update above pending: the caller must abort the transaction.
+        // runCommandTransaction does so for every refusal.
         const { listingId, reporterId, counterpartyId, role } = report;
         if (reporterId.equals(counterpartyId) || (role !== "buyer" && role !== "seller") ||
             input.id !== `${listingId}:${reporterId}:${report.number}`) return null;

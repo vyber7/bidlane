@@ -7,7 +7,7 @@ const decision = {
 };
 
 it.each(["buyerNonpayment", "sellerRefusal", "vehicleMisrepresentation", "paymentReversal", "mutualWithdrawal", "other"])(
-  "requires independent reporter and internal messages for %s", category => {
+  "requires a Resolution separate from the Failure reason for %s", category => {
     expect(reportActionSchema.parse({ ...decision, category })).toEqual({
       ...decision, category, resolution: "Case closed.", explanation: "Private evidence",
     });
@@ -19,6 +19,6 @@ it.each([
   { revision: -1 }, { confirmed: undefined }, { confirmed: false }, { confirmed: "true" },
   { category: "pickup" }, { category: undefined }, { explanation: " " }, { explanation: undefined },
   { resolution: " " }, { resolution: undefined }, { listingId: "other" },
-])("rejects incomplete or standalone decisions %j", fields => {
+])("rejects incomplete or standalone Failure declarations %j", fields => {
   expect(reportActionSchema.safeParse({ ...decision, ...fields }).success).toBe(false);
 });

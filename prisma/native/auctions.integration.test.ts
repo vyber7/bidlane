@@ -1184,7 +1184,7 @@ describe.skipIf(!url)(
       return { id, admin, decision, input, declare: () => updateProblemReport(admin, decision) };
     }
 
-    it("commits one Failure declaration after Transaction complete even if the response is lost", async () => {
+    it("commits one Failure declaration after Transaction complete and refuses a repeated submission", async () => {
       const at = new Date();
       const confirmations = {
         paymentBuyerConfirmedAt: at, paymentSellerConfirmedAt: at, paperworkBuyerConfirmedAt: at,
@@ -1209,6 +1209,29 @@ describe.skipIf(!url)(
       const [visible] = await repositories.problemReports.forReporter(buyer.id, [id]);
       expect(visible.resolution).toBe("Case closed");
       expect(visible).not.toHaveProperty("history");
+    });
+
+    it("keeps a committed Failure declaration whose response is lost and refuses the retry", async () => {
+      const { id, declare } = await declarationCase();
+      const original = provider.withNativeTransaction;
+      const spy = vi.spyOn(provider, "withNativeTransaction").mockImplementation(async (operation, options) => {
+        await original(operation, options);
+        throw new Error("Connection lost after commit");
+      });
+      try {
+        await expect(declare()).rejects.toThrow("Connection lost after commit");
+      } finally {
+        spy.mockRestore();
+      }
+      const listing = await connection.database.collection("Listing").findOne({ _id: new ObjectId(id) });
+      expect(listing).toMatchObject({ handoffFailedAt: expect.any(Date), handoffFailureCategory: "paymentReversal" });
+      expect(await declare()).toEqual({ ok: false, reason: "stale" });
+      expect(await connection.database.collection("Listing").findOne({ _id: new ObjectId(id) })).toEqual(listing);
+      expect(await connection.database.collection("ProblemReport").findOne()).toMatchObject({
+        status: "resolved", history: [{ action: "resolve", failure: { category: "paymentReversal" } }],
+      });
+      expect(await connection.database.collection("Notification").countDocuments()).toBe(3);
+      expect(state.trigger).not.toHaveBeenCalled();
     });
 
     it("rechecks administrator status inside the Failure declaration transaction", async () => {
