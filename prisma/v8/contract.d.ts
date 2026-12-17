@@ -17,7 +17,7 @@ import type {
 } from '@prisma/orm-mongo/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'32cc4da7a84383d92ea770cce06bdc4af7b9d20a4f4d8d1197189d3c1a0d956a'>;
+  StorageHashBase<'0672d6b5d98ee9a4c402f4140a7176be006647b2f922558deb752f1acaeee481'>;
 export type ExecutionHash =
   ExecutionHashBase<'cae9bf47fa46800937a10e07ab2b7ad0c63254bebba7fc85b4557c02a75d1df4'>;
 export type ProfileHash =
@@ -49,9 +49,9 @@ type FieldTypeOverrides = {
         };
         readonly kind: {
           readonly output:
-            'bid' | 'auction' | 'comment' | 'review' | 'result' | 'start' | 'completion';
+            'bid' | 'auction' | 'comment' | 'review' | 'result' | 'start' | 'completion' | 'search';
           readonly input:
-            'bid' | 'auction' | 'comment' | 'review' | 'result' | 'start' | 'completion';
+            'bid' | 'auction' | 'comment' | 'review' | 'result' | 'start' | 'completion' | 'search';
         };
         readonly tone: {
           readonly output: 'success' | 'warning' | 'neutral';
@@ -272,6 +272,8 @@ export namespace Models {
     outbidEmailsEnabled: FieldOutputTypes['__unbound__']['User']['outbidEmailsEnabled'];
     reviewEmailsEnabled: FieldOutputTypes['__unbound__']['User']['reviewEmailsEnabled'];
     role: FieldOutputTypes['__unbound__']['User']['role'];
+    savedSearchEmailsEnabled: FieldOutputTypes['__unbound__']['User']['savedSearchEmailsEnabled'];
+    savedSearches: FieldOutputTypes['__unbound__']['User']['savedSearches'];
     seenListIds: FieldOutputTypes['__unbound__']['User']['seenListIds'];
     sessionVersion: FieldOutputTypes['__unbound__']['User']['sessionVersion'];
     updatedAt: FieldOutputTypes['__unbound__']['User']['updatedAt'];
@@ -924,6 +926,7 @@ type ContractBase = Omit<
                         'result',
                         'start',
                         'completion',
+                        'search',
                       ];
                     };
                     readonly message: { readonly bsonType: 'string' };
@@ -962,6 +965,16 @@ type ContractBase = Omit<
                   readonly kind: 'mongo-index';
                   readonly name: 'User_email_key';
                   readonly unique: true;
+                },
+                {
+                  readonly keys: readonly [
+                    { readonly direction: 1; readonly field: 'savedSearches' },
+                  ];
+                  readonly kind: 'mongo-index';
+                  readonly name: 'User_savedSearches_idx';
+                  readonly partialFilterExpression: {
+                    readonly savedSearches: { readonly $exists: true };
+                  };
                 },
               ];
               readonly kind: 'mongo-collection';
@@ -1004,6 +1017,21 @@ type ContractBase = Omit<
                     readonly role: {
                       readonly bsonType: readonly ['null', 'string'];
                       readonly enum: readonly ['USER', 'ADMIN', null];
+                    };
+                    readonly savedSearchEmailsEnabled: {
+                      readonly bsonType: readonly ['null', 'bool'];
+                    };
+                    readonly savedSearches: {
+                      readonly bsonType: readonly [
+                        'object',
+                        'array',
+                        'string',
+                        'double',
+                        'int',
+                        'long',
+                        'bool',
+                        'null',
+                      ];
                     };
                     readonly seenListIds: {
                       readonly bsonType: 'array';
@@ -2085,6 +2113,14 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/string@1' };
               };
+              readonly savedSearchEmailsEnabled: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/bool@1' };
+              };
+              readonly savedSearches: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/json@1' };
+              };
               readonly seenListIds: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/objectId@1' };
@@ -2216,6 +2252,8 @@ type ContractBase = Omit<
                 readonly outbidEmailsEnabled: { readonly field: 'outbidEmailsEnabled' };
                 readonly reviewEmailsEnabled: { readonly field: 'reviewEmailsEnabled' };
                 readonly role: { readonly field: 'role' };
+                readonly savedSearchEmailsEnabled: { readonly field: 'savedSearchEmailsEnabled' };
+                readonly savedSearches: { readonly field: 'savedSearches' };
                 readonly seenListIds: { readonly field: 'seenListIds' };
                 readonly sessionVersion: { readonly field: 'sessionVersion' };
                 readonly updatedAt: { readonly field: 'updatedAt' };
@@ -2253,6 +2291,7 @@ type ContractBase = Omit<
               { readonly name: 'result'; readonly value: 'result' },
               { readonly name: 'start'; readonly value: 'start' },
               { readonly name: 'completion'; readonly value: 'completion' },
+              { readonly name: 'search'; readonly value: 'search' },
             ];
           };
           readonly NotificationTone: {
@@ -2292,6 +2331,7 @@ type ContractBase = Omit<
             { readonly name: 'result'; readonly value: 'result' },
             { readonly name: 'start'; readonly value: 'start' },
             { readonly name: 'completion'; readonly value: 'completion' },
+            { readonly name: 'search'; readonly value: 'search' },
           ];
           readonly NotificationTone: readonly [
             { readonly name: 'success'; readonly value: 'success' },

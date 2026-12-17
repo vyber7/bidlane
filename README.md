@@ -578,13 +578,21 @@ The inbox loads 50 records at a time and stores read timestamps on the server. �
 
 Follow the [audited adoption flow](docs/prisma-8-migration.md#database-management-rehearsal) before deploying this feature; this creates the `Notification` collection and its unique and query indexes. Notifications are recorded for new events after deployment. Previously generated activity cards and browser-local read receipts are not imported.
 
+### Saved searches
+
+Buyers can choose **Save Search** in the homepage inventory, including on empty results. A search uses the same case-insensitive text as the inventory across year, make, model, location and description. **No Reserve** can be saved alone or with text. Other tabs, sorting and pagination are temporary. Under **Account → Notifications**, buyers can remove searches or run them again in **Coming Soon** or **No Reserve**. Each account can save 20 searches of up to 100 characters each.
+
+Approval records one notification per matching buyer and listing. The seller is excluded. Overlapping searches and later approvals preserve the original notification and its read state. Saving a search does not send historical matches. Buyers who opt in before Approval also receive email through the existing worker. Each attempt checks that the notification is unread, the listing is still public and Upcoming or Open, and at least one current search still matches.
+
+Before deploying, [apply the native index and adopt the validators](docs/prisma-8-migration.md#database-management-rehearsal) for the optional user fields and the new notification kind. No backfill or additional scheduled job is needed.
+
 ### Notification email delivery
 
 Configure a [Resend](https://resend.com/docs/api-reference/emails/send-email) API key and a sender on a verified domain using `RESEND_API_KEY` and `EMAIL_FROM`. `NEXTAUTH_URL` supplies the public origin for auction and preference links; use HTTPS in production. Never use a `NEXT_PUBLIC_` variable for the API key. Without this configuration the worker returns `503` and leaves the email queue untouched.
 
 Listing reviews, outbid events, auction starts, ending-soon reminders, auction results, handoff progress updates and completion reminders enter the email queue in the same transaction as the in-app notification. A schedule in `vercel.json` calls `/api/cron/send-notification-emails` every minute, independently of auction finalization. It uses the existing `CRON_SECRET` bearer header, processes up to 20 records within a 40-second work budget, and returns `checked`, `sent`, `skipped`, `retried`, `failed`, and `hasMore`. Typical notification latency is up to a scheduler interval plus provider processing. On other hosts, schedule this endpoint alongside the finalization endpoint. Local development requires an explicit authenticated request to exercise the worker.
 
-Auction start and completion emails are opt-in under **Account → Notifications → Email Preferences**. Other email preferences default to enabled. Watchers who remove a vehicle from their Watchlist stop receiving its start emails. Replaced and cancelled schedules cannot send a pending reminder. The worker checks the relevant preference before every attempt. For outbid emails, the first attempt also skips missing recipients, already-read alerts, closed or expired auctions, and bidders who have regained the lead.
+Saved search, auction start and completion emails are opt-in under **Account → Notifications → Email Preferences**. Other email preferences default to enabled. Watchers who remove a vehicle from their Watchlist stop receiving its start emails. Replaced and cancelled schedules cannot send a pending reminder. The worker checks the relevant preference before every attempt. For outbid emails, the first attempt also skips missing recipients, already-read alerts, closed or expired auctions, and bidders who have regained the lead.
 
 Workers claim records with a two-minute lease. Before contacting Resend, the worker saves an immutable message payload and uses a key such as `outbid/<notification-id>` or `listing-review/<notification-id>` as its [idempotency key](https://resend.com/docs/dashboard/emails/idempotency-keys). Retried requests retain the original recipient and content; a changed recipient address cancels the queued message. Temporary failures retry with exponential delays from one minute to 30 minutes, honoring longer provider retry delays up to an hour, with at most eight claimed attempts. Rate-limit and authorization errors pause the rest of the batch. To stay inside Resend’s 24-hour duplicate-protection window, previously attempted messages stop retrying after 23 hours. A crashed worker can resume using the same request without creating a new event or key.
 
@@ -597,7 +605,8 @@ Authenticated endpoints:
 | `/api/notifications`                    | GET    | Current account's paginated inbox; `view=unread` filters unread records; `cursor=<id>` loads older events; `summary=1` returns only account ID and unread count |
 | `/api/notifications`                    | PATCH  | Mark owned records read using `{ "ids": ["<id>"] }`, or mark older records using `{ "all": true, "before": "<ISO timestamp>" }`                                 |
 | `/api/pusher/auth`                      | POST   | Authorize the signed-in account's `private-user-<id>` channel; accepts Pusher's form-encoded `socket_id` and `channel_name`                                     |
-| `/api/account/notification-preferences` | PATCH  | Save boolean preferences for the current account (`outbidEmailsEnabled`, `endingSoonEmailsEnabled`, `reviewEmailsEnabled`, `auctionStartEmailsEnabled`, `auctionResultEmailsEnabled`, `completionEmailsEnabled`)         |
+| `/api/account/saved-searches`           | PATCH  | Set whether the signed-in buyer saves a search with `{ "search": { "query": "911", "noReserve": false }, "saved": true }` |
+| `/api/account/notification-preferences` | PATCH  | Save boolean preferences for the current account (`outbidEmailsEnabled`, `endingSoonEmailsEnabled`, `reviewEmailsEnabled`, `auctionStartEmailsEnabled`, `auctionResultEmailsEnabled`, `completionEmailsEnabled`, `savedSearchEmailsEnabled`)         |
 
 ### Auction result emails
 

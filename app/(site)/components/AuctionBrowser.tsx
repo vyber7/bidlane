@@ -3,6 +3,8 @@
 import type { PublicListing } from "@/domain/listing/listing-codec";
 import { useCallback, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { FiCheckCircle, FiClock, FiSearch, FiTag, FiZap } from "react-icons/fi";
+import type { SavedSearch } from "@/domain/auction/saved-search";
+import SaveSearch from "./SaveSearch";
 import Listings from "../../components/Listings";
 import AuctionSearchControls from "@/app/components/AuctionSearchControls";
 import useAuctionInventory from "@/app/hooks/useAuctionInventory";
@@ -13,6 +15,7 @@ interface AuctionBrowserProps {
   listings: PublicListing[];
   /** The moment the page was rendered, so server and browser sort "ending soon" alike. Filing never reads it. */
   now: number;
+  savedSearches?: SavedSearch[];
   currentUserId?: string | null;
 }
 
@@ -27,6 +30,7 @@ const AuctionBrowser: React.FC<AuctionBrowserProps> = ({
   listings,
   now,
   currentUserId,
+  savedSearches = [],
 }) => {
   const {
     activeTab,
@@ -178,6 +182,8 @@ const AuctionBrowser: React.FC<AuctionBrowserProps> = ({
           onSortChange={setSort}
         />
       </div>
+
+      <SaveSearch key={currentUserId} query={query} tab={activeTab} signedIn={!!currentUserId} initial={savedSearches} />
 
       <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">
         {announcement}

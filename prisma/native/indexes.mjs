@@ -79,7 +79,14 @@ export const nativeIndexes = {
       name: "Notification_emailStatus_emailLockedUntil_idx",
     },
   ],
-  User: [{ key: { email: 1 }, name: "User_email_key", unique: true }],
+  User: [
+    { key: { email: 1 }, name: "User_email_key", unique: true },
+    {
+      key: { savedSearches: 1 },
+      name: "User_savedSearches_idx",
+      partialFilterExpression: { savedSearches: { $exists: true } },
+    },
+  ],
   EmailVerification: [
     {
       key: { tokenHash: 1 },

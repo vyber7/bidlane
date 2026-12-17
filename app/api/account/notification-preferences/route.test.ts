@@ -21,7 +21,7 @@ describe("email preferences", () => {
     expect(mocks.update).toHaveBeenCalledWith("buyer", { endingSoonEmailsEnabled: false });
     expect((await patch({ endingSoonEmailsEnabled: "false" })).status).toBe(400);
   });
-  it.each(["reviewEmailsEnabled", "auctionResultEmailsEnabled", "completionEmailsEnabled"])("only accepts a boolean for %s", async (key) => {
+  it.each(["reviewEmailsEnabled", "auctionResultEmailsEnabled", "completionEmailsEnabled", "savedSearchEmailsEnabled"])("only accepts a boolean for %s", async (key) => {
     await patch({ [key]: false });
     expect(mocks.update).toHaveBeenCalledWith("buyer", { [key]: false });
     expect((await patch({ [key]: "false" })).status).toBe(400);

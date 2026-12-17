@@ -1,3 +1,4 @@
+import { getNativeRepositories } from "@/server/platform/native-repositories";
 import type { Metadata } from "next";
 import { getReadRepositories } from "@/server/platform/read-repositories";
 import getCurrentUser from "@/server/queries/getCurrentUser";
@@ -22,12 +23,15 @@ async function readHomeInventory() {
     repositories.listings.public(),
     getCurrentUser(),
   ]);
-  const latestBids = await repositories.bids.latestForListings(publicListings);
-  return { publicListings, currentUser, latestBids, now: Date.now() };
+  const [latestBids, savedSearches] = await Promise.all([
+    repositories.bids.latestForListings(publicListings),
+    currentUser ? getNativeRepositories().savedSearches.list(currentUser.id) : [],
+  ]);
+  return { publicListings, currentUser, latestBids, savedSearches, now: Date.now() };
 }
 
 export default async function Home() {
-  const { publicListings, currentUser, latestBids, now } = await readHomeInventory();
+  const { publicListings, currentUser, latestBids, savedSearches, now } = await readHomeInventory();
   const listings = publicListings.map((listing) => toPublicListing(listing, currentUser?.id));
 
   return (
@@ -46,7 +50,7 @@ export default async function Home() {
             Inventory
           </h2>
 
-          <AuctionBrowser listings={listings} now={now} currentUserId={currentUser?.id} />
+          <AuctionBrowser savedSearches={savedSearches} listings={listings} now={now} currentUserId={currentUser?.id} />
         </section>
       </div>
     </div>

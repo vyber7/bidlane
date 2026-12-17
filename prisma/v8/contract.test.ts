@@ -35,7 +35,8 @@ const storedFields = {
     "date?": "emailVerified",
     date: "createdAt updatedAt",
     bool: "outbidEmailsEnabled endingSoonEmailsEnabled",
-    "bool?": "reviewEmailsEnabled auctionResultEmailsEnabled auctionStartEmailsEnabled completionEmailsEnabled",
+    "bool?": "reviewEmailsEnabled auctionResultEmailsEnabled auctionStartEmailsEnabled completionEmailsEnabled savedSearchEmailsEnabled",
+    "json?": "savedSearches",
     "objectId[]":
       "listingsCommentedOnIds watchListIds BidOnListIds seenListIds highestBidsIds",
   },
@@ -109,7 +110,7 @@ const storedFields = {
 } as const;
 const storedEnums = {
   UserRole: ["USER", "ADMIN"],
-  NotificationKind: ["bid", "auction", "comment", "review", "result", "start", "completion"],
+  NotificationKind: ["bid", "auction", "comment", "review", "result", "start", "completion", "search"],
   NotificationTone: ["success", "warning", "neutral"],
   EmailDeliveryStatus: ["PENDING", "SENDING", "SENT", "SKIPPED", "FAILED"],
   ListingReviewStatus: ["PENDING", "APPROVED", "CHANGES_REQUESTED"],
@@ -240,6 +241,12 @@ describe("Prisma 8 storage compatibility", () => {
       name: "User_email_key",
       unique: true,
       keys: [{ field: "email", direction: 1 }],
+    });
+    expect(collections.User.indexes).toContainEqual({
+      kind: "mongo-index",
+      name: "User_savedSearches_idx",
+      partialFilterExpression: { savedSearches: { $exists: true } },
+      keys: [{ field: "savedSearches", direction: 1 }],
     });
     expect(collections.Notification.indexes).toContainEqual({
       kind: "mongo-index",

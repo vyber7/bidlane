@@ -1,3 +1,4 @@
+import { readSavedSearches } from "@/domain/schemas/saved-search";
 import {
   Long,
   ObjectId,
@@ -162,6 +163,8 @@ export function notificationEmailRepository(
                       endingSoonEmailsEnabled: 1,
                       reviewEmailsEnabled: 1,
                       auctionStartEmailsEnabled: 1,
+                      savedSearchEmailsEnabled: 1,
+                      savedSearches: 1,
                       completionEmailsEnabled: 1,
                       auctionResultEmailsEnabled: 1,
                     },
@@ -188,6 +191,7 @@ export function notificationEmailRepository(
         kind: isNotificationKind(document.kind) ? document.kind : null,
         read: date(document.readAt) !== null,
         listingId: document.emailListingId?.toHexString() ?? null,
+        savedSearches: document.kind === "search" ? readSavedSearches(user?.savedSearches) : undefined,
         recipient: user
           ? {
               email: user.email == null ? null : text(user.email),
@@ -195,6 +199,7 @@ export function notificationEmailRepository(
               endingSoonEmailsEnabled: preference(user.endingSoonEmailsEnabled),
               reviewEmailsEnabled: preference(user.reviewEmailsEnabled),
               auctionStartEmailsEnabled: user.auctionStartEmailsEnabled === true,
+              savedSearchEmailsEnabled: user.savedSearchEmailsEnabled === true,
               completionEmailsEnabled: user.completionEmailsEnabled === true,
               auctionResultEmailsEnabled: preference(user.auctionResultEmailsEnabled),
             }

@@ -31,6 +31,12 @@ const settings = {
     label: "Email me about watched auction starts",
     topic: "auction start",
   },
+  savedSearchEmailsEnabled: {
+    title: "Saved Searches",
+    description: "Hear about new listings that match any of your saved searches.",
+    label: "Email me about matching listings",
+    topic: "saved search",
+  },
   completionEmailsEnabled: {
     title: "Completion Reminders",
     description: "Get an email when the other party confirms a step or when your handoff has stalled for 72 hours and you still have steps to confirm.",

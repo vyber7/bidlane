@@ -231,3 +231,28 @@ describe("URL-driven auction browsers", () => {
     expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual([expected]);
   });
 });
+
+describe("saving an inventory search", () => {
+  it("returns a signed-out buyer to the encoded search and tab after signing in", () => {
+    window.history.replaceState(null, "", "/?status=no_reserve&q=R%26D");
+    render(<AuctionBrowser listings={[]} now={+auctionNow} />);
+    const href = screen.getByRole("link", { name: "Sign In to Save Search" }).getAttribute("href")!;
+    expect(new URL(href, window.location.origin).searchParams.get("callbackUrl")).toBe("/?status=no_reserve&q=R%26D#auctions");
+  });
+
+  it("allows saving No Reserve alone and retrying a refused request", async () => {
+    const { api } = await import("@/app/hooks/api-client");
+    const search = { query: "", noReserve: true };
+    const patch = vi.spyOn(api, "patch").mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ data: { searches: [search] } });
+    render(<AuctionBrowser listings={[]} now={+auctionNow} currentUserId="buyer" />);
+    expect(screen.queryByRole("button", { name: "Save Search" })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: /No Reserve/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save Search" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Please try again");
+    fireEvent.click(screen.getByRole("button", { name: "Save Search" }));
+    expect(await screen.findByRole("button", { name: "Remove Search" })).toBeTruthy();
+    expect(patch).toHaveBeenLastCalledWith("/api/account/saved-searches", { search, saved: true });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});

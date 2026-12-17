@@ -1,3 +1,4 @@
+import { savedSearchRepository } from "./saved-searches";
 import type { ClientSession, Db } from "mongodb";
 import { assetRepository } from "./assets";
 import { quotaRepository, type QuotaDocument } from "./quotas";
@@ -21,6 +22,7 @@ export function createNativeRepositories(
     ...authRepositories(database, session),
     ...auctionRepositories(database, session),
     ...engagementRepositories(database, session),
+    savedSearches: savedSearchRepository(database, session),
     notifications: notificationRepository(database, session),
     notificationEmails: notificationEmailRepository(database, session),
     emailVerifications: emailVerificationRepository(database, session),

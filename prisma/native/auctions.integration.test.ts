@@ -1,3 +1,5 @@
+import { setSavedSearch } from "@/server/engagement/saved-searches";
+import { reviewListing } from "@/server/listing/listing-review";
 import {
   afterAll,
   afterEach,
@@ -652,6 +654,67 @@ describe.skipIf(!url)(
         await connection.database.collection("AbuseQuota").countDocuments(),
       ).toBe(0);
       expect(state.trigger).not.toHaveBeenCalled();
+    });
+
+    it("notifies each matching buyer once on Approval, even after another Review", async () => {
+      const listing = await seed({ status: "UPCOMING", reviewStatus: "PENDING" });
+      const admin = { id: new ObjectId().toHexString(), name: "Reviewer", role: "ADMIN" };
+      const review = (revision: number, decision: "APPROVED" | "CHANGES_REQUESTED") =>
+        reviewListing(admin, listing.id, { revision, decision, reason: decision === "APPROVED" ? "" : "Private feedback" });
+      const search = { query: "Porsche", noReserve: false };
+      await setSavedSearch(seller.id, search, true);
+      await setSavedSearch(other.id, { ...search, noReserve: true }, true);
+      await Promise.all([search, { query: "new york", noReserve: false }].map(entry => setSavedSearch(buyer.id, entry, true)));
+      expect(await repositories.savedSearches.list(buyer.id)).toHaveLength(2);
+      await repositories.users.updatePreferences(buyer.id, { savedSearchEmailsEnabled: true });
+      await repositories.users.updatePreferences(seller.id, { reviewEmailsEnabled: false });
+      expect(await review(0, "CHANGES_REQUESTED")).toMatchObject({ ok: true });
+      expect(await repositories.notifications.count(buyer.id)).toBe(0);
+      expect(await review(1, "APPROVED")).toMatchObject({ ok: true });
+      const matches = await repositories.notifications.list(buyer.id, true, null);
+      expect(matches).toEqual([expect.objectContaining({ kind: "search", href: `/listing/${listing.id}` })]);
+      expect(await repositories.notifications.count(other.id)).toBe(0);
+      expect((await repositories.notifications.list(seller.id, true, null)).every(n => n.kind === "review")).toBe(true);
+      const email = installFakeEmail();
+      vi.stubEnv("NEXTAUTH_URL", "https://bidlane.example");
+      try {
+        expect(await sendNotificationEmails()).toMatchObject({ sent: 1 });
+        expect(email.sent[0].message).toMatchObject({ to: [buyer.email], subject: "New saved search match — 2020 Porsche 911" });
+        await repositories.notifications.markRead(buyer.id, { ids: [matches[0].id] }, new Date());
+        await review(2, "CHANGES_REQUESTED");
+        expect(await review(3, "APPROVED")).toMatchObject({ ok: true });
+        expect(await repositories.notifications.count(buyer.id)).toBe(1);
+        expect(await repositories.notifications.unreadCount(buyer.id)).toBe(0);
+        expect(await sendNotificationEmails()).toMatchObject({ sent: 0 });
+      } finally {
+        email.uninstall();
+      }
+    });
+
+    it("keeps No Reserve matches in the inbox but skips email after the last matching search is removed", async () => {
+      const listing = await seed({ status: "UPCOMING", reviewStatus: "PENDING", reservePrice: null });
+      const admin = { id: new ObjectId().toHexString(), name: "Reviewer", role: "ADMIN" };
+      const search = { query: "", noReserve: true };
+      await setSavedSearch(buyer.id, search, true);
+      await setSavedSearch(other.id, search, true);
+      await repositories.users.updatePreferences(buyer.id, { savedSearchEmailsEnabled: true });
+      await repositories.users.updatePreferences(seller.id, { reviewEmailsEnabled: false });
+      expect(await reviewListing(admin, listing.id, { revision: 0, decision: "APPROVED", reason: "" })).toMatchObject({ ok: true });
+      expect(await setSavedSearch(buyer.id, search, false)).toEqual({ ok: true, searches: [] });
+      expect(await repositories.savedSearches.list(buyer.id)).toEqual([]);
+      expect(await repositories.savedSearches.list(other.id)).toEqual([search]);
+      const email = installFakeEmail();
+      vi.stubEnv("NEXTAUTH_URL", "https://bidlane.example");
+      try {
+        expect(await sendNotificationEmails()).toMatchObject({ sent: 0 });
+        expect(email.attempted).toEqual([]);
+        const matches = await connection.database.collection("Notification").find({ kind: "search" }).toArray();
+        expect(matches).toHaveLength(2);
+        expect(matches.find(n => n.userId.toHexString() === buyer.id)).toMatchObject({ emailStatus: "SKIPPED", emailLastError: "alert_no_longer_relevant" });
+        expect(matches.find(n => n.userId.toHexString() === other.id)).toMatchObject({ emailStatus: null });
+      } finally {
+        email.uninstall();
+      }
     });
 
     it("reminds watchers once in the final hour before opening and suppresses stale and unwanted emails", async () => {

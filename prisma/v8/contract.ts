@@ -30,6 +30,7 @@ const NotificationKind = enumType(
   member("result", "result"),
   member("start", "start"),
   member("completion", "completion"),
+  member("search", "search"),
 );
 
 const NotificationTone = enumType(
@@ -106,6 +107,8 @@ const User = model("User", {
     reviewEmailsEnabled: field.scalar(type.Bool()).optional(),
     auctionStartEmailsEnabled: field.scalar(type.Bool()).optional(),
     auctionResultEmailsEnabled: field.scalar(type.Bool()).optional(),
+    savedSearches: field.scalar(type.Json()).optional(),
+    savedSearchEmailsEnabled: field.scalar(type.Bool()).optional(),
     completionEmailsEnabled: field.scalar(type.Bool()).optional(),
     listingsCommentedOnIds: field.scalar(type.ObjectId()).many(),
     watchListIds: field.scalar(type.ObjectId()).many(),
@@ -123,7 +126,13 @@ const User = model("User", {
     bids: rel.hasMany("Bid", { from: "id", to: "userId" }),
     notifications: rel.hasMany("Notification", { from: "id", to: "userId" }),
   },
-  indexes: [index({ email: 1 }, { name: "User_email_key", unique: true })],
+  indexes: [
+    index({ email: 1 }, { name: "User_email_key", unique: true }),
+    index({ savedSearches: 1 }, {
+      name: "User_savedSearches_idx",
+      partialFilterExpression: { savedSearches: { $exists: true } },
+    }),
+  ],
 });
 
 const Notification = model("Notification", {

@@ -1,3 +1,4 @@
+import { cleanQuery, searchableText, type SavedSearch } from "./saved-search";
 import type { PublicListing } from "@/domain/listing/listing-codec";
 import { auctionGroup, auctionPhase, auctionPrice, type AuctionGroup } from "./auction-lifecycle";
 
@@ -58,6 +59,14 @@ export function updateInventoryParams(params: URLSearchParams, updates: Partial<
 
 export function inventoryHref(status: InventoryTab) {
   const params = updateInventoryParams(new URLSearchParams(), { status });
+  return `/?${params}#auctions`;
+}
+
+// A new match first appears under Coming Soon. Sort and pagination are transient.
+export function savedSearchHref({ query, noReserve }: SavedSearch) {
+  const params = updateInventoryParams(new URLSearchParams(), {
+    q: query, status: noReserve ? "NO_RESERVE" : "UPCOMING",
+  });
   return `/?${params}#auctions`;
 }
 
@@ -142,11 +151,10 @@ function endingSoonKey(listing: PublicListing, now: number): [number, number] {
 
 /** The Listings under a tab that match a search, in their given order. Needs no clock. */
 export function filterAuctions(listings: readonly PublicListing[], filters: Pick<InventoryFilters, "q" | "status">) {
-  const query = filters.q.trim().toLowerCase();
+  const query = cleanQuery(filters.q).toLowerCase();
   return listings.filter((listing) => {
     if (!matchesTab(listing, filters.status)) return false;
-    return !query || [listing.year, listing.make, listing.model, listing.location, listing.description]
-      .join(" ").toLowerCase().includes(query);
+    return !query || searchableText(listing).includes(query);
   });
 }
 

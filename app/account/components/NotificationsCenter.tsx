@@ -15,6 +15,7 @@ import {
   FiClipboard,
   FiLoader,
   FiMessageSquare,
+  FiSearch,
   FiTrendingUp,
 } from "react-icons/fi";
 import type { AccountNotification, NotificationFeed } from "@/domain/types/account";
@@ -284,7 +285,9 @@ const NotificationRow = ({
   onRead: (trigger?: HTMLButtonElement) => void;
 }) => {
   const icon =
-    notification.kind === "comment" ? (
+    notification.kind === "search" ? (
+      <FiSearch />
+    ) : notification.kind === "comment" ? (
       <FiMessageSquare />
     ) : notification.kind === "bid" ? (
       <FiTrendingUp />

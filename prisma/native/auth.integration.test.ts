@@ -180,6 +180,7 @@ describe.skipIf(!url)(
         endingSoonEmailsEnabled: true,
         reviewEmailsEnabled: true,
         auctionStartEmailsEnabled: false,
+        savedSearchEmailsEnabled: false,
         completionEmailsEnabled: false,
         auctionResultEmailsEnabled: true,
         listingsCommentedOnIds: [],
@@ -468,6 +469,7 @@ describe.skipIf(!url)(
         endingSoonEmailsEnabled: true,
         reviewEmailsEnabled: true,
         auctionStartEmailsEnabled: false,
+        savedSearchEmailsEnabled: false,
         completionEmailsEnabled: false,
         auctionResultEmailsEnabled: true,
       });

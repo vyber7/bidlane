@@ -48,6 +48,7 @@ const write = (signIn: SignInPolicy, body: unknown, headers?: Record<string, str
 
 /** Every API route handler built with the route adapter. A new route must be added here. */
 const endpoints: Record<string, Endpoint> = {
+  "PATCH account/saved-searches": { ...write("user", { search: { query: "911", noReserve: false }, saved: true }), private: true },
   "PATCH account/notification-preferences": write("user", { outbidEmailsEnabled: true }),
   "PATCH account/profile": write("user", { name: "Driver", image: "" }),
   "POST account/verify-email": { ...read("user"), private: true },
