@@ -52,6 +52,17 @@ const EmailDeliveryStatus = enumType(
   member("FAILED", "FAILED"),
 );
 
+const HandoffFailureCategory = enumType(
+  "HandoffFailureCategory",
+  mongoString,
+  member("buyerNonpayment", "buyerNonpayment"),
+  member("sellerRefusal", "sellerRefusal"),
+  member("vehicleMisrepresentation", "vehicleMisrepresentation"),
+  member("paymentReversal", "paymentReversal"),
+  member("mutualWithdrawal", "mutualWithdrawal"),
+  member("other", "other"),
+);
+
 const ListingReviewStatus = enumType(
   "ListingReviewStatus",
   mongoString,
@@ -220,6 +231,8 @@ const Listing = model("Listing", {
     endingSoonReminderAt: field.scalar(type.DateTime()).optional(),
     status: field.scalar(type.String()),
     result: field.scalar(type.String()).optional(),
+    handoffFailedAt: field.scalar(type.DateTime()).optional(),
+    handoffFailureCategory: field.namedType(HandoffFailureCategory).optional(),
     completionReminderDueAt: field.scalar(type.DateTime()).optional(),
     completionReminderClaimedFor: field.scalar(type.DateTime()).optional(),
     paymentBuyerConfirmedAt: field.scalar(type.DateTime()).optional(),
@@ -433,6 +446,7 @@ export const contract = defineContract({
     NotificationTone,
     EmailDeliveryStatus,
     ListingReviewStatus,
+    HandoffFailureCategory,
   },
   models: {
     Account,

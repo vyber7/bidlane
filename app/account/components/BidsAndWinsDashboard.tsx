@@ -188,7 +188,7 @@ const BidRow = ({ bid, tab }: { bid: Row; tab: Tab }) => {
               href={bid.completionHref ?? `/listing/${auction.id}`}
               className="inline-flex items-center gap-1 text-sm font-bold text-gray-900 hover:underline"
             >
-              {bid.completionHref ? "Complete Transaction" : "View Auction"} <FiArrowUpRight aria-hidden="true" />
+              {bid.completionHref ? "View Handoff" : "View Auction"} <FiArrowUpRight aria-hidden="true" />
             </Link>
           </div>
         </div>

@@ -57,13 +57,13 @@ const storedFields = {
     string: "make model location description status",
     "string[]": "images",
     "string?":
-      "transmission drivetrain titleStatus serviceHistory modifications vin knownFlaws coverImage result reviewStatus reviewNote lastCorrectionKey lastCorrectionDigest scheduleId",
+      "transmission drivetrain titleStatus serviceHistory modifications vin knownFlaws coverImage result handoffFailureCategory reviewStatus reviewNote lastCorrectionKey lastCorrectionDigest scheduleId",
     "json?": "vehicleRecords",
     "int64Number?":
       "reservePrice reviewRevision startingBid currentBid bidIncrement lastCorrectionRevision",
     date: "createdAt",
     "date?":
-      "lastCommentAt updatedAt auctionStartsAt auctionEndsAt startingSoonReminderAt endingSoonReminderAt completionReminderDueAt completionReminderClaimedFor paymentBuyerConfirmedAt paymentSellerConfirmedAt paperworkBuyerConfirmedAt paperworkSellerConfirmedAt pickupBuyerConfirmedAt pickupSellerConfirmedAt",
+      "lastCommentAt updatedAt auctionStartsAt auctionEndsAt startingSoonReminderAt endingSoonReminderAt handoffFailedAt completionReminderDueAt completionReminderClaimedFor paymentBuyerConfirmedAt paymentSellerConfirmedAt paperworkBuyerConfirmedAt paperworkSellerConfirmedAt pickupBuyerConfirmedAt pickupSellerConfirmedAt",
     bool: "isFeatured",
     "objectId[]": "biddersIds seenIds watchersIds commentsIds commenterIds",
     "objectId?": "highestBidderId",
@@ -114,6 +114,7 @@ const storedEnums = {
   NotificationTone: ["success", "warning", "neutral"],
   EmailDeliveryStatus: ["PENDING", "SENDING", "SENT", "SKIPPED", "FAILED"],
   ListingReviewStatus: ["PENDING", "APPROVED", "CHANGES_REQUESTED"],
+  HandoffFailureCategory: ["buyerNonpayment", "sellerRefusal", "vehicleMisrepresentation", "paymentReversal", "mutualWithdrawal", "other"],
 } as const;
 
 describe("Prisma 8 storage compatibility", () => {
@@ -189,7 +190,7 @@ describe("Prisma 8 storage compatibility", () => {
     });
   }
 
-  it("preserves enum storage values for roles, Review states, and notifications", () => {
+  it("preserves enum storage values for roles, Review states, notifications and Failure categories", () => {
     const enums = contract.domain.namespaces.__unbound__.enum;
     expect(Object.keys(enums).sort()).toEqual(Object.keys(storedEnums).sort());
     for (const [name, values] of Object.entries(storedEnums)) {

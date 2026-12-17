@@ -68,7 +68,7 @@ import { installFakeEmail } from "@/server/email/testing";
 import { EmailProviderError } from "@/server/email/email";
 import { listingCapabilities } from "@/domain/listing/listing-capabilities";
 import { isPublicListing } from "@/domain/listing/listing-review-rules";
-import { reviewStatuses } from "@/domain/listing/listing-codec";
+import { decodeListing, reviewStatuses } from "@/domain/listing/listing-codec";
 import { listingPredicates } from "./listing-guards";
 import * as provider from "@/server/platform/native-repositories";
 
@@ -333,13 +333,18 @@ describe.skipIf(!url)(
       );
     });
 
+    const relistingCases = [
+      { source: "an Unsold Result", result: "RESERVE_NOT_MET" },
+      { source: "a Failed handoff", result: "SOLD" },
+    ] as const;
     const openRelisting = (id: string, actor: AuthUser | null = seller) =>
       asUser(actor, () => relist(request({}), context(id)));
 
-    it("opens one private Draft, preserves edits on retry and submits a fresh Listing for Review", async () => {
+    it.each(relistingCases)("opens one private Draft from $source, preserves edits on retry and submits a fresh Listing for Review", async ({ result }) => {
       const { id } = await repositories.listingAuthoring.create(seller.id, validated(), new Date());
       const listings = connection.database.collection("Listing");
       const original = { _id: new ObjectId(id) };
+      const amount = Long.fromNumber(result === "SOLD" ? 12000 : 9000);
       const cover = image.replace("car.jpg", "cover.jpg");
       const receipt = image.replace("car.jpg", "service.pdf");
       for (const [url, kind, format] of [[cover, "PHOTO", "jpg"], [receipt, "RECORD", "pdf"]] as const) {
@@ -347,15 +352,21 @@ describe.skipIf(!url)(
       }
       const records = [{ label: "Service", url: receipt }];
       await listings.updateOne(original, { $set: {
-        status: "ENDED", result: "RESERVE_NOT_MET", reviewStatus: "APPROVED", reviewRevision: Long.ONE,
-        currentBid: Long.fromNumber(9000), reservePrice: Long.fromNumber(10000), highestBidderId: new ObjectId(other.id),
+        status: "ENDED", result, reviewStatus: "APPROVED", reviewRevision: Long.ONE,
+        ...(result === "SOLD" && {
+          handoffFailedAt: new Date(), handoffFailureCategory: "paymentReversal",
+          paymentBuyerConfirmedAt: new Date(), paymentSellerConfirmedAt: new Date(),
+        }),
+        currentBid: amount, reservePrice: Long.fromNumber(10000), highestBidderId: new ObjectId(other.id),
         images: [image, cover], coverImage: cover, vehicleRecords: records, vin: "TEST-123",
         watchersIds: [new ObjectId(other.id)], biddersIds: [new ObjectId(other.id)],
       } });
       const before = await listings.findOne(original);
-      const bid = { listingId: original._id, userId: new ObjectId(other.id), amount: Long.fromNumber(9000) };
+      const bid = { listingId: original._id, userId: new ObjectId(other.id), amount };
       await connection.database.collection("Bid").insertOne(bid);
 
+      expect(await repositories.drafts.list(seller.id)).toEqual([]);
+      for (const actor of [other, admin]) expect((await openRelisting(id, actor)).status).toBe(404);
       const responses = await Promise.all([openRelisting(id), openRelisting(id)]);
       expect(responses.map(({ status }) => status)).toEqual([200, 200]);
       const [{ draftId, mediaSkipped }, retry] = await Promise.all(responses.map((response) => response.json()));
@@ -378,23 +389,31 @@ describe.skipIf(!url)(
       if (!submission.ok) throw new Error(submission.reason);
       const newId = submission.listingId;
       expect(newId).not.toBe(id);
-      expect(await listings.findOne({ _id: new ObjectId(newId) })).toMatchObject({
+      expect(decodeListing((await listings.findOne({ _id: new ObjectId(newId) }))!)).toMatchObject({
         status: "UPCOMING", reviewStatus: "PENDING", reviewRevision: 0, reviewNote: null,
         reservePrice: null, miles: 1500, images: [cover, image], coverImage: cover, vehicleRecords: records,
         result: null, currentBid: null, highestBidderId: null, startingBid: null, bidIncrement: null,
         auctionStartsAt: null, auctionEndsAt: null, watchersIds: [], biddersIds: [], commentsIds: [],
+        handoffFailedAt: null, handoffFailureCategory: null,
+        paymentBuyerConfirmedAt: null, paymentSellerConfirmedAt: null,
+        paperworkBuyerConfirmedAt: null, paperworkSellerConfirmedAt: null,
+        pickupBuyerConfirmedAt: null, pickupSellerConfirmedAt: null,
       });
       expect(await (await openRelisting(id)).json()).toMatchObject({ draftId, publishedListingId: newId });
       expect(await repositories.drafts.list(seller.id)).toEqual([]);
       expect(await listings.findOne(original)).toEqual(before);
-      expect(await connection.database.collection("Bid").find().toArray()).toEqual([{ ...bid, amount: 9000 }]);
+      expect(await connection.database.collection("Bid").find().toArray()).toEqual([{ ...bid, amount: amount.toNumber() }]);
       expect((await decide(newId)).status).toBe(200);
     });
 
-    it("allows a fresh attempt after deletion and skips unregistered media on a no-bid Auction", async () => {
+    it.each(relistingCases)("allows a fresh attempt after deletion and skips unregistered media for $source", async ({ result }) => {
       const { id } = await repositories.listingAuthoring.create(seller.id, validated(), new Date());
       await connection.database.collection("Listing").updateOne({ _id: new ObjectId(id) }, { $set: {
-        status: "ENDED", result: "RESERVE_NOT_MET", images: [image, image.replace("car", "legacy")],
+        status: "ENDED", result, images: [image, image.replace("car", "legacy")],
+        ...(result === "SOLD" && {
+          highestBidderId: new ObjectId(other.id), currentBid: Long.fromNumber(12000),
+          handoffFailedAt: new Date(), handoffFailureCategory: "paymentReversal",
+        }),
         vehicleRecords: [{ label: "Wrong purpose", url: image }],
       } });
       const { draftId, mediaSkipped } = await (await openRelisting(id)).json();
@@ -407,7 +426,24 @@ describe.skipIf(!url)(
       expect(await repositories.drafts.list(seller.id)).toHaveLength(1);
     });
 
-    it("only accepts the owner of a finalized Unsold Auction and takes no client vehicle data", async () => {
+    it("keeps a Sold Auction ineligible with an open or resolved Problem report alone", async () => {
+      const { id } = await repositories.listingAuthoring.create(seller.id, validated(), new Date());
+      await connection.database.collection("Listing").updateOne({ _id: new ObjectId(id) }, { $set: {
+        status: "ENDED", result: "SOLD", highestBidderId: new ObjectId(other.id), currentBid: Long.fromNumber(12000),
+      } });
+      const reports = repositories.problemReports;
+      expect(await reports.submit(id, seller.id, {
+        number: 1, category: "unpaid", description: "Payment missing.",
+      }, new Date())).toMatchObject({ status: "open" });
+      expect((await openRelisting(id)).status).toBe(404);
+      expect(await reports.act(admin.id, {
+        id: `${id}:${seller.id}:1`, revision: 0, action: "resolve", resolution: "Payment received.",
+      }, new Date())).toMatchObject({ listingId: id });
+      expect((await openRelisting(id)).status).toBe(404);
+      expect(await repositories.drafts.list(seller.id)).toEqual([]);
+    });
+
+    it("only accepts the owner of an eligible Auction and takes no client vehicle data", async () => {
       const { id } = await repositories.listingAuthoring.create(seller.id, validated(), new Date());
       expect((await openRelisting(id, null)).status).toBe(401);
       expect((await openRelisting("bad")).status).toBe(400);

@@ -18,10 +18,13 @@ export type Capability<Reason extends CapabilityRefusal = CapabilityRefusal> =
   | { allowed: true }
   | { allowed: false; reason: Reason };
 
-/** The viewer's part in a Sold Auction, and whether they have a checklist to complete. */
-export type TransactionAccess =
-  | { role: "buyer"; canComplete: true }
-  | { role: "seller"; canComplete: boolean };
+/** A seller without a distinct buyer can see the Result but has no Handoff. */
+export type TransactionAccess = {
+  role: "buyer" | "seller";
+  canRead: boolean;
+  canReport: boolean;
+  canComplete: boolean;
+};
 
 export interface ListingCapabilities {
   /** Start the Auction. */
@@ -34,12 +37,12 @@ export interface ListingCapabilities {
   view: boolean;
   /** See the Listing's Review state on the listing page. */
   seeReviewStatus: boolean;
-  completeTransaction: TransactionAccess | null;
+  transactionAccess: TransactionAccess | null;
   group: AuctionGroup;
 }
 
-export type CapabilityListing = Pick<DecodedListing,
-  "userId" | "status" | "result" | "reviewStatus" | "highestBidderId" |
+export type CapabilityListing = TransactionListing & Pick<DecodedListing,
+  "reviewStatus" |
   "scheduleId" | "auctionStartsAt" | "auctionEndsAt" | "startingBid" | "currentBid" | "bidIncrement"
 >;
 
@@ -62,7 +65,7 @@ export function listingCapabilities(listing: CapabilityListing, viewer: Viewer, 
     review: !admin ? refused("not-admin") : !upcoming ? refused("not-upcoming") : allowed,
     view: canViewListing(listing, viewer),
     seeReviewStatus: upcoming && (seller || admin),
-    completeTransaction: transactionAccess(listing, viewer?.id),
+    transactionAccess: transactionAccess(listing, viewer?.id),
     group: auctionGroup(listing),
   };
 }
@@ -76,21 +79,22 @@ export function canViewListing(listing: Pick<DecodedListing, "userId" | "status"
   return isPublicListing(listing) || Boolean(viewer && (viewer.id === listing.userId || viewer.role === "ADMIN"));
 }
 
-type TransactionListing = Pick<DecodedListing, "userId" | "status" | "result" | "highestBidderId">;
+type TransactionListing = Pick<DecodedListing, "userId" | "status" | "result" | "highestBidderId"> &
+  Partial<Pick<DecodedListing, "handoffFailedAt">>;
 
-/** Both no bids and a missed Reserve must have a recorded Unsold Result. */
-export function canRelist(listing: Pick<DecodedListing, "userId" | "status" | "result">, viewerId?: string | null) {
-  return viewerId === listing.userId && listing.status === "ENDED" && listing.result === "RESERVE_NOT_MET";
+/** Only the original seller may Relist after an Unsold Result or a Failed handoff. */
+export function canRelist(listing: TransactionListing, viewerId?: string | null) {
+  if (viewerId !== listing.userId || listing.status !== "ENDED") return false;
+  return listing.result === "RESERVE_NOT_MET" ||
+    Boolean(listing.handoffFailedAt && transactionAccess(listing, viewerId)?.canRead);
 }
 
-/**
- * Who may complete the transaction on a Sold Auction: its buyer, and its seller
- * when there is a buyer who is not the seller. Narrower than
- * listingCapabilities for callers that only hold a sold record.
- */
+/** Failure freezes progress while leaving the shared history and reporting available. */
 export function transactionAccess(listing: TransactionListing, viewerId: string | null | undefined): TransactionAccess | null {
   if (!viewerId || listing.status !== soldAuction.status || listing.result !== soldAuction.result) return null;
   const buyerId = listing.highestBidderId !== listing.userId ? listing.highestBidderId : null;
-  if (viewerId === listing.userId) return { role: "seller", canComplete: Boolean(buyerId) };
-  return viewerId === buyerId ? { role: "buyer", canComplete: true } : null;
+  const role = viewerId === listing.userId ? "seller" : viewerId === buyerId ? "buyer" : null;
+  if (!role) return null;
+  const participant = Boolean(buyerId);
+  return { role, canRead: participant, canReport: participant, canComplete: participant && !listing.handoffFailedAt };
 }

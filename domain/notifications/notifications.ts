@@ -45,6 +45,18 @@ export function resolutionNotification(
   };
 }
 
+// In-app only. Both participants see the same Handoff details.
+export function handoffFailureNotification(
+  userId: string, listingId: string, vehicle: string, createdAt: Date,
+): NotificationDraft {
+  return {
+    userId, createdAt, kind: "completion", eventKey: `handoff-failed:${listingId}`,
+    title: "Failed handoff",
+    message: `The handoff for the ${vehicle} has permanently ended. The checklist is now read-only.`,
+    href: transactionHref(listingId), actionLabel: "View Handoff", tone: "neutral",
+  };
+}
+
 // The same decision can recur after a Correction. Only its own revision may be emailed.
 const reviewEventKey = (id: string, revision: number, decision: ReviewDecision) =>
   `listing-review:${id}:${revision}:${decision}`;
@@ -127,7 +139,7 @@ export function auctionResultNotifications(
 ): NotificationDraft[] {
   const sold = result === "SOLD";
   const transaction = { ...listing, status: soldAuction.status, result };
-  const sellerCanComplete = transactionAccess(transaction, listing.userId)?.canComplete;
+  const sellerCanRead = transactionAccess(transaction, listing.userId)?.canRead;
   const completionHref = transactionHref(listing.id);
   const base = {
     eventKey: resultEventKey(listing.id),
@@ -140,12 +152,12 @@ export function auctionResultNotifications(
       ...emailedAs("result", listing),
       userId: listing.userId,
       title: sold ? "Your vehicle sold" : "Your auction ended",
-      message: sellerCanComplete
+      message: sellerCanRead
         ? `The ${listingTitle(listing)} has sold. Contact the buyer to arrange the next steps.`
         : sold ? `The ${listingTitle(listing)} has sold.`
         : `The auction for your ${listingTitle(listing)} closed without a sale.`,
-      href: sellerCanComplete ? completionHref : base.href,
-      actionLabel: sellerCanComplete ? "Contact buyer" : "View result",
+      href: sellerCanRead ? completionHref : base.href,
+      actionLabel: sellerCanRead ? "Contact buyer" : "View result",
       tone: sold ? "success" : "neutral",
     },
   ];
@@ -311,6 +323,7 @@ export const emailedListingFields = [
   "currentBid",
   "bidIncrement",
   "highestBidderId",
+  "handoffFailedAt",
   "completionReminderClaimedFor",
   ...Object.values(completionFields).flatMap(roles => Object.values(roles)),
 ] as const satisfies readonly ListingField[];
@@ -470,10 +483,10 @@ const resultEmail = {
       message: access.canComplete
         ? `${result} Contact the ${contact} to arrange payment, paperwork, and pickup.`
         : result,
-      href: access.canComplete
+      href: access.canRead
         ? `/signin?callbackUrl=${encodeURIComponent(transactionHref(listing.id))}`
         : listingHref,
-      actionLabel: access.canComplete ? (won ? "Contact Seller" : "Contact Buyer") : "View Result",
+      actionLabel: access.canComplete ? (won ? "Contact Seller" : "Contact Buyer") : access.canRead ? "View Handoff" : "View Result",
       reason: won ? "you won this auction" : "you listed this vehicle",
     });
   },

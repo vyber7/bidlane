@@ -9,8 +9,8 @@ export function buildShipments(
   return soldListings.flatMap((listing) => {
     const access = transactionAccess(listing, userId);
     if (!access) return [];
-    const { role, canComplete } = access;
-    const contact = role === "buyer" ? listing.user : canComplete ? listing.highestBidder : null;
+    const { role, canRead } = access;
+    const contact = role === "buyer" ? listing.user : canRead ? listing.highestBidder : null;
 
     return {
       id: listing.id,
@@ -24,7 +24,8 @@ export function buildShipments(
       role,
       contactName: contact?.name?.split(" ")[0] ?? (role === "seller" ? "the buyer" : "the seller"),
       contactEmail: contact?.email ?? null,
-      completion: canComplete ? transactionCompletion(listing) : null,
+      failed: canRead && Boolean(listing.handoffFailedAt),
+      completion: canRead ? transactionCompletion(listing) : null,
     };
   });
 }

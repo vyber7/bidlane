@@ -5,7 +5,7 @@ import { decodeListing, toPublicListing, type PublicListing, type SellerListing 
 
 const mocks = vi.hoisted(() => ({ find: vi.fn(), snapshot: vi.fn(), latestBids: vi.fn(), watchlist: vi.fn(), user: vi.fn(), drafts: vi.fn(), browser: vi.fn(), featured: vi.fn(), dashboard: vi.fn() }));
 vi.mock("@/server/platform/native-repositories", () => ({
-  getNativeRepositories: () => ({ savedSearches: { list: async () => [] }, drafts: { list: mocks.drafts }, engagement: { watchlist: mocks.watchlist } }),
+  getNativeRepositories: () => ({ savedSearches: { list: async () => [] }, drafts: { list: mocks.drafts, relistings: async () => new Map() }, engagement: { watchlist: mocks.watchlist } }),
   withNativeTransaction: () => { throw new Error("Unexpected native transaction in this test"); },
 }));
 vi.mock("@/server/platform/read-repositories", () => ({ getReadRepositories: () => ({
@@ -25,7 +25,7 @@ import AccountListings from "@/app/account/listings/page";
 import { getListingPageView } from "@/server/queries/listing-page-view";
 import getSoldAuctions from "@/server/queries/getSoldAuctions";
 
-const privateKeys = ["reservePrice", "watchersIds", "seenIds", "biddersIds", "commenterIds", "commentsIds", "reviewNote", "reviewStatus", "reviewRevision", "endingSoonReminderAt", "futureSecret"];
+const privateKeys = ["handoffFailedAt", "handoffFailureCategory", "relisting", "reservePrice", "watchersIds", "seenIds", "biddersIds", "commenterIds", "commentsIds", "reviewNote", "reviewStatus", "reviewRevision", "endingSoonReminderAt", "futureSecret"];
 const record = (userId = "seller") => ({ ...makeListing({ userId, status: "UPCOMING", reviewStatus: "APPROVED", reservePrice: 98765, watchersIds: ["buyer", "other-watcher"], seenIds: ["private-viewer"], reviewNote: "Private feedback" }), futureSecret: "secret" });
 const expectPublic = (listing: PublicListing) => {
   for (const field of privateKeys) expect(listing).not.toHaveProperty(field);
@@ -72,6 +72,19 @@ describe("server-to-client listing boundaries", () => {
     expect(records).toHaveLength(1);
     expectPublic(records[0]);
     expect(records[0].isWatching).toBe(false);
+  });
+
+  it("offers Relisting only on eligible My Vehicles rows without passing the failure details", async () => {
+    mocks.user.mockResolvedValue({ id: "seller" });
+    const sold = { ...record(), status: "ENDED", result: "SOLD", highestBidderId: "buyer" };
+    const failed = { ...sold, id: "failed", handoffFailedAt: new Date(), handoffFailureCategory: "paymentReversal" };
+    mocks.find.mockResolvedValueOnce([sold, failed]);
+    renderToStaticMarkup(await AccountListings());
+    const { uploaded } = mocks.dashboard.mock.calls[0][0];
+    expect(uploaded[0].relisting).toBeUndefined();
+    expect(uploaded[1]).toMatchObject({ result: "SOLD", relisting: null });
+    expect(uploaded[1]).not.toHaveProperty("handoffFailedAt");
+    expect(uploaded[1]).not.toHaveProperty("handoffFailureCategory");
   });
 
   it("limits watched listings to public fields and uploaded listings to authorized management fields", async () => {

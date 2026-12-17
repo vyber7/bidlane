@@ -104,6 +104,21 @@ async function smoke(database, mongoClient) {
   return reads;
 }
 
+// Prisma keeps one contract marker per space here. Signing an already adopted
+// database re-signs that marker, so its contents may change; nothing else may.
+const markerLedger = "_prisma_migrations";
+
+/** Adoption may only widen managed validators and sign the marker: data, indexes and native options stay as they were. */
+export function assertAdoptionPreserved(before, after) {
+  for (const [name, entry] of Object.entries(before)) {
+    const adopted = after[name];
+    if (!adopted) throw new Error(`Adoption removed ${name}`);
+    same(adopted.indexes, entry.indexes);
+    if (name !== markerLedger) same(adopted.hash, entry.hash);
+    if (!managedNames.includes(name)) same(adopted.options, entry.options);
+  }
+}
+
 export async function rehearseDatabaseCopy({ sourceUrl, localUrl, backupRoot = join(homedir(), ".local/state/bidlane/backups"), dumpBinary = "mongodump", restoreBinary = "mongorestore" }) {
   const targetUrl = copyRehearsalUrl(localUrl);
   const source = createMongoConnection(sourceUrl), target = createMongoConnection(targetUrl);
@@ -150,10 +165,7 @@ export async function rehearseDatabaseCopy({ sourceUrl, localUrl, backupRoot = j
     phase = "adoption";
     const adoption = await manageDatabase("apply", target.database, targetUrl); same(adoption.applied, true);
     const adopted = await snapshotDatabase(target.database, target.mongoClient);
-    for (const [name, entry] of Object.entries(repaired)) {
-      same(adopted[name].hash, entry.hash); same(adopted[name].indexes, entry.indexes);
-      if (!managedNames.includes(name)) same(adopted[name].options, entry.options);
-    }
+    assertAdoptionPreserved(repaired, adopted);
     const repeated = await manageDatabase("plan", target.database, targetUrl); same(repeated.ready, true); same(repeated.operations, []);
     phase = "smoke";
     const reads = await smoke(target.database, target.mongoClient);

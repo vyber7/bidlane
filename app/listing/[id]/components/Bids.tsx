@@ -10,14 +10,13 @@ import {
 } from "@/domain/utils/format";
 import { useAuctionView } from "@/app/context/AuctionContext";
 import BidForm from "./BidForm";
-import { canRelist } from "@/domain/listing/listing-capabilities";
 import type { Relisting } from "@/domain/schemas/listing-draft";
 import RelistVehicle from "@/app/components/RelistVehicle";
 
 interface BidsProps {
   sellerName?: string | null;
   emailVerified?: boolean;
-  relisting?: Relisting;
+  relisting?: Relisting | null;
 }
 
 const Bids: React.FC<BidsProps> = ({ sellerName, emailVerified = false, relisting }) => {
@@ -111,7 +110,7 @@ const Bids: React.FC<BidsProps> = ({ sellerName, emailVerified = false, relistin
         display.message && (
           <p className="mt-2 text-sm text-slate-500">{display.message}</p>
         )}
-      {canRelist(listing, viewerId) && (
+      {relisting !== undefined && viewerId === listing.userId && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
           <p className="max-w-md text-sm text-slate-600">
             {relisting?.publishedListingId ? "You’ve submitted this vehicle for another auction."

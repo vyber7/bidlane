@@ -9,7 +9,7 @@ vi.mock("@/server/platform/native-repositories", () => ({
   getNativeRepositories: () => ({ completion: { find: mocks.find } }),
   withNativeTransaction: (operation: (tx: unknown) => unknown) => operation({ completion: { confirm: mocks.confirm }, notifications: { insertOnce: mocks.insert } }),
 }));
-vi.mock("@/server/platform/logger", () => ({ logger: { error: vi.fn() } }));
+vi.mock("@/server/platform/logger", () => ({ logger: { warn: vi.fn(), error: vi.fn() } }));
 import { GET, PATCH } from "./route";
 
 const id = "abcdef0123456789abcdef01";
@@ -83,6 +83,13 @@ describe("private transaction completion API", () => {
     } finally {
       realtime.uninstall();
     }
+  });
+
+  it("rejects a stale confirmation after failure without notifying the counterparty", async () => {
+    mocks.confirm.mockResolvedValue("failed");
+    const response = await PATCH(request(), context());
+    expect(response.status).toBe(409);
+    expect(mocks.insert).not.toHaveBeenCalled();
   });
 
   it("asks the participant to retry after transaction contention", async () => {

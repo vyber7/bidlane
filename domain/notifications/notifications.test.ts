@@ -296,6 +296,14 @@ describe("whether a Notification email is still worth sending", () => {
     }
   });
 
+  it.each([sale, win])("links $userId to a Failed handoff without requesting payment in a delayed Result email", (draft) => {
+    const result = verdict(draft, { ...sold, handoffFailedAt: auctionNow });
+    expect(result.send).toBe(true);
+    if (!result.send) return;
+    expect(result.email.text).toContain(encodeURIComponent(draft.href));
+    expect(result.email.text).not.toMatch(/arrange payment|Contact Buyer|Contact Seller/i);
+  });
+
   it("offers no private handoff when a Sold Auction has no distinct buyer", () => {
     const listing = { ...sold, highestBidderId: sold.userId };
     const drafts = auctionResultNotifications(listing, "SOLD", auctionNow);
@@ -370,6 +378,15 @@ describe("whether a Notification email is still worth sending", () => {
           expect(verdict(attempt, { ...handoff, ...change })).toEqual({ send: false, reason: "alert_no_longer_relevant" });
         }
       }
+    });
+
+    it("preserves confirmation history but drops a Failed handoff reminder even with saved email content", () => {
+      const failed = { ...handoff, handoffFailedAt: auctionNow };
+      const attempt = { ...reminder, recipient: optedIn };
+      const original = verdict(attempt, handoff);
+      if (!original.send) throw new Error("Expected the original reminder");
+      expect(verdict({ ...attempt, savedEmail: original.email }, failed).send).toBe(false);
+      expect(verdict({ ...confirmation, recipient: optedIn }, failed).send).toBe(true);
     });
 
     it("skips withdrawn or replaced confirmations and reminders from a previous stall", () => {

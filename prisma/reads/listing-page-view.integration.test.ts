@@ -123,15 +123,23 @@ describe.skipIf(!url)("the Listing page view", () => {
     return getListingPageView(await store(phase, reviewStatus, overrides), viewers[viewer], now);
   }
 
-  it("keeps the successor of an Unsold Auction private to its seller", async () => {
-    const id = await store("unsold", "APPROVED");
+  it.each(["unsold", "sold"] as const)("keeps Relisting private to the seller for an eligible %s Auction", async (phase) => {
+    const id = await store(phase, "APPROVED", phase === "sold" ? {
+      handoffFailedAt: new Date(now), handoffFailureCategory: "paymentReversal", paymentBuyerConfirmedAt: new Date(now - hour),
+    } : {});
+    expect((await getListingPageView(id, viewers.seller, now))?.relisting).toBeNull();
+    expect((await viewAs("seller", "sold", "APPROVED"))?.relisting).toBeUndefined();
     const draft = new ObjectId();
     await connection.database.collection("ListingDraft").insertOne({
       _id: draft, relistedFromId: new ObjectId(id), userId: new ObjectId(sellerId), deletedAt: null, publishedListingId: null,
     });
     expect((await getListingPageView(id, viewers.seller, now))?.relisting).toEqual({ draftId: draft.toHexString(), publishedListingId: null });
     for (const viewer of [null, viewers.administrator, viewers["winning buyer"]]) {
-      expect((await getListingPageView(id, viewer, now))?.relisting).toBeUndefined();
+      const view = await getListingPageView(id, viewer, now);
+      expect(view?.relisting).toBeUndefined();
+      expect(view?.auction.result).toBe(phases[phase].result);
+      for (const field of ["handoffFailedAt", "handoffFailureCategory", "paymentBuyerConfirmedAt", "relisting"])
+        expect(view?.auction).not.toHaveProperty(field);
     }
   });
 

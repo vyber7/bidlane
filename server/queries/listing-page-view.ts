@@ -38,7 +38,8 @@ export interface ListingPageView {
   review: { label: ReviewLabel; copy: string; note: string | null; reviewHref: string | null } | null;
   /** The one link to the transaction handoff, for a participant who has a checklist to complete. */
   transaction: { role: "buyer" | "seller"; href: string } | null;
-  relisting?: Relisting;
+  /** Absent when ineligible, null when the seller may start a Draft. */
+  relisting?: Relisting | null;
   /** The Listing's Bids, highest first. */
   bids: BidWithAuthor[];
   /** The Listing's comments, newest first. */
@@ -84,7 +85,7 @@ export async function getListingPageView(id: string, viewer: ListingPageViewer, 
     canRelist(listing, viewer?.id) ? getNativeRepositories().drafts.relistings(listing.userId, [listing.id]) : null,
   ]);
   const listed = isPublicListing(listing);
-  const transaction = can.completeTransaction?.canComplete ? can.completeTransaction : null;
+  const transaction = can.transactionAccess?.canRead ? can.transactionAccess : null;
   return {
     listing,
     auction: toPublicListing(listing, viewer?.id),
@@ -103,7 +104,7 @@ export async function getListingPageView(id: string, viewer: ListingPageViewer, 
       reviewHref: viewer?.role === "ADMIN" ? `/admin/listings/${listing.id}` : null,
     } : null,
     transaction: transaction && { role: transaction.role, href: transactionHref(listing.id) },
-    relisting: relistings?.get(listing.id),
+    relisting: relistings ? relistings.get(listing.id) ?? null : undefined,
     bids,
     comments,
     seller,

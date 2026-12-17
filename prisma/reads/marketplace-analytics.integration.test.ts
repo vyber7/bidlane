@@ -71,10 +71,53 @@ describe.skipIf(!url)("marketplace analytics on a local replica set", () => {
     });
   });
 
+  it("counts each Handoff once by Auction end, even after later declarations and reports", async () => {
+    const userId = new ObjectId();
+    const highestBidderId = new ObjectId();
+    const start = new Date("2026-01-02T00:00:00Z");
+    const february = new Date("2026-02-01T00:00:00Z");
+    const sold = { status: "ENDED", result: "SOLD", userId, highestBidderId, auctionEndsAt: start };
+    const categories = ["paymentReversal", "paymentReversal", "buyerNonpayment", "other"];
+    const listings = Array.from({ length: 100 }, (_, i) => ({
+      ...sold, _id: new ObjectId(),
+      ...(i >= 80 && { result: "RESERVE_NOT_MET" }),
+      ...(i < 4 && { handoffFailedAt: i === 0 ? february : start, handoffFailureCategory: categories[i] }),
+      ...(i === 4 && {
+        paymentBuyerConfirmedAt: start, paymentSellerConfirmedAt: start,
+        paperworkBuyerConfirmedAt: start, paperworkSellerConfirmedAt: start,
+        pickupBuyerConfirmedAt: start, pickupSellerConfirmedAt: start,
+      }),
+    }));
+    await connection.database.collection("Listing").insertMany(listings);
+    await auction({ ...sold, auctionEndsAt: new Date(start.getTime() - 1) });
+    await connection.database.collection("ProblemReport").insertMany([
+      { listingId: listings[0]._id, number: 1, status: "resolved", category: "other" },
+      { listingId: listings[0]._id, number: 2, status: "open" },
+      { listingId: listings[5]._id, number: 1, status: "resolved" },
+    ]);
+
+    const marketplace = createReadRepositories(connection).marketplace;
+    const january = await marketplace.analytics(analyticsWindow(30, february));
+    expect(january.auctions).toMatchObject({ ended: 100, sold: 80 });
+    expect(january.handoffs).toHaveLength(4);
+    expect(january.handoffs).toEqual(expect.arrayContaining([
+      { category: null, count: 76 },
+      { category: "paymentReversal", count: 2 },
+      { category: "buyerNonpayment", count: 1 },
+      { category: "other", count: 1 },
+    ]));
+
+    await auction({ ...sold, auctionEndsAt: february, highestBidderId: null });
+    await auction({ ...sold, auctionEndsAt: february, highestBidderId: userId });
+    const next = await marketplace.analytics(analyticsWindow(30, new Date("2026-03-03T00:00:00Z")));
+    expect(next.auctions).toMatchObject({ ended: 2, sold: 2 });
+    expect(next.handoffs).toEqual([]);
+  });
+
   it("reports zeros for a marketplace without Results", async () => {
     expect(await analytics(30)).toEqual({
       auctions: { ended: 0, sold: 0, withBids: 0, bids: 0, distinctBidders: 0, bidderEntries: 0 },
-      drafts: [],
+      drafts: [], handoffs: [],
     });
   });
 

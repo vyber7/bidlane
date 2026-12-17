@@ -109,14 +109,15 @@ const Listing = async (props: Params) => {
         {transaction && (
           <section
             className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-5"
-            aria-label="Complete your transaction"
+            aria-label="Vehicle handoff"
           >
             <h2 className="font-bold text-gray-950">
-              Finish the Handoff Together
+              {listing.handoffFailedAt ? "Handoff History" : "Finish the Handoff Together"}
             </h2>
             <p className="mt-2 text-sm text-gray-700">
-              Track payment, paperwork, and pickup with your{" "}
-              {transaction.role === "seller" ? "buyer" : "seller"}.
+              {listing.handoffFailedAt
+                ? "Review earlier confirmations or report a problem in Purchases & Sales."
+                : `Track payment, paperwork, and pickup with your ${transaction.role === "seller" ? "buyer" : "seller"}.`}
             </p>
             <Link
               href={transaction.href}

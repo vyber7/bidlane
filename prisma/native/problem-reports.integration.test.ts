@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { MongoClient, ObjectId, type Db } from "mongodb";
 import ConnectionString from "mongodb-connection-string-url";
-import { problemReportRepository } from "./problem-reports";
+import { failureDecision, problemReportRepository } from "./problem-reports";
 
 const url = process.env.NATIVE_TEST_DATABASE_URL;
 describe.skipIf(!url)("private problem reports on local MongoDB", () => {
@@ -63,6 +63,33 @@ describe.skipIf(!url)("private problem reports on local MongoDB", () => {
         expect(await reports.act(participant, { action: "review", revision: 0, id: row.id }, now)).toBeNull();
       }
     }
+  });
+
+  it("keeps Failure reasons out of reporter history and permits later reports from either participant", async () => {
+    const id = await sale({ handoffFailedAt: now, handoffFailureCategory: "paymentReversal" });
+    const reportId = `${id}:${buyer}:1`;
+    const { history } = failureDecision({
+      reportId, adminId: new ObjectId(admin), at: now, category: "paymentReversal", explanation: "Private evidence",
+    });
+    await db.collection<{ _id: string } & Record<string, unknown>>("ProblemReport").insertOne({
+      _id: reportId, listingId: new ObjectId(id), reporterId: new ObjectId(buyer), counterpartyId: new ObjectId(seller),
+      ...input, createdAt: now, status: "resolved", resolvedAt: now, resolution: "Case closed", history: [history],
+    });
+    expect(await reports.forReporter(buyer, [id])).toStrictEqual([{
+      ...input, listingId: id, createdAt: now.toISOString(), status: "resolved",
+      resolvedAt: now.toISOString(), resolution: "Case closed",
+    }]);
+    expect(await reports.forReporter(seller, [id])).toEqual([]);
+    for (const participant of [buyer, seller]) {
+      expect(await reports.queue(participant, true, 0, 10)).toEqual([]);
+    }
+    expect(await reports.submit(id, buyer, { ...input, number: 2 }, now)).toMatchObject({ status: "open" });
+    expect(await reports.submit(id, seller, input, now)).toMatchObject({ status: "open" });
+    expect(await reports.submit(id, buyer, { ...input, number: 3 }, now)).toBe("conflict");
+    expect(await reports.submit(id, seller, { ...input, number: 2 }, now)).toBe("conflict");
+    expect(await reports.forReporter(buyer, [id])).toHaveLength(2);
+    expect(await reports.forReporter(seller, [id])).toHaveLength(1);
+    expect(await reports.forReporter(other, [id])).toEqual([]);
   });
 
   it("deduplicates concurrent submissions and protects notes, resolution history and the shared checklist", async () => {

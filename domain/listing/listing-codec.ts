@@ -6,6 +6,7 @@
 // rows (strings, numbers), and has no runtime dependencies, so the database
 // layer, server code and client code can all use it.
 
+import { isFailureCategory, type FailureCategory } from "./handoff-failure";
 import { isReserveMet } from "@/domain/auction/auction-lifecycle";
 import type { Listing } from "@/domain/types/database";
 import { readVehicleRecords } from "@/domain/schemas/vehicle-trust";
@@ -68,6 +69,10 @@ const reviewStatus: Read<ReviewStatus> = (value, field) => {
   if (!isReviewStatus(value)) throw new StoredListingError(field, value);
   return value;
 };
+const failureCategory: Read<FailureCategory> = (value, field) => {
+  if (!isFailureCategory(value)) throw new StoredListingError(field, value);
+  return value;
+};
 const json: Read<unknown> = (value) => value;
 
 // Combinators: what a missing (null or absent) stored value reads as.
@@ -113,6 +118,8 @@ const fields: { [Field in ListingField]: Read<DecodedListing[Field]> } = {
   endingSoonReminderAt: nullable(date),
   status: or(text, "UPCOMING"),
   result: nullable(text),
+  handoffFailedAt: nullable(date),
+  handoffFailureCategory: nullable(failureCategory),
   completionReminderDueAt: nullable(date),
   completionReminderClaimedFor: nullable(date),
   paymentBuyerConfirmedAt: nullable(date),

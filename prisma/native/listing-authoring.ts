@@ -60,6 +60,7 @@ const authoredFields = [
   "lastCorrectionRevision",
   // The Auction fields Listing capabilities read the Auction phase from.
   "result",
+  "handoffFailedAt",
   "highestBidderId",
   "scheduleId",
   "auctionStartsAt",

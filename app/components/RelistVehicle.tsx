@@ -9,7 +9,7 @@ import type { Relisting } from "@/domain/schemas/listing-draft";
 
 const action = "inline-flex items-center gap-2 rounded-lg bg-amber-400 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-amber-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 disabled:opacity-60";
 
-export default function RelistVehicle({ listingId, existing }: { listingId: string; existing?: Relisting }) {
+export default function RelistVehicle({ listingId, existing }: { listingId: string; existing: Relisting | null }) {
   const router = useRouter();
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState("");

@@ -13,7 +13,7 @@ import { FiArrowUpRight, FiClock, FiEye, FiMapPin } from "react-icons/fi";
 import useAuction from "@/app/hooks/useAuction";
 import type { AuctionDisplay } from "@/domain/auction/auction-display";
 import { transactionHref } from "@/domain/listing/transaction-completion";
-import { canRelist, transactionAccess } from "@/domain/listing/listing-capabilities";
+import { transactionAccess } from "@/domain/listing/listing-capabilities";
 import type { Relisting } from "@/domain/schemas/listing-draft";
 import RelistVehicle from "@/app/components/RelistVehicle";
 
@@ -25,7 +25,7 @@ const chipClasses: Record<AuctionDisplay["tone"], string> = {
 };
 
 /** A seller's own Listing, with its Review label worked out on the server. */
-export type AccountListing = SellerListing & { reviewLabel: ReviewLabel; relisting?: Relisting };
+export type AccountListing = SellerListing & { reviewLabel: ReviewLabel; relisting?: Relisting | null };
 
 interface AccountListingBoxProps {
   listing: PublicListing & Partial<Pick<AccountListing, "reviewLabel" | "reviewNote" | "relisting">>;
@@ -44,7 +44,7 @@ const AccountListingBox: React.FC<AccountListingBoxProps> = ({
   const { listing, display, timeLeft, openingLabel } = useAuction(initialListing, { viewerId: currentUserId });
   const transaction = uploaded ? transactionAccess(listing, currentUserId) : null;
   const { label: amountLabel, amount } = display.price;
-  const relistable = uploaded && canRelist(listing, currentUserId);
+  const relisting = uploaded && listing.userId === currentUserId ? listing.relisting : undefined;
 
   return (
     <article className="p-4 transition-colors hover:bg-gray-50 sm:p-5">
@@ -132,12 +132,12 @@ const AccountListingBox: React.FC<AccountListingBoxProps> = ({
             </div>
             <div className="flex flex-wrap items-center gap-4">
               <Link
-                href={transaction?.canComplete ? transactionHref(listing.id) : `/listing/${listing.id}`}
+                href={transaction?.canRead ? transactionHref(listing.id) : `/listing/${listing.id}`}
                 className="inline-flex items-center gap-1 text-sm font-bold text-gray-950 hover:underline"
               >
-                {transaction?.canComplete ? "Complete Transaction" : "View Listing"} <FiArrowUpRight aria-hidden="true" />
+                {transaction?.canRead ? "View Handoff" : "View Listing"} <FiArrowUpRight aria-hidden="true" />
               </Link>
-              {relistable && <RelistVehicle listingId={listing.id} existing={listing.relisting} />}
+              {relisting !== undefined && <RelistVehicle listingId={listing.id} existing={relisting} />}
             </div>
           </div>
         </div>

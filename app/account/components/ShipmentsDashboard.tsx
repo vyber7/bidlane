@@ -48,7 +48,7 @@ const ShipmentsDashboard = ({ shipments }: { shipments: ShipmentTransaction[] })
             </p>
             <h2 className="text-2xl font-bold text-gray-950">Purchases & Sales</h2>
             <p className="mt-1 max-w-xl text-sm text-gray-500">
-              Work with your buyer or seller to complete payment, paperwork, and pickup.
+              Review your handoffs, contact details and private problem reports.
             </p>
           </div>
           <Link
@@ -60,12 +60,12 @@ const ShipmentsDashboard = ({ shipments }: { shipments: ShipmentTransaction[] })
         </div>
       </div>
 
-      {shipments.length > 0 && <div className="border-b border-gray-200 bg-stone-50 px-5 py-5 sm:px-6">
+      {visible.some(shipment => shipment.completion && !shipment.failed) && <div className="border-b border-gray-200 bg-stone-50 px-5 py-5 sm:px-6">
         <h3 className="text-sm font-bold text-gray-950">Your Next Steps</h3>
         <ol className="mt-3 grid gap-3 md:grid-cols-3">
           {handoffSteps.map(({ title }, index) => <li key={title} className="text-xs font-bold text-gray-900">{index + 1}. {title}</li>)}
         </ol>
-        <p className="mt-4 text-xs leading-5 text-gray-500">Use the shared checklist below to confirm each step together. Payment and vehicle handoff are arranged directly between buyer and seller.</p>
+        <p className="mt-4 text-xs leading-5 text-gray-500">For ongoing handoffs, use the shared checklist to confirm each step together. Payment and vehicle handoff are arranged directly between buyer and seller.</p>
       </div>}
 
       <div className="grid grid-cols-3 border-b border-gray-200 bg-gray-50">
@@ -154,7 +154,7 @@ const ShipmentRow = ({ shipment }: { shipment: ShipmentTransaction }) => {
                 <FiClock aria-hidden="true" className="text-gray-500" /> Contact {isBuyer ? "the seller" : "the buyer"}
               </p>
               <p className="mt-0.5 break-words text-xs text-gray-500">
-                {shipment.contactEmail ? `Coordinate payment, paperwork, and pickup with ${shipment.contactName}.` : "Contact details are unavailable. Ask BidLane support for help with the handoff."}
+                {shipment.contactEmail ? shipment.failed ? shipment.contactName : `Coordinate payment, paperwork, and pickup with ${shipment.contactName}.` : "Contact details are unavailable. Ask BidLane support for help with the handoff."}
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-3">
@@ -180,7 +180,7 @@ const ShipmentRow = ({ shipment }: { shipment: ShipmentTransaction }) => {
       </div>
       {shipment.completion ? (
         <>
-          <CompletionChecklist listingId={shipment.id} role={shipment.role} initialCompletion={shipment.completion} />
+          <CompletionChecklist listingId={shipment.id} role={shipment.role} initialCompletion={shipment.completion} initialFailed={shipment.failed} />
           <ProblemReports listingId={shipment.id} role={shipment.role} reports={shipment.reports ?? []} />
         </>
       ) : (

@@ -4,16 +4,36 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { transactionCompletion, type TransactionCompletion } from "@/domain/listing/transaction-completion";
 import CompletionChecklist from "./CompletionChecklist";
 
+const router = { refresh: vi.fn() };
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 const fetchMock = vi.fn();
 const blank = () => transactionCompletion({});
 const confirmedAt = "2026-11-14T12:00:00.000Z";
 const respond = (completion: TransactionCompletion) => Response.json({ role: "buyer", completion });
 const mount = (completion = blank(), role: "buyer" | "seller" = "buyer") => render(<CompletionChecklist listingId="listing" role={role} initialCompletion={completion} />);
 
-beforeEach(() => { vi.stubGlobal("fetch", fetchMock); fetchMock.mockReset(); fetchMock.mockResolvedValue(respond(blank())); });
+beforeEach(() => { router.refresh.mockClear(); vi.stubGlobal("fetch", fetchMock); fetchMock.mockReset(); fetchMock.mockResolvedValue(respond(blank())); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("shared completion checklist", () => {
+  it.each(["focus", "conflict"])("refreshes and freezes an open checklist on %s", async trigger => {
+    mount();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    const completion = blank();
+    completion.payment.seller = confirmedAt;
+    if (trigger === "conflict") {
+      fetchMock.mockResolvedValueOnce(Response.json({ error: "Failed handoff" }, { status: 409 }));
+    }
+    fetchMock.mockResolvedValueOnce(Response.json({ role: "buyer", completion, failed: true }));
+    if (trigger === "focus") fireEvent.focus(window);
+    else fireEvent.click(screen.getByRole("checkbox", { name: "Confirm pickup as buyer" }));
+    await screen.findByText("Failed handoff");
+    expect(screen.getByText("Seller confirmed")).toBeDefined();
+    for (const checkbox of screen.getAllByRole("checkbox")) expect(checkbox).toHaveProperty("disabled", true);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(router.refresh).toHaveBeenCalledOnce();
+  });
+
   it("shows when each party confirmed a step in the shared date-time format", async () => {
     const completion = blank();
     completion.payment.buyer = confirmedAt;

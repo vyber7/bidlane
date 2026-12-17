@@ -42,7 +42,7 @@ export function reminderContent(
 // later confirmation invalidates the old timestamp, even on an outbox retry.
 function currentContent(listing: EmailedListing, { userId, eventKey, read }: EmailAttempt) {
   const access = transactionAccess(listing, userId);
-  if (read || !access?.canComplete) return null;
+  if (read || !access?.canRead) return null;
   const actor = access.role === "buyer" ? "seller" : "buyer";
   for (const { id } of completionSteps) {
     const confirmedAt = listing[completionFields[id][actor]];
@@ -50,7 +50,7 @@ function currentContent(listing: EmailedListing, { userId, eventKey, read }: Ema
     const content = confirmationContent(listing, actor, id, confirmedAt);
     if (content.eventKey === eventKey) return content;
   }
-  if (!listing.completionReminderClaimedFor) return null;
+  if (!access.canComplete || !listing.completionReminderClaimedFor) return null;
   const reminder = reminderContent(listing, access.role, transactionCompletion(listing), listing.completionReminderClaimedFor);
   return reminder?.eventKey === eventKey ? reminder : null;
 }

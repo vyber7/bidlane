@@ -1,10 +1,30 @@
 import { Long, ObjectId, type ClientSession, type Db } from "mongodb";
+import { isFailureCategory, type FailureCategory } from "@/domain/listing/handoff-failure";
 import { transactionAccess } from "@/domain/listing/listing-capabilities";
 import { listingTitle } from "@/domain/listing/listing-display";
 import { canReportCategory, type ProblemReport } from "@/domain/listing/problem-report";
-import type { TransactionRole } from "@/domain/listing/transaction-completion";
+import { soldAuction, type TransactionRole } from "@/domain/listing/transaction-completion";
 import type { NewProblemReport, ReportAction } from "@/domain/schemas/problem-report";
 import { isDuplicateKey } from "./transaction-errors";
+
+type FailureReason = { reportId: string; category: FailureCategory; explanation: string };
+type HistoryActor = { adminId: ObjectId; at: Date };
+type ReportHistory = HistoryActor & (
+  | { action: Exclude<ReportAction["action"], "resolve-and-declare-failure">; note?: string; failure?: never }
+  | { action: "resolve"; failure: FailureReason; note?: never }
+);
+
+/** Build both records from one decision. Only the originating report holds the private reason. */
+export function failureDecision({ adminId, at, reportId, category, explanation }: HistoryActor & FailureReason) {
+  if (!isFailureCategory(category)) throw new Error("Invalid failure category");
+  if (!explanation.trim()) throw new Error("A failure explanation is required");
+  return {
+    listing: { handoffFailedAt: at, handoffFailureCategory: category },
+    history: {
+      action: "resolve", adminId, at, failure: { reportId, category, explanation: explanation.trim() },
+    } satisfies ReportHistory,
+  };
+}
 
 type ReportDocument = Omit<NewProblemReport, "number"> & {
   number: Long | number;
@@ -16,7 +36,7 @@ type ReportDocument = Omit<NewProblemReport, "number"> & {
   vehicle: string;
   createdAt: Date;
   status: ProblemReport["status"];
-  history: { action: ReportAction["action"]; adminId: ObjectId; at: Date; note?: string }[];
+  history: ReportHistory[];
   resolution?: string;
   resolvedAt?: Date;
 };
@@ -48,7 +68,7 @@ export function problemReportRepository(database: Db, session?: ClientSession) {
         status: listing.status, result: listing.result,
         userId: listing.userId.toHexString(), highestBidderId: listing.highestBidderId.toHexString(),
       }, reporterId.toHexString());
-      if (!access?.canComplete) return "not-found";
+      if (!access?.canReport) return "not-found";
       if (!canReportCategory(access.role, input.category)) return "invalid-category";
 
       // A resolved report is immutable. Its successor has exactly one possible
@@ -91,34 +111,63 @@ export function problemReportRepository(database: Db, session?: ClientSession) {
         .find({ _id: { $in: ids } }, { session, projection: { name: 1, email: 1 } }).toArray();
       const users = new Map(contacts.map(user => [user._id.toHexString(), { name: user.name ?? null, email: user.email ?? null }]));
       const contact = (id: ObjectId) => users.get(id.toHexString()) ?? { name: null, email: null };
+      const failed = new Set((await database.collection("Listing").find({
+        _id: { $in: rows.map(row => row.listingId) }, handoffFailedAt: { $type: "date" },
+      }, { session, projection: { _id: 1 } }).toArray()).map(listing => listing._id.toHexString()));
       return rows.map(row => ({
         ...reporterView(row), id: row._id, vehicle: row.vehicle, role: row.role,
         reporter: contact(row.reporterId), counterparty: contact(row.counterpartyId),
+        handoffFailed: failed.has(row.listingId.toHexString()),
         history: row.history.map(entry => ({
           action: entry.action, note: entry.note, at: entry.at.toISOString(),
           admin: contact(entry.adminId).name || entry.adminId.toHexString(),
+          // The decision is immutable and visible only in this independent-administrator queue.
+          ...(entry.failure ? { failure: { category: entry.failure.category, explanation: entry.failure.explanation } } : {}),
         })),
       }));
     },
 
     async act(userId: string, input: ReportAction, now: Date) {
       const adminId = new ObjectId(userId);
+      const declaring = input.action === "resolve-and-declare-failure";
+      if (declaring && !session?.inTransaction()) throw new Error("Declaration requires a transaction");
+      const decision = declaring ? failureDecision({
+        adminId, at: now, reportId: input.id, category: input.category, explanation: input.explanation,
+      }) : null;
+      const history: ReportHistory = declaring ? decision!.history : {
+        adminId, action: input.action, at: now,
+        ...(input.action === "note" ? { note: input.note } : {}),
+      };
       const report = await reports.findOneAndUpdate({
         _id: input.id, ...independent(adminId), history: { $size: input.revision },
         status: input.action === "review" ? "open" : { $in: ["open", "reviewing"] },
       }, {
-        $set: input.action === "resolve"
+        $set: declaring || input.action === "resolve"
           ? { status: "resolved", resolution: input.resolution, resolvedAt: now }
           : { status: "reviewing" },
-        $push: { history: {
-          adminId, action: input.action, at: now,
-          ...(input.action === "note" ? { note: input.note } : {}),
-        } },
+        $push: { history },
       }, {
         session,
-        projection: { _id: 0, reporterId: 1, listingId: 1, number: 1, vehicle: 1 },
+        projection: { reporterId: 1, counterpartyId: 1, role: 1, listingId: 1, number: 1, vehicle: 1 },
       });
-      return report && {
+      if (!report) return null;
+      if (decision) {
+        // Null leaves the report update above pending: the caller must abort the transaction.
+        // runCommandTransaction does so for every refusal.
+        const { listingId, reporterId, counterpartyId, role } = report;
+        if (reporterId.equals(counterpartyId) || (role !== "buyer" && role !== "seller") ||
+            input.id !== `${listingId}:${reporterId}:${report.number}`) return null;
+        const result = await database.collection("Listing").updateOne({
+          _id: listingId, ...soldAuction, handoffFailedAt: null,
+          userId: role === "seller" ? reporterId : counterpartyId,
+          highestBidderId: role === "buyer" ? reporterId : counterpartyId,
+        }, { $set: {
+          ...decision.listing, completionReminderDueAt: null, completionReminderClaimedFor: null,
+        } }, { session });
+        if (!result.matchedCount) return null;
+      }
+      return {
+        ...(decision ? { counterpartyId: report.counterpartyId.toHexString() } : {}),
         reporterId: report.reporterId.toHexString(), listingId: report.listingId.toHexString(),
         number: Number(report.number), vehicle: report.vehicle,
       };

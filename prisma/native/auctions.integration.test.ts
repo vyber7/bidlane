@@ -1171,6 +1171,258 @@ describe.skipIf(!url)(
       ).toBe(1);
     });
 
+    async function declarationCase(fields: Parameters<typeof seed>[0] = {}) {
+      const { id } = await seed({ status: "ENDED", result: "SOLD", highestBidderId: buyer.id, ...fields });
+      const admin = { id: other.id, role: "ADMIN" };
+      await connection.database.collection("User").updateOne({ _id: new ObjectId(admin.id) }, { $set: { role: "ADMIN" } });
+      const input = { number: 1, category: "pickup", description: "Missed pickup" } as const;
+      await repositories.problemReports.submit(id, buyer.id, input, new Date());
+      const decision = {
+        id: `${id}:${buyer.id}:1`, revision: 0, action: "resolve-and-declare-failure",
+        confirmed: true, category: "paymentReversal", explanation: "Private evidence", resolution: "Case closed",
+      } as const;
+      return { id, admin, decision, input, declare: () => updateProblemReport(admin, decision) };
+    }
+
+    it("commits one Failure declaration after Transaction complete and refuses a repeated submission", async () => {
+      const at = new Date();
+      const confirmations = {
+        paymentBuyerConfirmedAt: at, paymentSellerConfirmedAt: at, paperworkBuyerConfirmedAt: at,
+        paperworkSellerConfirmedAt: at, pickupBuyerConfirmedAt: at, pickupSellerConfirmedAt: at,
+      };
+      const { id, admin, declare, decision } = await declarationCase(confirmations);
+      const users = connection.database.collection("User");
+      const before = await users.find().toArray();
+      await declare();
+      expect(await declare()).toEqual({ ok: false, reason: "stale" });
+      const listing = await connection.database.collection("Listing").findOne({ _id: new ObjectId(id) });
+      expect(listing).toMatchObject({
+        ...confirmations, result: "SOLD", handoffFailedAt: expect.any(Date), handoffFailureCategory: "paymentReversal",
+        completionReminderDueAt: null, completionReminderClaimedFor: null,
+      });
+      expect(await users.find().toArray()).toEqual(before);
+      expect(await connection.database.collection("ProblemReport").findOne()).toMatchObject({
+        status: "resolved", resolvedAt: listing!.handoffFailedAt, resolution: "Case closed",
+        history: [{ action: "resolve", at: listing!.handoffFailedAt, adminId: new ObjectId(admin.id),
+          failure: { reportId: decision.id, category: "paymentReversal", explanation: "Private evidence" } }],
+      });
+      const [visible] = await repositories.problemReports.forReporter(buyer.id, [id]);
+      expect(visible.resolution).toBe("Case closed");
+      expect(visible).not.toHaveProperty("history");
+    });
+
+    it("keeps a committed Failure declaration whose response is lost and refuses the retry", async () => {
+      const { id, declare } = await declarationCase();
+      const original = provider.withNativeTransaction;
+      const spy = vi.spyOn(provider, "withNativeTransaction").mockImplementation(async (operation, options) => {
+        await original(operation, options);
+        throw new Error("Connection lost after commit");
+      });
+      try {
+        await expect(declare()).rejects.toThrow("Connection lost after commit");
+      } finally {
+        spy.mockRestore();
+      }
+      const listing = await connection.database.collection("Listing").findOne({ _id: new ObjectId(id) });
+      expect(listing).toMatchObject({ handoffFailedAt: expect.any(Date), handoffFailureCategory: "paymentReversal" });
+      expect(await declare()).toEqual({ ok: false, reason: "stale" });
+      expect(await connection.database.collection("Listing").findOne({ _id: new ObjectId(id) })).toEqual(listing);
+      expect(await connection.database.collection("ProblemReport").findOne()).toMatchObject({
+        status: "resolved", history: [{ action: "resolve", failure: { category: "paymentReversal" } }],
+      });
+      expect(await connection.database.collection("Notification").countDocuments()).toBe(3);
+      expect(state.trigger).not.toHaveBeenCalled();
+    });
+
+    it("rechecks administrator status inside the Failure declaration transaction", async () => {
+      const { admin, declare, decision } = await declarationCase();
+      const users = connection.database.collection("User");
+      await users.updateOne({ _id: new ObjectId(admin.id) }, { $set: { role: "USER" } });
+      expect(await declare()).toEqual({ ok: false, reason: "not-admin" });
+      for (const participant of [buyer, seller]) {
+        await users.updateOne({ _id: new ObjectId(participant.id) }, { $set: { role: "ADMIN" } });
+        expect(await updateProblemReport({ id: participant.id, role: "ADMIN" }, decision)).toEqual({ ok: false, reason: "stale" });
+      }
+      expect(await repositories.problemReports.queue(admin.id, false, 0, 1)).toMatchObject([{ history: [] }]);
+      expect(state.trigger).not.toHaveBeenCalled();
+    });
+
+    it("sends neutral Failure declaration notices and a reporter-only Resolution once", async () => {
+      const { id, declare } = await declarationCase();
+      expect(await declare()).toEqual({ ok: true });
+      expect(await declare()).toEqual({ ok: false, reason: "stale" });
+      const rows = await connection.database.collection("Notification").find().toArray();
+      expect(rows).toHaveLength(3);
+      for (const user of [buyer, seller]) {
+        expect(rows).toContainEqual(expect.objectContaining({
+          userId: new ObjectId(user.id), eventKey: `handoff-failed:${id}`, tone: "neutral",
+          href: `/account/shipments#transaction-${id}`, title: "Failed handoff",
+          emailStatus: null, emailListingId: null,
+        }));
+      }
+      expect(rows).toContainEqual(expect.objectContaining({
+        userId: new ObjectId(buyer.id), href: `/account/shipments#report-${id}-1`,
+      }));
+      expect(JSON.stringify(rows)).not.toMatch(/Private evidence|paymentReversal|Case closed|Missed pickup/);
+      expect(JSON.stringify(rows.filter(row => row.title === "Failed handoff"))).not.toMatch(/report|resolution/i);
+      expect(state.trigger.mock.calls).toEqual([
+        [`private-user-${buyer.id}`, "notifications-changed", {}],
+        [`private-user-${seller.id}`, "notifications-changed", {}],
+      ]);
+    });
+
+    it.each(["report", "listing", "resolution", "first notice", "second notice"])(
+      "rolls back a Failure declaration interrupted after the %s write", async stage => {
+        const { id, declare } = await declarationCase({ completionReminderDueAt: new Date() });
+        const db = connection.database;
+        const before = await db.collection("Listing").findOne({ _id: new ObjectId(id) });
+        if (stage === "report") {
+          await rejectWrites("Listing", async () => {
+            await expect(declare()).rejects.toMatchObject({ code: 121 });
+          });
+        } else if (stage === "second notice") {
+          const original = provider.withNativeTransaction;
+          const spy = vi.spyOn(provider, "withNativeTransaction").mockImplementation((operation, options) =>
+            original(async tx => {
+              await operation(tx);
+              throw new Error("Interrupted before commit");
+            }, options));
+          try {
+            await expect(declare()).rejects.toThrow("Interrupted before commit");
+          } finally {
+            spy.mockRestore();
+          }
+        } else {
+          const validator = stage === "listing" ? { kind: { $ne: "report" } } : {
+            $nor: [{ eventKey: `handoff-failed:${id}`, userId: new ObjectId(stage === "resolution" ? buyer.id : seller.id) }],
+          };
+          await db.command({ collMod: "Notification", validator });
+          try {
+            await expect(declare()).rejects.toMatchObject({ code: 121 });
+          } finally {
+            await db.command({ collMod: "Notification", validator: {} });
+          }
+        }
+        expect(await db.collection("Listing").findOne({ _id: new ObjectId(id) })).toEqual(before);
+        expect(await db.collection("ProblemReport").findOne()).toMatchObject({ status: "open", history: [] });
+        expect(await db.collection("Notification").countDocuments()).toBe(0);
+        expect(state.trigger).not.toHaveBeenCalled();
+        expect(await declare()).toEqual({ ok: true });
+      },
+    );
+
+    it("allows only one Failure declaration across competing reports and later reports", async () => {
+      const { id, admin, input, declare, decision } = await declarationCase();
+      const second = await repositories.users.create({ name: "Staff", email: "staff@example.com", emailVerified: new Date() });
+      await connection.database.collection("User").updateOne({ _id: new ObjectId(second.id) }, { $set: { role: "ADMIN" } });
+      const reports = repositories.problemReports;
+      await reports.submit(id, seller.id, input, new Date());
+      const outcomes = await Promise.all([
+        declare(), updateProblemReport({ id: second.id, role: "ADMIN" }, {
+          ...decision, id: `${id}:${seller.id}:1`, category: "other",
+        }),
+      ]);
+      expect(outcomes).toContainEqual({ ok: true });
+      expect(outcomes).toContainEqual({ ok: false, reason: "stale" });
+      const listing = await connection.database.collection("Listing").findOne();
+      expect(listing?.handoffFailureCategory).toBe(outcomes[0].ok ? "paymentReversal" : "other");
+      const open = await reports.queue(admin.id, false, 0, 10);
+      expect(open).toMatchObject([{ status: "open", history: [], role: outcomes[0].ok ? "seller" : "buyer" }]);
+      expect(await updateProblemReport(admin, {
+        id: open[0].id, action: "resolve", resolution: "Separate response", revision: 0,
+      })).toEqual({ ok: true });
+      await reports.submit(id, buyer.id, { ...input, number: 2 }, new Date());
+      expect(await updateProblemReport(admin, { ...decision, id: `${id}:${buyer.id}:2` })).toEqual({ ok: false, reason: "stale" });
+      expect(await reports.queue(admin.id, false, 0, 10)).toMatchObject([{ number: 2, status: "open", history: [] }]);
+      expect(await connection.database.collection("Listing").findOne()).toEqual(listing);
+      expect(await connection.database.collection("Notification").countDocuments()).toBe(4);
+      expect(state.trigger).toHaveBeenCalledTimes(3);
+    });
+
+    it("serializes a Failure declaration against a checklist change", async () => {
+      const { id, declare } = await declarationCase();
+      const [result, change] = await Promise.all([
+        declare(), confirmCompletion(id, buyer.id, { step: "payment", completed: true }),
+      ]);
+      expect(result).toEqual({ ok: true });
+      if (!change.ok) expect(change.reason).toBe("failed");
+      const final = await repositories.completion.find(id, seller.id);
+      expect(final?.failed).toBe(true);
+      expect(final?.completion.payment.buyer).toBe(change.ok ? change.checklist.completion.payment.buyer : null);
+      expect(await confirmCompletion(id, seller.id, { step: "payment", completed: true })).toEqual({ ok: false, reason: "failed" });
+      expect(await connection.database.collection("Listing").findOne()).toMatchObject({
+        completionReminderDueAt: null, completionReminderClaimedFor: null,
+      });
+    });
+
+    it("clears a concurrent reminder claim on Failure declaration and prevents reclaims", async () => {
+      const due = new Date();
+      const { id, declare } = await declarationCase({ completionReminderDueAt: due });
+      await repositories.users.updatePreferences(buyer.id, { completionEmailsEnabled: true });
+      await repositories.users.updatePreferences(seller.id, { completionEmailsEnabled: true });
+      const [result] = await Promise.all([declare(), queueCompletionReminders(due)]);
+      expect(result).toEqual({ ok: true });
+      expect(await connection.database.collection("Listing").findOne()).toMatchObject({
+        completionReminderDueAt: null, completionReminderClaimedFor: null,
+      });
+      expect(await repositories.completion.claimReminder(id, due)).toBeNull();
+      const email = installFakeEmail();
+      vi.stubEnv("NEXTAUTH_URL", "https://bidlane.example");
+      try {
+        await sendNotificationEmails();
+        expect(email.attempted).toHaveLength(0);
+      } finally {
+        email.uninstall();
+      }
+    });
+
+    it("refuses a Failure declaration with a stale revision or a changed Handoff", async () => {
+      const { id, declare, admin, decision } = await declarationCase();
+      expect(await updateProblemReport(admin, { id: decision.id, revision: 0, action: "review" })).toEqual({ ok: true });
+      expect(await declare()).toEqual({ ok: false, reason: "stale" });
+      const listings = connection.database.collection("Listing");
+      for (const fields of [
+        { result: "UNSOLD" }, { result: "SOLD", highestBidderId: new ObjectId(admin.id) },
+        { highestBidderId: new ObjectId(buyer.id), userId: new ObjectId() },
+      ]) {
+        await listings.updateOne({ _id: new ObjectId(id) }, { $set: fields });
+        expect(await updateProblemReport(admin, { ...decision, revision: 1 })).toEqual({ ok: false, reason: "stale" });
+      }
+      expect(await repositories.problemReports.queue(admin.id, false, 0, 1)).toMatchObject([
+        { status: "reviewing", history: [{ action: "review" }] },
+      ]);
+      expect(await connection.database.collection("Notification").countDocuments()).toBe(0);
+      expect(state.trigger).not.toHaveBeenCalled();
+    });
+
+    it("shows independent administrators the Failure declaration and which active reports can still declare one", async () => {
+      const { id, admin, input, declare } = await declarationCase();
+      const reports = repositories.problemReports;
+      await reports.submit(id, seller.id, input, new Date());
+      expect(await reports.queue(admin.id, false, 0, 10)).toMatchObject([
+        { role: "buyer", handoffFailed: false }, { role: "seller", handoffFailed: false },
+      ]);
+      expect(await declare()).toEqual({ ok: true });
+      expect(await reports.queue(admin.id, false, 0, 10)).toMatchObject([{ role: "seller", handoffFailed: true }]);
+      const [resolved] = await reports.queue(admin.id, true, 0, 10);
+      expect(resolved).toMatchObject({ role: "buyer", handoffFailed: true, resolution: "Case closed" });
+      expect(resolved.history).toEqual([{
+        action: "resolve", at: expect.any(String), admin: "Other", note: undefined,
+        failure: { category: "paymentReversal", explanation: "Private evidence" },
+      }]);
+      // Administrators involved in the sale never receive either report or its reason.
+      await connection.database.collection("User").updateOne({ _id: new ObjectId(seller.id) }, { $set: { role: "ADMIN" } });
+      expect(await reports.queue(seller.id, true, 0, 10)).toEqual([]);
+    });
+
+    it("rejects a Failure declaration without explicit confirmation even at the command boundary", async () => {
+      const { admin, decision } = await declarationCase();
+      const unconfirmed = JSON.parse(JSON.stringify({ ...decision, confirmed: false }));
+      expect(await updateProblemReport(admin, unconfirmed)).toMatchObject({ ok: false });
+      expect(await repositories.problemReports.queue(admin.id, false, 0, 1)).toMatchObject([{ history: [] }]);
+      expect(state.trigger).not.toHaveBeenCalled();
+    });
+
     it("notifies only the reporter once per resolution across retries and subsequent reports", async () => {
       const { id } = await seed({ status: "ENDED", result: "SOLD", highestBidderId: buyer.id });
       const admin = { id: other.id, role: "ADMIN" };

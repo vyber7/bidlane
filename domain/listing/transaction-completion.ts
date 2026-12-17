@@ -42,3 +42,9 @@ export function transactionCompletion(listing: CompletionFields): TransactionCom
 export function completedStepCount(completion: TransactionCompletion) {
   return completionSteps.filter(({ id }) => completion[id].buyer && completion[id].seller).length;
 }
+
+/** For a Handoff with a distinct buyer and seller, failure takes precedence over progress. */
+export function handoffStatus(listing: CompletionFields & { handoffFailedAt?: Date | null }) {
+  if (listing.handoffFailedAt) return "failed";
+  return completedStepCount(transactionCompletion(listing)) === completionSteps.length ? "complete" : "incomplete";
+}

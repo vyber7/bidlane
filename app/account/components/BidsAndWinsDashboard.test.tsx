@@ -49,7 +49,7 @@ it("opens the Wins tab from a URL even when active bids exist", () => {
   expect(screen.queryByRole("heading", { name: "2020 Porsche Cayman" })).toBeNull();
   expect(screen.getByText("Oct 14, 2026")).toBeDefined();
   expect(screen.getByText("Reserve met")).toBeDefined();
-  expect(screen.getByRole("link", { name: "Complete Transaction" }).getAttribute("href")).toBe("/account/shipments#transaction-win");
+  expect(screen.getByRole("link", { name: "View Handoff" }).getAttribute("href")).toBe("/account/shipments#transaction-win");
 });
 
 describe("following Real-time updates", () => {
@@ -66,7 +66,7 @@ describe("following Real-time updates", () => {
   const end = (result: "SOLD" | "RESERVE_NOT_MET") => act(() =>
     realtime.deliver("listing:active", "auction-ended", { auctionEndsAt: new Date(now).toISOString(), result }));
 
-  it("moves an Auction I win from Active Bids to Wins, with its Complete Transaction link", () => {
+  it("moves an Auction I win from Active Bids to Wins, with its View Handoff link", () => {
     const bids = leading();
     const { rerender } = render(<BidsAndWinsDashboard bids={bids} currentUserId="buyer" />);
     expect(tab(/Active Bids 1/).getAttribute("aria-selected")).toBe("true");
@@ -78,7 +78,7 @@ describe("following Real-time updates", () => {
     window.history.replaceState(null, "", "/account/bids-and-wins?tab=wins");
     rerender(<BidsAndWinsDashboard bids={bids} currentUserId="buyer" />);
     expect(tab(/Wins 1/).getAttribute("aria-selected")).toBe("true");
-    expect(screen.getByRole("link", { name: "Complete Transaction" }).getAttribute("href")).toBe("/account/shipments#transaction-active");
+    expect(screen.getByRole("link", { name: "View Handoff" }).getAttribute("href")).toBe("/account/shipments#transaction-active");
   });
 
   it("moves an Auction that ends unsold from Active Bids to Past Bids", () => {
@@ -124,7 +124,7 @@ describe("standing on first render and after Real-time updates", () => {
   const shown = () => {
     const tabs = screen.getAllByRole("tab").map((element) => element.textContent);
     const panel = screen.getByRole("tabpanel").textContent;
-    const links = screen.queryAllByRole("link", { name: /Complete Transaction|View Auction/ }).map((link) => link.getAttribute("href"));
+    const links = screen.queryAllByRole("link", { name: /View Handoff|View Auction/ }).map((link) => link.getAttribute("href"));
     return { tabs, panel, links };
   };
   const ended = (result: "SOLD" | "RESERVE_NOT_MET") => ({ status: "ENDED", result, auctionEndsAt: new Date(now) }) as const;
@@ -149,7 +149,7 @@ describe("standing on first render and after Real-time updates", () => {
     window.history.replaceState(null, "", "/account/bids-and-wins?tab=wins");
     render(<BidsAndWinsDashboard bids={summaries(ended("SOLD"))} currentUserId="buyer" />);
     expect(screen.getByRole("heading", { name: "2020 Porsche Cayman" })).toBeDefined();
-    expect(screen.getByRole("link", { name: "Complete Transaction" }).getAttribute("href")).toBe("/account/shipments#transaction-car");
+    expect(screen.getByRole("link", { name: "View Handoff" }).getAttribute("href")).toBe("/account/shipments#transaction-car");
   });
 });
 

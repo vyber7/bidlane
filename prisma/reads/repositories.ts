@@ -259,6 +259,7 @@ export function createReadRepositories({
             "updatedAt",
             "createdAt",
             "highestBidderId",
+            "handoffFailedAt",
             ...Object.values(completionFields).flatMap((roles) => Object.values(roles)),
           )
           .orderBy({ auctionEndsAt: -1 })
@@ -278,6 +279,7 @@ export function createReadRepositories({
             result: row.result,
             userId: row.userId,
             highestBidderId: row.highestBidderId,
+            handoffFailedAt: row.handoffFailedAt,
             paymentBuyerConfirmedAt: row.paymentBuyerConfirmedAt,
             paymentSellerConfirmedAt: row.paymentSellerConfirmedAt,
             paperworkBuyerConfirmedAt: row.paperworkBuyerConfirmedAt,

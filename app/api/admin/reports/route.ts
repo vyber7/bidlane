@@ -4,10 +4,12 @@ import { updateProblemReport } from "@/server/listing/problem-reports";
 
 export const PATCH = route({
   signIn: "admin",
+  // To stop new Failure declarations, see the recovery steps in docs/failed-handoff.md.
   body: { schema: reportActionSchema },
   run: ({ user, body }) => updateProblemReport(user, body),
   refusals: {
     "not-admin": administratorRequired,
+    "invalid-action": [400, "Invalid report action."],
     busy: [503, "The report is busy. Please try again."],
     stale: [409, "This report has changed or is unavailable. Reload the queue before continuing."],
   },

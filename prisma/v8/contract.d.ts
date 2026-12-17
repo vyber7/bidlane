@@ -17,7 +17,7 @@ import type {
 } from '@prisma/orm-mongo/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'e56d78ad67f522650e2c231244451c578aa3bff26426fb561c93727e2767d439'>;
+  StorageHashBase<'ae02db62c68f988f079bda69349dbe4e3ed35d194f843ce7d368b17f748c1ce0'>;
 export type ExecutionHash =
   ExecutionHashBase<'cae9bf47fa46800937a10e07ab2b7ad0c63254bebba7fc85b4557c02a75d1df4'>;
 export type ProfileHash =
@@ -31,6 +31,22 @@ type FieldTypeOverrides = {
   readonly __unbound__: {
     readonly models: {
       readonly Listing: {
+        readonly handoffFailureCategory: {
+          readonly output:
+            | 'buyerNonpayment'
+            | 'sellerRefusal'
+            | 'vehicleMisrepresentation'
+            | 'paymentReversal'
+            | 'mutualWithdrawal'
+            | 'other';
+          readonly input:
+            | 'buyerNonpayment'
+            | 'sellerRefusal'
+            | 'vehicleMisrepresentation'
+            | 'paymentReversal'
+            | 'mutualWithdrawal'
+            | 'other';
+        };
         readonly reviewStatus: {
           readonly output: 'PENDING' | 'APPROVED' | 'CHANGES_REQUESTED';
           readonly input: 'PENDING' | 'APPROVED' | 'CHANGES_REQUESTED';
@@ -171,6 +187,8 @@ export namespace Models {
     description: FieldOutputTypes['__unbound__']['Listing']['description'];
     drivetrain: FieldOutputTypes['__unbound__']['Listing']['drivetrain'];
     endingSoonReminderAt: FieldOutputTypes['__unbound__']['Listing']['endingSoonReminderAt'];
+    handoffFailedAt: FieldOutputTypes['__unbound__']['Listing']['handoffFailedAt'];
+    handoffFailureCategory: FieldOutputTypes['__unbound__']['Listing']['handoffFailureCategory'];
     highestBidderId: FieldOutputTypes['__unbound__']['Listing']['highestBidderId'];
     id: FieldOutputTypes['__unbound__']['Listing']['id'];
     images: FieldOutputTypes['__unbound__']['Listing']['images'];
@@ -621,6 +639,19 @@ type ContractBase = Omit<
                     readonly description: { readonly bsonType: 'string' };
                     readonly drivetrain: { readonly bsonType: readonly ['null', 'string'] };
                     readonly endingSoonReminderAt: { readonly bsonType: readonly ['null', 'date'] };
+                    readonly handoffFailedAt: { readonly bsonType: readonly ['null', 'date'] };
+                    readonly handoffFailureCategory: {
+                      readonly bsonType: readonly ['null', 'string'];
+                      readonly enum: readonly [
+                        'buyerNonpayment',
+                        'sellerRefusal',
+                        'vehicleMisrepresentation',
+                        'paymentReversal',
+                        'mutualWithdrawal',
+                        'other',
+                        null,
+                      ];
+                    };
                     readonly highestBidderId: { readonly bsonType: readonly ['null', 'objectId'] };
                     readonly images: {
                       readonly bsonType: 'array';
@@ -1501,6 +1532,14 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/date@1' };
               };
+              readonly handoffFailedAt: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/date@1' };
+              };
+              readonly handoffFailureCategory: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/string@1' };
+              };
               readonly highestBidderId: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'mongo/objectId@1' };
@@ -1743,6 +1782,8 @@ type ContractBase = Omit<
                 readonly description: { readonly field: 'description' };
                 readonly drivetrain: { readonly field: 'drivetrain' };
                 readonly endingSoonReminderAt: { readonly field: 'endingSoonReminderAt' };
+                readonly handoffFailedAt: { readonly field: 'handoffFailedAt' };
+                readonly handoffFailureCategory: { readonly field: 'handoffFailureCategory' };
                 readonly highestBidderId: { readonly field: 'highestBidderId' };
                 readonly id: { readonly field: '_id' };
                 readonly images: { readonly field: 'images' };
@@ -2290,6 +2331,20 @@ type ContractBase = Omit<
               { readonly name: 'FAILED'; readonly value: 'FAILED' },
             ];
           };
+          readonly HandoffFailureCategory: {
+            readonly codecId: 'mongo/string@1';
+            readonly members: readonly [
+              { readonly name: 'buyerNonpayment'; readonly value: 'buyerNonpayment' },
+              { readonly name: 'sellerRefusal'; readonly value: 'sellerRefusal' },
+              {
+                readonly name: 'vehicleMisrepresentation';
+                readonly value: 'vehicleMisrepresentation';
+              },
+              { readonly name: 'paymentReversal'; readonly value: 'paymentReversal' },
+              { readonly name: 'mutualWithdrawal'; readonly value: 'mutualWithdrawal' },
+              { readonly name: 'other'; readonly value: 'other' },
+            ];
+          };
           readonly ListingReviewStatus: {
             readonly codecId: 'mongo/string@1';
             readonly members: readonly [
@@ -2335,6 +2390,17 @@ type ContractBase = Omit<
             { readonly name: 'SENT'; readonly value: 'SENT' },
             { readonly name: 'SKIPPED'; readonly value: 'SKIPPED' },
             { readonly name: 'FAILED'; readonly value: 'FAILED' },
+          ];
+          readonly HandoffFailureCategory: readonly [
+            { readonly name: 'buyerNonpayment'; readonly value: 'buyerNonpayment' },
+            { readonly name: 'sellerRefusal'; readonly value: 'sellerRefusal' },
+            {
+              readonly name: 'vehicleMisrepresentation';
+              readonly value: 'vehicleMisrepresentation';
+            },
+            { readonly name: 'paymentReversal'; readonly value: 'paymentReversal' },
+            { readonly name: 'mutualWithdrawal'; readonly value: 'mutualWithdrawal' },
+            { readonly name: 'other'; readonly value: 'other' },
           ];
           readonly ListingReviewStatus: readonly [
             { readonly name: 'PENDING'; readonly value: 'PENDING' },
