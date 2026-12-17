@@ -14,6 +14,8 @@ import type { RecentBid } from "@/domain/types";
 import { completionFields, soldAuction } from "@/domain/listing/transaction-completion";
 import { publicListingFilter } from "../listing-visibility";
 import { sellerAnalytics } from "./seller-analytics";
+import { readMarketplaceAnalytics } from "./marketplace-analytics";
+import type { AnalyticsWindow } from "@/domain/marketplace-analytics";
 
 const vehicleFields = [
   "year",
@@ -68,6 +70,9 @@ export function createReadRepositories({
     );
   };
   return {
+    marketplace: {
+      analytics: (window: AnalyticsWindow) => readMarketplaceAnalytics(database, window),
+    },
     listings: {
       async find(id: string) {
         if (!ObjectId.isValid(id)) return null;

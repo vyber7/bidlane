@@ -513,7 +513,7 @@ describe.skipIf(!url)(
     it("keeps deletion tombstones and prevents retries from resurrecting private content", async () => {
       const id = new ObjectId().toHexString(),
         saveKey = randomUUID();
-      await createDraft(complete, id, saveKey);
+      await createDraft({ ...complete, step: 2 }, id, saveKey);
       expect(await deleteDraft(other.id, id, 1)).toEqual({
         ok: false,
         reason: "not-found",
@@ -527,12 +527,12 @@ describe.skipIf(!url)(
       const tombstone = (await repositories.drafts.find(id))!;
       expect(tombstone).toMatchObject({
         revision: 2,
-        payload: emptyDraftPayload,
         publishedListingId: null,
       });
+      expect(tombstone.payload).toEqual({ deletedAtStep: 2 });
       expect(tombstone.deletedAt).toBeInstanceOf(Date);
       expect(() => serializeDraft(tombstone)).toThrow("Draft not found");
-      expect(await createDraft(complete, id, saveKey)).toEqual({
+      expect(await createDraft({ ...complete, step: 2 }, id, saveKey)).toEqual({
         ok: false,
         reason: "deleted",
       });

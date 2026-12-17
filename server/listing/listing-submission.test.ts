@@ -91,7 +91,7 @@ describe("Draft saving", () => {
   });
   it("deletes only an unsubmitted Draft at the displayed revision", async () => {
     expect(await deleteDraft("seller", id, 2)).toEqual({ ok: true });
-    expect(mocks.updateMany).toHaveBeenCalledWith(id, "seller", 2, emptyDraftPayload, expect.any(Date));
+    expect(mocks.updateMany).toHaveBeenCalledWith(id, "seller", 2, expect.any(Date));
     mocks.updateMany.mockResolvedValue({ count: 0 });
     expect(await deleteDraft("seller", id, 1)).toEqual({ ok: false, reason: "stale" });
     mocks.findFirst.mockResolvedValue(null);

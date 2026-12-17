@@ -20,6 +20,7 @@ export default function Loading() {
         <span className="underline">Review Listings</span>
         <span className="underline">Problem reports</span>
         <span className="underline">Featured auctions</span>
+        <span className="underline">Marketplace analytics</span>
         <span className="underline">My account</span>
         <span className="underline">Browse Auctions</span>
       </div>

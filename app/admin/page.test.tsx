@@ -19,6 +19,7 @@ describe("admin page access", () => {
     expect(html).toContain("Administration");
     expect(html).toContain("admin@example.com");
     expect(html).toContain("1,234");
+    expect(html).toContain('href="/admin/analytics"');
   });
 
   it("sends anonymous visitors to sign-in", async () => {
