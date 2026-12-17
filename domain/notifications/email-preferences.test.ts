@@ -29,8 +29,8 @@ describe("Email preferences", () => {
       expect(readEmailPreference(key, value)).toBe(value);
     });
 
-    it.each(["false", 0, 1, {}])("refuses a corrupt %j", (value) => {
-      expect(() => readEmailPreference(key, value)).toThrow(`Invalid email preference ${key}`);
+    it.each(["true", "false", 0, 1, {}])("reads a corrupt %j as off", (value) => {
+      expect(readEmailPreference(key, value)).toBe(false);
     });
   });
 
@@ -43,7 +43,11 @@ describe("Email preferences", () => {
     });
   });
 
-  it("refuses a User with a corrupt Email preference", () => {
-    expect(() => readEmailPreferences({ savedSearchEmailsEnabled: "yes" })).toThrow("Invalid email preference savedSearchEmailsEnabled");
+  it("reads a corrupt Email preference as off without affecting the others", () => {
+    expect(readEmailPreferences({ outbidEmailsEnabled: "yes", savedSearchEmailsEnabled: "yes" })).toEqual({
+      ...defaultEmailPreferences,
+      outbidEmailsEnabled: false,
+      savedSearchEmailsEnabled: false,
+    });
   });
 });

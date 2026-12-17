@@ -718,6 +718,20 @@ describe.skipIf(!url)(
       }
     });
 
+    it("approves and notifies a matching buyer whose Saved search Email preference is corrupt, without queuing an email", async () => {
+      const listing = await seed({ status: "UPCOMING", reviewStatus: "PENDING" });
+      const admin = { id: new ObjectId().toHexString(), name: "Reviewer", role: "ADMIN" };
+      await setSavedSearch(buyer.id, { query: "Porsche", noReserve: false }, true);
+      await connection.database.collection("User").updateOne(
+        { _id: new ObjectId(buyer.id) },
+        { $set: { savedSearchEmailsEnabled: "yes" } },
+      );
+      expect(await reviewListing(admin, listing.id, { revision: 0, decision: "APPROVED", reason: "" })).toMatchObject({ ok: true });
+      const matches = await connection.database.collection("Notification").find({ kind: "search" }).toArray();
+      expect(matches).toEqual([expect.objectContaining({ emailStatus: null })]);
+      expect(matches[0].userId.toHexString()).toBe(buyer.id);
+    });
+
     it("reminds watchers once in the final hour before opening and suppresses stale and unwanted emails", async () => {
       const listing = await seed({ status: "UPCOMING", reviewStatus: "APPROVED", watchersIds: [buyer.id, other.id, seller.id] });
       const email = installFakeEmail();
