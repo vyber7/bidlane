@@ -33,6 +33,22 @@ set, because a declaration commits in one transaction.
    records without the new fields keep their existing behaviour.
 4. **Run the smoke checks below** before announcing the feature to administrators.
 
+### Production adoption status
+
+On 2026-12-17, against the production database (the root `.env` connection, as
+recorded in the [production adoption status](prisma-8-production-cutover.md#production-adoption-status)):
+
+| Step | Result |
+| --- | --- |
+| `npm run db:audit`, `npm run db:native:indexes` | Ready. Ten managed collections, zero incompatible documents, no index issues. |
+| `npm run db:plan` | Ready. One operation, widening the Listing validator with `handoffFailedAt` and `handoffFailureCategory`. Nothing blocked, no missing privileges. |
+| `npm run db:rehearse-copy` | Ready. A private archive of all 19 collections (273 documents) outside Git. On the restored copy, the same single operation applied, a repeat plan was empty, data and indexes were preserved, and all ten ORM reads passed. Production received no writes. |
+| `npm run db:push` | Applied, verified and signed after a repeat plan matched. |
+| Follow-up `npm run db:plan` | Ready with zero operations. Document counts unchanged. |
+
+Steps 3 and 4 of the deployment order (application release and smoke checks)
+follow the merge of the feature.
+
 ## Smoke checks
 
 Run these in production without declaring a real failure:
