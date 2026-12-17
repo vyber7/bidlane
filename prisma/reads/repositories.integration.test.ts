@@ -462,7 +462,8 @@ describe.skipIf(!url)(
     it("preserves seller pagination, stable ObjectId ties, counts, and public account fields", async () => {
       const soldIds = await Promise.all(
         Array.from({ length: 25 }, () =>
-          listing({ status: "ENDED", result: "SOLD", currentBid: 5000, reservePrice: 4500 }),
+          listing({ status: "ENDED", result: "SOLD", currentBid: 5000, reservePrice: 4500,
+            highestBidderId: buyer.id, handoffFailedAt: new Date(), handoffFailureCategory: "paymentReversal" }),
         ),
       );
       await listing({

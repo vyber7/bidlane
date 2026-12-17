@@ -74,6 +74,35 @@
               }
             ]
           },
+          "HandoffFailureCategory": {
+            "codecId": "mongo/string@1",
+            "members": [
+              {
+                "name": "buyerNonpayment",
+                "value": "buyerNonpayment"
+              },
+              {
+                "name": "sellerRefusal",
+                "value": "sellerRefusal"
+              },
+              {
+                "name": "vehicleMisrepresentation",
+                "value": "vehicleMisrepresentation"
+              },
+              {
+                "name": "paymentReversal",
+                "value": "paymentReversal"
+              },
+              {
+                "name": "mutualWithdrawal",
+                "value": "mutualWithdrawal"
+              },
+              {
+                "name": "other",
+                "value": "other"
+              }
+            ]
+          },
           "ListingReviewStatus": {
             "codecId": "mongo/string@1",
             "members": [
@@ -793,6 +822,26 @@
                   "kind": "scalar"
                 }
               },
+              "handoffFailedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/date@1",
+                  "kind": "scalar"
+                }
+              },
+              "handoffFailureCategory": {
+                "nullable": true,
+                "type": {
+                  "codecId": "mongo/string@1",
+                  "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "HandoffFailureCategory",
+                  "namespaceId": "__unbound__",
+                  "plane": "domain"
+                }
+              },
               "highestBidderId": {
                 "nullable": true,
                 "type": {
@@ -1212,6 +1261,12 @@
                 },
                 "endingSoonReminderAt": {
                   "field": "endingSoonReminderAt"
+                },
+                "handoffFailedAt": {
+                  "field": "handoffFailedAt"
+                },
+                "handoffFailureCategory": {
+                  "field": "handoffFailureCategory"
                 },
                 "highestBidderId": {
                   "field": "highestBidderId"
@@ -2752,6 +2807,27 @@
                         "date"
                       ]
                     },
+                    "handoffFailedAt": {
+                      "bsonType": [
+                        "null",
+                        "date"
+                      ]
+                    },
+                    "handoffFailureCategory": {
+                      "bsonType": [
+                        "null",
+                        "string"
+                      ],
+                      "enum": [
+                        "buyerNonpayment",
+                        "sellerRefusal",
+                        "vehicleMisrepresentation",
+                        "paymentReversal",
+                        "mutualWithdrawal",
+                        "other",
+                        null
+                      ]
+                    },
                     "highestBidderId": {
                       "bsonType": [
                         "null",
@@ -3617,6 +3693,17 @@
                 "FAILED"
               ]
             },
+            "HandoffFailureCategory": {
+              "kind": "valueSet",
+              "values": [
+                "buyerNonpayment",
+                "sellerRefusal",
+                "vehicleMisrepresentation",
+                "paymentReversal",
+                "mutualWithdrawal",
+                "other"
+              ]
+            },
             "ListingReviewStatus": {
               "kind": "valueSet",
               "values": [
@@ -3660,7 +3747,7 @@
         "kind": "mongo-database"
       }
     },
-    "storageHash": "e56d78ad67f522650e2c231244451c578aa3bff26426fb561c93727e2767d439"
+    "storageHash": "ae02db62c68f988f079bda69349dbe4e3ed35d194f843ce7d368b17f748c1ce0"
   },
   "execution": {
     "executionHash": "cae9bf47fa46800937a10e07ab2b7ad0c63254bebba7fc85b4557c02a75d1df4",

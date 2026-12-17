@@ -1,10 +1,30 @@
 import { Long, ObjectId, type ClientSession, type Db } from "mongodb";
+import { isFailureCategory, type FailureCategory } from "@/domain/listing/handoff-failure";
 import { transactionAccess } from "@/domain/listing/listing-capabilities";
 import { listingTitle } from "@/domain/listing/listing-display";
 import { canReportCategory, type ProblemReport } from "@/domain/listing/problem-report";
 import type { TransactionRole } from "@/domain/listing/transaction-completion";
 import type { NewProblemReport, ReportAction } from "@/domain/schemas/problem-report";
 import { isDuplicateKey } from "./transaction-errors";
+
+type FailureReason = { reportId: string; category: FailureCategory; explanation: string };
+type HistoryActor = { adminId: ObjectId; at: Date };
+type ReportHistory = HistoryActor & (
+  | { action: ReportAction["action"]; note?: string; failure?: never }
+  | { action: "resolve"; failure: FailureReason; note?: never }
+);
+
+/** Build both records from one decision. Only the originating report holds the private reason. */
+export function failureDecision({ adminId, at, reportId, category, explanation }: HistoryActor & FailureReason) {
+  if (!isFailureCategory(category)) throw new Error("Invalid failure category");
+  if (!explanation.trim()) throw new Error("A failure explanation is required");
+  return {
+    listing: { handoffFailedAt: at, handoffFailureCategory: category },
+    history: {
+      action: "resolve", adminId, at, failure: { reportId, category, explanation: explanation.trim() },
+    } satisfies ReportHistory,
+  };
+}
 
 type ReportDocument = Omit<NewProblemReport, "number"> & {
   number: Long | number;
@@ -16,7 +36,7 @@ type ReportDocument = Omit<NewProblemReport, "number"> & {
   vehicle: string;
   createdAt: Date;
   status: ProblemReport["status"];
-  history: { action: ReportAction["action"]; adminId: ObjectId; at: Date; note?: string }[];
+  history: ReportHistory[];
   resolution?: string;
   resolvedAt?: Date;
 };
@@ -48,7 +68,7 @@ export function problemReportRepository(database: Db, session?: ClientSession) {
         status: listing.status, result: listing.result,
         userId: listing.userId.toHexString(), highestBidderId: listing.highestBidderId.toHexString(),
       }, reporterId.toHexString());
-      if (!access?.canComplete) return "not-found";
+      if (!access?.canReport) return "not-found";
       if (!canReportCategory(access.role, input.category)) return "invalid-category";
 
       // A resolved report is immutable. Its successor has exactly one possible

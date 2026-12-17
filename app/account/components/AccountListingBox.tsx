@@ -132,10 +132,10 @@ const AccountListingBox: React.FC<AccountListingBoxProps> = ({
             </div>
             <div className="flex flex-wrap items-center gap-4">
               <Link
-                href={transaction?.canComplete ? transactionHref(listing.id) : `/listing/${listing.id}`}
+                href={transaction?.canRead ? transactionHref(listing.id) : `/listing/${listing.id}`}
                 className="inline-flex items-center gap-1 text-sm font-bold text-gray-950 hover:underline"
               >
-                {transaction?.canComplete ? "Complete Transaction" : "View Listing"} <FiArrowUpRight aria-hidden="true" />
+                {transaction?.canRead ? "Complete Transaction" : "View Listing"} <FiArrowUpRight aria-hidden="true" />
               </Link>
               {relistable && <RelistVehicle listingId={listing.id} existing={listing.relisting} />}
             </div>

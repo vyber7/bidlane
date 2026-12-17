@@ -1,3 +1,4 @@
+import { listingMetadata } from "./listing-metadata";
 import { describe, expect, it } from "vitest";
 import { Long, ObjectId } from "mongodb";
 import { decodeListing, publicListingSnapshot, toPublicListing, toSellerListing } from "./listing-codec";
@@ -55,6 +56,8 @@ describe("the Listing codec", () => {
       endingSoonReminderAt: null,
       status: "UPCOMING",
       result: null,
+      handoffFailedAt: null,
+      handoffFailureCategory: null,
       completionReminderDueAt: null,
       completionReminderClaimedFor: null,
       paymentBuyerConfirmedAt: null,
@@ -134,6 +137,8 @@ describe("the Listing codec", () => {
     ["auctionEndsAt", new Date(Number.NaN)],
     ["auctionEndsAt", "2026-01-01"],
     ["reviewStatus", "REJECTED"],
+    ["handoffFailedAt", "2026-01-01"],
+    ["handoffFailureCategory", "unpaid"],
     ["isFeatured", "yes"],
     ["watchersIds", "not-a-list"],
     ["highestBidderId", ""],
@@ -217,4 +222,23 @@ describe("listing disclosure boundary", () => {
       for (const field of privateFields) expect(payload).not.toHaveProperty(field);
     }
   });
+});
+
+it.each(["buyerNonpayment", "sellerRefusal", "vehicleMisrepresentation", "paymentReversal", "mutualWithdrawal", "other"])(
+  "reads the private Failed handoff fields for %s", (handoffFailureCategory) => {
+    const failure = { handoffFailedAt: createdAt, handoffFailureCategory };
+    expect(decodeListing({ ...historical(), ...failure })).toMatchObject(failure);
+  },
+);
+
+it("keeps Sold projections, metadata and public updates identical after a Failed handoff", () => {
+  const sold = makeListing({ status: "ENDED", result: "SOLD", highestBidderId: "buyer" });
+  const failure = { handoffFailedAt: createdAt, handoffFailureCategory: "paymentReversal" } as const;
+  const failed = decodeListing({ ...sold, ...failure });
+  expect(failed).toMatchObject(failure);
+  const original = toPublicListing(sold);
+  expect(original.result).toBe("SOLD");
+  expect(toPublicListing(failed)).toStrictEqual(original);
+  expect(listingMetadata(failed)).toStrictEqual(listingMetadata(sold));
+  expect(serializeListing({ ...original, ...failure })).toStrictEqual(serializeListing(original));
 });
