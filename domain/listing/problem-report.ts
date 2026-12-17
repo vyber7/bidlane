@@ -22,6 +22,10 @@ export function canReportCategory(role: TransactionRole, category: ProblemCatego
 export const reportStatuses = { open: "Submitted", reviewing: "In review", resolved: "Resolved" };
 export const reportTextLimit = 2000;
 
+export function reportAnchor(listingId: string, number: number) {
+  return `report-${listingId}-${number}`;
+}
+
 /** The reporter's private view. Staff notes and identities never travel with it. */
 export type ProblemReport = {
   listingId: string;

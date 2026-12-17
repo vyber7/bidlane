@@ -31,6 +31,7 @@ const NotificationKind = enumType(
   member("start", "start"),
   member("completion", "completion"),
   member("search", "search"),
+  member("report", "report"),
 );
 
 const NotificationTone = enumType(

@@ -103,7 +103,7 @@ export function problemReportRepository(database: Db, session?: ClientSession) {
 
     async act(userId: string, input: ReportAction, now: Date) {
       const adminId = new ObjectId(userId);
-      const result = await reports.updateOne({
+      const report = await reports.findOneAndUpdate({
         _id: input.id, ...independent(adminId), history: { $size: input.revision },
         status: input.action === "review" ? "open" : { $in: ["open", "reviewing"] },
       }, {
@@ -114,8 +114,14 @@ export function problemReportRepository(database: Db, session?: ClientSession) {
           adminId, action: input.action, at: now,
           ...(input.action === "note" ? { note: input.note } : {}),
         } },
-      }, { session });
-      return result.modifiedCount === 1;
+      }, {
+        session,
+        projection: { _id: 0, reporterId: 1, listingId: 1, number: 1, vehicle: 1 },
+      });
+      return report && {
+        reporterId: report.reporterId.toHexString(), listingId: report.listingId.toHexString(),
+        number: Number(report.number), vehicle: report.vehicle,
+      };
     },
   };
 }

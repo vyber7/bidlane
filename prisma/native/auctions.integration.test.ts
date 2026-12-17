@@ -50,6 +50,7 @@ import {
 } from "@/server/auction/auction-finalization";
 import { openScheduledAuction, openScheduledAuctions } from "@/server/auction/auction-schedule";
 import { confirmCompletion, queueCompletionReminders } from "@/server/listing/listing-completion";
+import { updateProblemReport } from "@/server/listing/problem-reports";
 import { queueEndingSoonReminders } from "@/server/auction/ending-soon-reminders";
 import * as provider from "@/server/platform/native-repositories";
 import { withNativeTransaction } from "@/server/platform/native-repositories";
@@ -1168,6 +1169,52 @@ describe.skipIf(!url)(
           .collection("Listing")
           .countDocuments({ status: "LIVE" }),
       ).toBe(1);
+    });
+
+    it("notifies only the reporter once per resolution across retries and subsequent reports", async () => {
+      const { id } = await seed({ status: "ENDED", result: "SOLD", highestBidderId: buyer.id });
+      const admin = { id: other.id, role: "ADMIN" };
+      const reports = repositories.problemReports;
+      for (const [reporterId, number] of [[buyer.id, 1], [seller.id, 1], [buyer.id, 2]] as const) {
+        await reports.submit(id, reporterId, { number, category: "pickup", description: "Private details" }, new Date());
+        const [report] = await reports.queue(admin.id, false, 0, 1);
+        const resolve = () => updateProblemReport(admin, {
+          action: "resolve", id: report.id, revision: 0, resolution: "Private resolution",
+        });
+        const outcomes = await Promise.all([resolve(), resolve()]);
+        expect(outcomes).toContainEqual({ ok: true });
+        expect(outcomes).toContainEqual({ ok: false, reason: "stale" });
+        expect(state.trigger.mock.calls).toEqual([[`private-user-${reporterId}`, "notifications-changed", {}]]);
+        state.trigger.mockClear();
+        const [resolved] = await reports.forReporter(reporterId, [id]);
+        const notices = await repositories.notifications.list(reporterId, true, null);
+        expect(notices).toHaveLength(number);
+        expect(notices[0]).toMatchObject({
+          kind: "report", href: `/account/shipments#report-${id}-${number}`,
+          createdAt: new Date(resolved.resolvedAt!), readAt: null,
+        });
+      }
+      const rows = await connection.database.collection("Notification").find().toArray();
+      expect(rows).toHaveLength(3);
+      expect(JSON.stringify(rows)).not.toContain("Private");
+      expect(rows.every(row => row.emailStatus === null && row.emailListingId === null)).toBe(true);
+    });
+
+    it("leaves a problem report open if its resolution notification cannot be saved", async () => {
+      const { id } = await seed({ status: "ENDED", result: "SOLD", highestBidderId: buyer.id });
+      const reports = repositories.problemReports;
+      await reports.submit(id, seller.id, { number: 1, category: "pickup", description: "Missed pickup" }, new Date());
+      const [report] = await reports.queue(other.id, false, 0, 1);
+      const resolve = () => updateProblemReport({ id: other.id, role: "ADMIN" }, {
+        id: report.id, revision: 0, action: "resolve", resolution: "Pickup rearranged.",
+      });
+      await rejectWrites("Notification", async () => {
+        await expect(resolve()).rejects.toMatchObject({ code: 121 });
+      });
+      expect(await reports.queue(other.id, false, 0, 1)).toEqual([report]);
+      expect(state.trigger).not.toHaveBeenCalled();
+      expect(await resolve()).toEqual({ ok: true });
+      expect(await repositories.notifications.unreadCount(seller.id)).toBe(1);
     });
 
     it("notifies only the other participant once per new confirmation, even on concurrent retries", async () => {

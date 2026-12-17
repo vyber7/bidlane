@@ -1,5 +1,8 @@
 import type { NewProblemReport, ReportAction } from "@/domain/schemas/problem-report";
+import { resolutionNotification } from "@/domain/notifications/notifications";
 import { checkAdmin } from "@/server/auth/admin";
+import { publishNotificationChanges, saveNotifications } from "@/server/notifications/notifications";
+import { runCommandTransaction } from "@/server/platform/command-transaction";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
 
 export async function submitProblemReport(listingId: string, userId: string, input: NewProblemReport) {
@@ -18,6 +21,16 @@ export async function getReportQueue(page: number, resolved: boolean) {
 
 export async function updateProblemReport(admin: { id: string; role?: string | null }, input: ReportAction) {
   if (admin.role !== "ADMIN") return { ok: false, reason: "not-admin" } as const;
-  const saved = await getNativeRepositories().problemReports.act(admin.id, input, new Date());
-  return saved ? { ok: true } as const : { ok: false, reason: "stale" } as const;
+  const now = new Date();
+  const result = await runCommandTransaction(async tx => {
+    const report = await tx.problemReports.act(admin.id, input, now);
+    if (!report) return { ok: false, reason: "stale" } as const;
+    const users = input.action === "resolve"
+      ? await saveNotifications(tx, [resolutionNotification(report, now)])
+      : [];
+    return { ok: true, users } as const;
+  }, {
+    afterCommit: ({ users }) => publishNotificationChanges(users),
+  });
+  return result.ok ? { ok: true } as const : result;
 }

@@ -35,7 +35,7 @@ export type BidStanding = {
   completionHref: string | null;
 };
 
-export const notificationKinds = ["bid", "auction", "comment", "review", "result", "start", "completion", "search"] as const;
+export const notificationKinds = ["bid", "auction", "comment", "review", "result", "start", "completion", "search", "report"] as const;
 export type NotificationKind = (typeof notificationKinds)[number];
 export function isNotificationKind(value: unknown): value is NotificationKind {
   return notificationKinds.some((kind) => kind === value);

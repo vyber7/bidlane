@@ -17,7 +17,7 @@ import type {
 } from '@prisma/orm-mongo/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'0672d6b5d98ee9a4c402f4140a7176be006647b2f922558deb752f1acaeee481'>;
+  StorageHashBase<'e56d78ad67f522650e2c231244451c578aa3bff26426fb561c93727e2767d439'>;
 export type ExecutionHash =
   ExecutionHashBase<'cae9bf47fa46800937a10e07ab2b7ad0c63254bebba7fc85b4557c02a75d1df4'>;
 export type ProfileHash =
@@ -49,9 +49,25 @@ type FieldTypeOverrides = {
         };
         readonly kind: {
           readonly output:
-            'bid' | 'auction' | 'comment' | 'review' | 'result' | 'start' | 'completion' | 'search';
+            | 'bid'
+            | 'auction'
+            | 'comment'
+            | 'review'
+            | 'result'
+            | 'start'
+            | 'completion'
+            | 'search'
+            | 'report';
           readonly input:
-            'bid' | 'auction' | 'comment' | 'review' | 'result' | 'start' | 'completion' | 'search';
+            | 'bid'
+            | 'auction'
+            | 'comment'
+            | 'review'
+            | 'result'
+            | 'start'
+            | 'completion'
+            | 'search'
+            | 'report';
         };
         readonly tone: {
           readonly output: 'success' | 'warning' | 'neutral';
@@ -927,6 +943,7 @@ type ContractBase = Omit<
                         'start',
                         'completion',
                         'search',
+                        'report',
                       ];
                     };
                     readonly message: { readonly bsonType: 'string' };
@@ -2292,6 +2309,7 @@ type ContractBase = Omit<
               { readonly name: 'start'; readonly value: 'start' },
               { readonly name: 'completion'; readonly value: 'completion' },
               { readonly name: 'search'; readonly value: 'search' },
+              { readonly name: 'report'; readonly value: 'report' },
             ];
           };
           readonly NotificationTone: {
@@ -2332,6 +2350,7 @@ type ContractBase = Omit<
             { readonly name: 'start'; readonly value: 'start' },
             { readonly name: 'completion'; readonly value: 'completion' },
             { readonly name: 'search'; readonly value: 'search' },
+            { readonly name: 'report'; readonly value: 'report' },
           ];
           readonly NotificationTone: readonly [
             { readonly name: 'success'; readonly value: 'success' },

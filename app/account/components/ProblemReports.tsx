@@ -8,10 +8,17 @@ import { api, getApiErrorMessage } from "@/app/hooks/api-client";
 import useUnsavedChangesWarning from "@/app/hooks/useUnsavedChangesWarning";
 import type { TransactionRole } from "@/domain/listing/transaction-completion";
 import {
-  canReportCategory, problemCategories, reportStatuses, reportTextLimit, type ProblemCategory, type ProblemReport,
+  canReportCategory, problemCategories, reportAnchor, reportStatuses, reportTextLimit, type ProblemCategory, type ProblemReport,
 } from "@/domain/listing/problem-report";
 
 const field = "mt-1.5 block w-full rounded-lg border-gray-300 text-sm font-normal focus:border-amber-600 focus:ring-amber-600";
+
+// The inbox link can arrive before the private reports have streamed in.
+function revealLinkedReport(element: HTMLDivElement | null) {
+  if (element && window.location.hash === `#${element.id}`) {
+    element.scrollIntoView({ behavior: "instant" });
+  }
+}
 
 export default function ProblemReports({ listingId, role, reports }: {
   listingId: string; role: TransactionRole; reports: ProblemReport[];
@@ -54,7 +61,8 @@ export default function ProblemReports({ listingId, role, reports }: {
 
   return <section aria-label="Private problem reports" className="mt-3 text-sm text-gray-700">
     <p role="status" className="sr-only">{submitted && "Report received by BidLane."}</p>
-    {history.map(report => <div key={report.number} className="mb-3 border-l-2 border-gray-300 pl-4">
+    {history.map(report => <div key={report.number} id={reportAnchor(listingId, report.number)} ref={revealLinkedReport}
+      className="mb-3 border-l-2 border-gray-300 pl-4 target:border-amber-500">
       <div className="flex flex-wrap items-center gap-2">
         <FiLock aria-hidden="true" />
         <h4 className="font-bold text-gray-950">Your Private Report</h4>
@@ -64,7 +72,7 @@ export default function ProblemReports({ listingId, role, reports }: {
         <summary className="cursor-pointer break-words">{problemCategories[report.category]} · <LocalTime date={report.createdAt} format="date" /></summary>
         <p className="mt-2 whitespace-pre-wrap break-words">{report.description}</p>
       </details>
-      {report.status !== "resolved" && <p className="mt-2 text-xs">Check back here for BidLane’s response. <button className="font-bold underline" onClick={() => router.refresh()}>Refresh Status</button></p>}
+      {report.status !== "resolved" && <p className="mt-2 text-xs">We’ll notify you in BidLane when we resolve your report. <button className="font-bold underline" onClick={() => router.refresh()}>Refresh Status</button></p>}
       {report.resolution && <div className="mt-2">
         <p className="font-semibold">BidLane’s resolution {report.resolvedAt && <>· <LocalTime date={report.resolvedAt} format="date" /></>}</p>
         <p className="mt-1 whitespace-pre-wrap break-words">{report.resolution}</p>
