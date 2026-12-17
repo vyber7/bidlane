@@ -1,3 +1,4 @@
+import { submissionSteps } from "@/domain/listing/submission-steps";
 import { z } from "@/domain/schemas/zod";
 import { isCloudinaryImageUrl, MAX_LISTING_PHOTOS } from "./listing";
 import { listingIdSchema } from "./common";
@@ -25,7 +26,7 @@ export const draftPayloadSchema = z.object({
   images: z.array(z.custom<string>(isCloudinaryImageUrl, { error: "Use uploaded listing photos." })).max(MAX_LISTING_PHOTOS),
   vehicleRecords: z.array(vehicleRecordSchema.extend({ label: z.string().max(100) })).max(MAX_VEHICLE_RECORDS),
   photoChecklist: z.array(checklistId).max(photoChecklistItems.length).transform((items) => [...new Set(items)]),
-  step: z.number().int().min(0).max(3),
+  step: z.number().int().min(0).max(submissionSteps.length - 1),
 });
 export const draftRevisionSchema = z.number().int().min(1).max(2147483647);
 export const createDraftSchema = z.object({ id: listingIdSchema, saveKey: z.uuid(), payload: draftPayloadSchema });

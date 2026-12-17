@@ -1,3 +1,4 @@
+import { submissionSteps } from "@/domain/listing/submission-steps";
 import { Long, ObjectId, type ClientSession, type Db } from "mongodb";
 import type { DraftPayload, Relisting } from "@/domain/schemas/listing-draft";
 
@@ -165,17 +166,25 @@ export function draftRepository(database: Db, session?: ClientSession) {
       id: string,
       userId: string,
       revision: number,
-      emptyPayload: DraftPayload,
       now: Date,
     ) {
       const updated = await collection.updateOne(
         writable(id, userId, revision),
-        {
-          $set: { deletedAt: now, updatedAt: now, payload: emptyPayload },
-          // Free the source for a fresh Draft while retaining the deleted ID.
-          $unset: { relistedFromId: "" },
-          $inc: { revision: Long.ONE },
-        },
+        [
+          // Replace all private content atomically. A distinct marker avoids
+          // mistaking the old empty payload's default step 0 for Details.
+          { $set: {
+            deletedAt: now,
+            updatedAt: now,
+            revision: { $add: ["$revision", Long.ONE] },
+            payload: { $cond: [
+              { $in: ["$payload.step", submissionSteps.map((_, index) => index)] },
+              { deletedAtStep: "$payload.step" },
+              {},
+            ] },
+          } },
+          { $unset: "relistedFromId" },
+        ],
         options,
       );
       return { count: updated.modifiedCount };

@@ -37,6 +37,7 @@ export default async function AdminPage() {
         <Link href="/admin/listings" className="underline">Review listings</Link>
         <Link href="/admin/reports" className="underline">Problem reports</Link>
         <Link href="/admin/featured" className="underline">Featured auctions</Link>
+        <Link href="/admin/analytics" prefetch={false} className="underline">Marketplace analytics</Link>
         <Link href="/account/profile" className="underline">My account</Link>
         <Link href="/#auctions" className="underline">Browse auctions</Link>
       </div>

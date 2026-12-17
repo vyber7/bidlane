@@ -17,6 +17,7 @@ import { vehicleDisclosureFields, vehicleField, vehicleFields, vehicleSpecificat
 import RecordUploads from "./RecordUploads";
 import VehicleRecords from "@/app/components/VehicleRecords";
 import useListingDraft from "./useListingDraft";
+import { submissionSteps as steps } from "@/domain/listing/submission-steps";
 import { listingTitle } from "@/domain/listing/listing-display";
 import PhotoChecklist from "./PhotoChecklist";
 import { initialListingDetails, type DraftPayload, type ListingDraftDTO } from "@/domain/schemas/listing-draft";
@@ -30,12 +31,6 @@ const arrow = (glyph: "←" | "→") => <span aria-hidden="true">{glyph}</span>;
 const inputFields = vehicleFields.filter((field) => field.input === "text" || field.input === "number");
 const description = vehicleField("description");
 
-const steps = [
-  { label: "Details", title: "Vehicle Details" },
-  { label: "Condition", title: "History & Condition" },
-  { label: "Photos", title: "Photos" },
-  { label: "Preview", title: "Preview" },
-];
 const focusRing = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950";
 const primary = `rounded-lg bg-slate-900 px-5 py-3 text-sm font-semibold text-white hover:bg-slate-700 ${focusRing} disabled:cursor-not-allowed disabled:opacity-50`;
 const secondary = `rounded-lg border border-slate-300 px-4 py-3 text-sm font-semibold hover:bg-slate-50 ${focusRing} disabled:opacity-50`;

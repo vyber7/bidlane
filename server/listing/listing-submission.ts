@@ -5,7 +5,7 @@ import { runCommandTransaction } from "@/server/platform/command-transaction";
 import type { z } from "@/domain/schemas/zod";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
 import { listingSchema } from "@/domain/schemas/listing";
-import { emptyDraftPayload, draftPayloadSchema, type createDraftSchema, type updateDraftSchema, type ListingDraftDTO } from "@/domain/schemas/listing-draft";
+import { draftPayloadSchema, type createDraftSchema, type updateDraftSchema, type ListingDraftDTO } from "@/domain/schemas/listing-draft";
 
 // Drafts and Submission. Every command returns success or a refusal naming
 // its reason; routes decide how each refusal is answered.
@@ -95,9 +95,9 @@ export async function updateDraft(userId: string, id: string, input: z.output<ty
 
 /** Deletes the seller's unsubmitted Draft at the revision they loaded. */
 export async function deleteDraft(userId: string, id: string, revision: number): Promise<{ ok: true } | Refusal<"not-found" | "stale">> {
-  // Keep an empty marker so a delayed create retry cannot resurrect a draft
+  // Keep a deletion marker so a delayed create retry cannot resurrect a draft
   // deleted on another device. Remove its saved fields and asset references.
-  const deleted = await getNativeRepositories().drafts.remove(id, userId, revision, emptyDraftPayload, new Date());
+  const deleted = await getNativeRepositories().drafts.remove(id, userId, revision, new Date());
   if (deleted.count === 1) return { ok: true };
   return refuse(await getNativeRepositories().drafts.owned(id, userId) ? "stale" : "not-found");
 }

@@ -296,6 +296,32 @@ the seller, bid and comment indexes before the usual [database adoption
 checks](docs/prisma-8-migration.md#database-management-rehearsal). Existing
 records need no backfill.
 
+## Marketplace analytics
+
+Open **Administration → Marketplace analytics** (`/admin/analytics`) to see
+marketplace-wide rates for the last 30 days, the last 90 days or all time. The
+page authorizes through `checkAdmin()` before reading and returns only counts,
+never account or listing identities.
+
+Auction rates cover finalized auctions that ended in the period, including
+those that received no bids. Sell-through is the share that sold. Bidder
+participation is the share that received at least one accepted bid. The unique
+bidder count includes each account once across the period. The per-auction
+average counts an account once in every auction it bid on.
+
+Seller submissions count each draft first saved in the period, including
+relisting drafts. A draft counts as abandoned if the seller deleted it or
+left it unsubmitted for at least seven days without saving changes. Saving
+changes returns an idle draft to in progress. Reopening it or clicking Save
+without changes leaves the timer unchanged.
+
+**Where Sellers Stopped** groups abandoned drafts by the last saved step.
+Visits that end before the first save and step changes that never finish saving
+are invisible to the report. Older deletions appear as Unknown.
+
+The report reads existing data and needs no new index or backfill. Draft counts
+scan `ListingDraft` by creation date, so they cost more as that collection grows.
+
 ## Listing review and moderation
 
 Open **Administration → Review listings** (`/admin/listings`) to see upcoming
@@ -511,7 +537,7 @@ Before deploying, follow the [audited adoption flow](docs/prisma-8-migration.md#
 
 Vehicle submissions autosave after 1.5 seconds of inactivity to a separate, owner-only `ListingDraft` collection. Incomplete or temporarily invalid fields are preserved without publishing anything. **Save draft** saves immediately; **Save & exit** waits for a save before returning to Account → Listings. Wait for **Draft saved** before navigating away. Refreshing a saved `/submit-listing?draft=<id>` link restores details, current step, photo order/cover, vehicle records (including unfinished labels), and the private photo checklist. Reloading or closing a tab with unsaved changes triggers the browser’s standard warning; in-app navigation and browser shutdown cannot guarantee a final write. Drafts are saved to the account, not browser local storage.
 
-Account → Listings shows saved drafts with resume and delete actions. Every draft read/write/delete and server-side resume lookup checks the signed-in owner. Drafts do not enter public auction browsing, seller profiles, search, or live bidding. Cloudinary upload URLs are still publicly accessible if someone has the URL: private draft metadata is not private media hosting. Removing a photo, record, or draft removes saved references, not Cloudinary assets. Deleting a draft clears its saved payload and keeps an internal marker so an uncertain create retry cannot resurrect it.
+Account → Listings shows saved drafts with resume and delete actions. Every draft read/write/delete and server-side resume lookup checks the signed-in owner. Drafts do not enter public auction browsing, seller profiles, search, or live bidding. Cloudinary upload URLs are still publicly accessible if someone has the URL: private draft metadata is not private media hosting. Removing a photo, record, or draft removes saved references, not Cloudinary assets. Deleting a draft clears the saved content and keeps an internal marker so an uncertain create retry cannot resurrect it. The marker retains the last saved step number for [marketplace analytics](#marketplace-analytics).
 
 Saves serialize in the browser and use version checks on the server. A stale tab receives `409` and keeps its unsaved inputs visible instead of overwriting another device’s work. Lost responses retry with the same draft ID/save key; the client resolves an uncertain earlier save before applying newer edits. Publication uses `POST /api/new-listing` with `{ draftId, revision }`, validates the saved snapshot against the full listing schema, and atomically creates the listing and links the draft to it. Repeated publication of that revision returns the same listing. Publication creates an **UPCOMING** listing awaiting admin review; published drafts disappear from the draft list and old resume links redirect to the listing. Existing direct `{ data }` submissions remain supported for compatibility.
 
