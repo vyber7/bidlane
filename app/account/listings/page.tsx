@@ -19,8 +19,8 @@ const MyListings = async () => {
     getNativeRepositories().engagement.watchlist(currentUser.id),
     getNativeRepositories().drafts.list(currentUser.id),
   ]);
-  const unsoldIds = uploaded.filter((listing) => canRelist(listing, currentUser.id)).map(({ id }) => id);
-  const relistings = unsoldIds.length ? await getNativeRepositories().drafts.relistings(currentUser.id, unsoldIds) : null;
+  const eligibleIds = new Set(uploaded.filter((listing) => canRelist(listing, currentUser.id)).map(({ id }) => id));
+  const relistings = await getNativeRepositories().drafts.relistings(currentUser.id, [...eligibleIds]);
 
   return (
     <div>
@@ -32,7 +32,7 @@ const MyListings = async () => {
         uploaded={uploaded.map((listing) => ({
           ...toSellerListing(listing, currentUser),
           reviewLabel: reviewLabel(listing),
-          relisting: relistings?.get(listing.id),
+          relisting: eligibleIds.has(listing.id) ? relistings.get(listing.id) ?? null : undefined,
         }))}
         initialWatching={watching}
         currentUserId={currentUser.id}

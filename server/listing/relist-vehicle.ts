@@ -7,7 +7,7 @@ import { isDuplicateKey } from "@/prisma/native/transaction-errors";
 import { runCommandTransaction } from "@/server/platform/command-transaction";
 import { relistingMedia } from "@/server/uploads/uploaded-assets";
 
-/** One successor per Unsold Auction. Never overwrite a seller's work on retry. */
+/** One successor per eligible Auction. Never overwrite a seller's work on retry. */
 export async function relistVehicle(userId: string, listingId: string) {
   const open = () => runCommandTransaction(async (tx) => {
     const source = await tx.listingAuthoring.find(listingId);

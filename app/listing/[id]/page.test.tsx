@@ -115,6 +115,14 @@ describe("the Listing page", () => {
     expect((await html()).split("/account/shipments").length - 1).toBe(1);
   });
 
+  it("offers Relisting on a Sold Listing only when the server grants it to the seller", async () => {
+    const viewer = { id: "seller", emailVerified: true };
+    given(sold, { viewer });
+    expect(await html()).not.toContain("Relist Vehicle");
+    given(sold, { viewer, relisting: null });
+    expect(await html()).toContain("Relist Vehicle");
+  });
+
   it("shows no handoff link to a viewer without transaction access", async () => {
     given(sold);
     expect(await html()).not.toContain("/account/shipments");

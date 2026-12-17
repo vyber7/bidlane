@@ -102,7 +102,7 @@ describe("auction description in the bids panel", () => {
 
   it.each([null, 9000])("offers the seller a new Draft for an Unsold Auction with bid %s", (currentBid) => {
     const listing = makeListing({ status: "ENDED", result: "RESERVE_NOT_MET", currentBid });
-    render(<AuctionProvider listing={listing} bids={[]} comments={[]} viewerId="seller"><Bids /></AuctionProvider>);
+    render(<AuctionProvider listing={listing} bids={[]} comments={[]} viewerId="seller"><Bids relisting={null} /></AuctionProvider>);
     expect(screen.getByRole("button", { name: "Relist Vehicle" })).toBeDefined();
   });
 

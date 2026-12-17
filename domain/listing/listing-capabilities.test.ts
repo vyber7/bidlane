@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Listing } from "@/domain/types/database";
 import { auctionNow, makeListing } from "@/app/test/auction-fixtures";
 import { decodeListing } from "./listing-codec";
-import { listingCapabilities, type Viewer } from "./listing-capabilities";
+import { canRelist, listingCapabilities, type Viewer } from "./listing-capabilities";
 
 const now = auctionNow.getTime();
 
@@ -34,6 +34,15 @@ const allPhases = Object.keys(phases) as Phase[];
 const allViewers = Object.keys(viewers) as ViewerName[];
 const reviewStates = [null, "PENDING", "APPROVED", "CHANGES_REQUESTED"] as const;
 const afterBiddingOpens = allPhases.filter((phase) => phase !== "upcoming");
+
+it("only lets the seller Relist a Sold Auction after a Failed handoff with a distinct buyer", () => {
+  const sold = decodeListing(makeListing(phases.sold));
+  const failed = { ...sold, handoffFailedAt: auctionNow };
+  expect(canRelist(sold, "seller")).toBe(false);
+  expect(canRelist(failed, "seller")).toBe(true);
+  for (const viewer of [null, "buyer", "other", "admin"]) expect(canRelist(failed, viewer)).toBe(false);
+  for (const highestBidderId of [null, "seller"]) expect(canRelist({ ...failed, highestBidderId }, "seller")).toBe(false);
+});
 
 describe("listingCapabilities: start", () => {
   it("lets the seller start an Upcoming Auction with Approval", () => {

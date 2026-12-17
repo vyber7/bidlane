@@ -82,9 +82,11 @@ export function canViewListing(listing: Pick<DecodedListing, "userId" | "status"
 type TransactionListing = Pick<DecodedListing, "userId" | "status" | "result" | "highestBidderId"> &
   Partial<Pick<DecodedListing, "handoffFailedAt">>;
 
-/** Both no bids and a missed Reserve must have a recorded Unsold Result. */
-export function canRelist(listing: Pick<DecodedListing, "userId" | "status" | "result">, viewerId?: string | null) {
-  return viewerId === listing.userId && listing.status === "ENDED" && listing.result === "RESERVE_NOT_MET";
+/** Only the original seller may Relist after an Unsold Result or a Failed handoff. */
+export function canRelist(listing: TransactionListing, viewerId?: string | null) {
+  if (viewerId !== listing.userId || listing.status !== "ENDED") return false;
+  return listing.result === "RESERVE_NOT_MET" ||
+    Boolean(listing.handoffFailedAt && transactionAccess(listing, viewerId)?.canRead);
 }
 
 /** Failure freezes progress while leaving the shared history and reporting available. */

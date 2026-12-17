@@ -11,7 +11,7 @@ vi.mock("@/app/hooks/api-client", async (original) => ({
   ...await original<typeof import("@/app/hooks/api-client")>(), api: { post: mocks.post },
 }));
 
-const listing = makeSellerListing({ status: "ENDED", result: "RESERVE_NOT_MET" });
+const listing = { ...makeSellerListing({ status: "ENDED", result: "RESERVE_NOT_MET" }), relisting: null };
 beforeEach(() => {
   vi.clearAllMocks();
   return installFakeRealtime().uninstall;
@@ -46,7 +46,13 @@ it("links directly to an existing Draft or the new Listing", () => {
   expect(screen.queryByRole("button", { name: "Relist Vehicle" })).toBeNull();
 });
 
-it("keeps relisting out of the Watchlist and away from non-sellers and Sold Auctions", () => {
+it("offers Relisting in My Vehicles when the server authorizes a Sold Auction", () => {
+  const sold = makeSellerListing({ status: "ENDED", result: "SOLD", highestBidderId: "buyer", currentBid: 12000 });
+  render(<AccountListingBox listing={{ ...sold, relisting: null }} uploaded currentUserId="seller" />);
+  expect(screen.getByRole("button", { name: "Relist Vehicle" })).toBeDefined();
+});
+
+it("keeps relisting out of the Watchlist and away from non-sellers and ineligible Sold Auctions", () => {
   const { rerender } = render(<AccountListingBox listing={listing} uploaded={false} currentUserId="seller" />);
   expect(screen.queryByText("Relist Vehicle")).toBeNull();
   rerender(<AccountListingBox listing={listing} uploaded currentUserId="other" />);
