@@ -35,6 +35,7 @@ vi.mock("@/server/platform/logger", () => ({
 import { sendNotificationEmails } from "@/server/notifications/notification-email-delivery";
 import { sendRecoveryEmails } from "@/server/notifications/recovery-email-delivery";
 import { emailedAs } from "@/domain/notifications/notifications";
+import { defaultEmailPreferences, emailPreferences } from "@/domain/notifications/email-preferences";
 import { buildOutbidEmail } from "@/domain/notifications/notification-email";
 import type { EmailOutboxStore, LeasedEmail } from "@/domain/email/email-outbox";
 import { EmailProviderError } from "@/server/email/email";
@@ -933,43 +934,14 @@ describe.skipIf(!url)("the Email outbox on a local replica set", () => {
           .updateOne(
             { _id: new ObjectId(buyer.id) },
             kind === "missing"
-              ? {
-                  $unset: {
-                    outbidEmailsEnabled: "",
-                    endingSoonEmailsEnabled: "",
-                    reviewEmailsEnabled: "",
-                    auctionStartEmailsEnabled: "",
-                    auctionResultEmailsEnabled: "",
-                    savedSearchEmailsEnabled: "",
-                    completionEmailsEnabled: "",
-                  },
-                }
-              : {
-                  $set: {
-                    outbidEmailsEnabled: null,
-                    endingSoonEmailsEnabled: null,
-                    reviewEmailsEnabled: null,
-                    auctionStartEmailsEnabled: null,
-                    auctionResultEmailsEnabled: null,
-                    savedSearchEmailsEnabled: null,
-                    completionEmailsEnabled: null,
-                  },
-                },
+              ? { $unset: Object.fromEntries(emailPreferences.map((key) => [key, ""])) }
+              : { $set: Object.fromEntries(emailPreferences.map((key) => [key, null])) },
           );
         await repositories.notificationEmails.claim(id, lease(new Date(), "t"));
         expect(
           (await repositories.notificationEmails.findLeased(id, "t"))
             ?.recipient,
-        ).toEqual({
-          email: buyer.email,
-          outbidEmailsEnabled: true,
-          endingSoonEmailsEnabled: true,
-          reviewEmailsEnabled: true,
-          auctionStartEmailsEnabled: false,
-          savedSearchEmailsEnabled: false,
-          completionEmailsEnabled: false,
-          auctionResultEmailsEnabled: true,
-        });
+        ).toEqual({ email: buyer.email, ...defaultEmailPreferences });
         await update(id, { emailLockedUntil: new Date(0) });
         expect(await sendNotificationEmails()).toMatchObject({ sent: 1 });
       },

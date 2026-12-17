@@ -4,6 +4,7 @@ vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));
 vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({ users: { updatePreferences: mocks.update } }) }));
 vi.mock("@/server/platform/logger", () => ({ logger: { error: vi.fn() } }));
 import { PATCH } from "./route";
+import { emailPreferences } from "@/domain/notifications/email-preferences";
 const patch = (body: unknown) => PATCH(new Request("http://localhost/api/account/notification-preferences", { method: "PATCH", body: JSON.stringify(body) }));
 beforeEach(() => { vi.clearAllMocks(); mocks.user.mockResolvedValue({ id: "buyer" }); mocks.update.mockResolvedValue({ outbidEmailsEnabled: false }); });
 describe("email preferences", () => {
@@ -16,15 +17,11 @@ describe("email preferences", () => {
   it.each([[{}, "Provide an email preference"], [{ outbidEmailsEnabled: 1 }, "Email preferences must be true or false"]])("explains why %j is invalid", async (body, error) => {
     await expect((await patch(body)).json()).resolves.toEqual({ error });
   });
-  it("updates ending-soon emails independently", async () => {
-    await patch({ endingSoonEmailsEnabled: false });
-    expect(mocks.update).toHaveBeenCalledWith("buyer", { endingSoonEmailsEnabled: false });
-    expect((await patch({ endingSoonEmailsEnabled: "false" })).status).toBe(400);
-  });
-  it.each(["reviewEmailsEnabled", "auctionStartEmailsEnabled", "auctionResultEmailsEnabled", "completionEmailsEnabled", "savedSearchEmailsEnabled"])("only accepts a boolean for %s", async (key) => {
+  it.each(emailPreferences)("updates %s independently and only accepts a boolean", async (key) => {
     await patch({ [key]: false });
-    expect(mocks.update).toHaveBeenCalledWith("buyer", { [key]: false });
+    expect(mocks.update).toHaveBeenCalledExactlyOnceWith("buyer", { [key]: false });
     expect((await patch({ [key]: "false" })).status).toBe(400);
+    expect(mocks.update).toHaveBeenCalledOnce();
   });
   it("reports persistence failures", async () => { mocks.update.mockRejectedValueOnce(new Error("offline")); expect((await patch({ outbidEmailsEnabled: true })).status).toBe(500); });
 });

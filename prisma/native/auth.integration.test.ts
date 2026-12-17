@@ -50,6 +50,7 @@ import { PATCH as preferences } from "@/app/api/account/notification-preferences
 import { resetHash, resetPassword } from "@/server/auth/password-reset";
 import { changeAdminRole } from "@/scripts/admin-role.mjs";
 import { installFakeEmail, type FakeEmail } from "@/server/email/testing";
+import { defaultEmailPreferences, emailPreferences } from "@/domain/notifications/email-preferences";
 
 const load = createRequire(import.meta.url);
 const core = join(dirname(load.resolve("next-auth")), "core");
@@ -492,30 +493,13 @@ describe.skipIf(!url)(
       "reads default email preferences for %s legacy fields",
       async (kind) => {
         const user = await repositories.users.create({ email: `legacy-${kind}@example.com` });
-        const fields = [
-          "outbidEmailsEnabled",
-          "endingSoonEmailsEnabled",
-          "reviewEmailsEnabled",
-          "auctionStartEmailsEnabled",
-          "savedSearchEmailsEnabled",
-          "completionEmailsEnabled",
-          "auctionResultEmailsEnabled",
-        ];
         await connection.database.collection("User").updateOne(
           { _id: new ObjectId(user.id) },
           kind === "missing"
-            ? { $unset: Object.fromEntries(fields.map((field) => [field, ""])) }
-            : { $set: Object.fromEntries(fields.map((field) => [field, null])) },
+            ? { $unset: Object.fromEntries(emailPreferences.map((key) => [key, ""])) }
+            : { $set: Object.fromEntries(emailPreferences.map((key) => [key, null])) },
         );
-        expect(await repositories.users.preferences(user.id)).toEqual({
-          outbidEmailsEnabled: true,
-          endingSoonEmailsEnabled: true,
-          reviewEmailsEnabled: true,
-          auctionStartEmailsEnabled: false,
-          savedSearchEmailsEnabled: false,
-          completionEmailsEnabled: false,
-          auctionResultEmailsEnabled: true,
-        });
+        expect(await repositories.users.preferences(user.id)).toEqual(defaultEmailPreferences);
       },
     );
 
