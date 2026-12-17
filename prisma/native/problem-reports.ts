@@ -3,14 +3,14 @@ import { isFailureCategory, type FailureCategory } from "@/domain/listing/handof
 import { transactionAccess } from "@/domain/listing/listing-capabilities";
 import { listingTitle } from "@/domain/listing/listing-display";
 import { canReportCategory, type ProblemReport } from "@/domain/listing/problem-report";
-import type { TransactionRole } from "@/domain/listing/transaction-completion";
+import { soldAuction, type TransactionRole } from "@/domain/listing/transaction-completion";
 import type { NewProblemReport, ReportAction } from "@/domain/schemas/problem-report";
 import { isDuplicateKey } from "./transaction-errors";
 
 type FailureReason = { reportId: string; category: FailureCategory; explanation: string };
 type HistoryActor = { adminId: ObjectId; at: Date };
 type ReportHistory = HistoryActor & (
-  | { action: ReportAction["action"]; note?: string; failure?: never }
+  | { action: "review" | "note" | "resolve"; note?: string; failure?: never }
   | { action: "resolve"; failure: FailureReason; note?: never }
 );
 
@@ -123,22 +123,44 @@ export function problemReportRepository(database: Db, session?: ClientSession) {
 
     async act(userId: string, input: ReportAction, now: Date) {
       const adminId = new ObjectId(userId);
+      const declaring = input.action === "resolve-and-declare-failure";
+      if (declaring && !session?.inTransaction()) throw new Error("Declaration requires a transaction");
+      const decision = declaring ? failureDecision({
+        adminId, at: now, reportId: input.id, category: input.category, explanation: input.explanation,
+      }) : null;
+      const history: ReportHistory = declaring ? decision!.history : {
+        adminId, action: input.action, at: now,
+        ...(input.action === "note" ? { note: input.note } : {}),
+      };
       const report = await reports.findOneAndUpdate({
         _id: input.id, ...independent(adminId), history: { $size: input.revision },
         status: input.action === "review" ? "open" : { $in: ["open", "reviewing"] },
       }, {
-        $set: input.action === "resolve"
+        $set: declaring || input.action === "resolve"
           ? { status: "resolved", resolution: input.resolution, resolvedAt: now }
           : { status: "reviewing" },
-        $push: { history: {
-          adminId, action: input.action, at: now,
-          ...(input.action === "note" ? { note: input.note } : {}),
-        } },
+        $push: { history },
       }, {
         session,
-        projection: { _id: 0, reporterId: 1, listingId: 1, number: 1, vehicle: 1 },
+        projection: { reporterId: 1, counterpartyId: 1, role: 1, listingId: 1, number: 1, vehicle: 1 },
       });
-      return report && {
+      if (!report) return null;
+      if (decision) {
+        // Refusal aborts the command transaction, including the report update above.
+        const { listingId, reporterId, counterpartyId, role } = report;
+        if (reporterId.equals(counterpartyId) || (role !== "buyer" && role !== "seller") ||
+            input.id !== `${listingId}:${reporterId}:${report.number}`) return null;
+        const result = await database.collection("Listing").updateOne({
+          _id: listingId, ...soldAuction, handoffFailedAt: null,
+          userId: role === "seller" ? reporterId : counterpartyId,
+          highestBidderId: role === "buyer" ? reporterId : counterpartyId,
+        }, { $set: {
+          ...decision.listing, completionReminderDueAt: null, completionReminderClaimedFor: null,
+        } }, { session });
+        if (!result.matchedCount) return null;
+      }
+      return {
+        ...(decision ? { counterpartyId: report.counterpartyId.toHexString() } : {}),
         reporterId: report.reporterId.toHexString(), listingId: report.listingId.toHexString(),
         number: Number(report.number), vehicle: report.vehicle,
       };

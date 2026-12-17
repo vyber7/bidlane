@@ -45,6 +45,18 @@ export function resolutionNotification(
   };
 }
 
+// In-app only. Both participants see the same Handoff details.
+export function handoffFailureNotification(
+  userId: string, listingId: string, vehicle: string, createdAt: Date,
+): NotificationDraft {
+  return {
+    userId, createdAt, kind: "completion", eventKey: `handoff-failed:${listingId}`,
+    title: "Failed handoff",
+    message: `The handoff for the ${vehicle} has permanently ended. The checklist is now read-only.`,
+    href: transactionHref(listingId), actionLabel: "View Handoff", tone: "neutral",
+  };
+}
+
 // The same decision can recur after a Correction. Only its own revision may be emailed.
 const reviewEventKey = (id: string, revision: number, decision: ReviewDecision) =>
   `listing-review:${id}:${revision}:${decision}`;

@@ -1,5 +1,5 @@
-import type { NewProblemReport, ReportAction } from "@/domain/schemas/problem-report";
-import { resolutionNotification } from "@/domain/notifications/notifications";
+import { reportActionSchema, type NewProblemReport, type ReportAction } from "@/domain/schemas/problem-report";
+import { handoffFailureNotification, resolutionNotification } from "@/domain/notifications/notifications";
 import { checkAdmin } from "@/server/auth/admin";
 import { publishNotificationChanges, saveNotifications } from "@/server/notifications/notifications";
 import { runCommandTransaction } from "@/server/platform/command-transaction";
@@ -19,15 +19,26 @@ export async function getReportQueue(page: number, resolved: boolean) {
   return { ok: true, reports: rows.slice(0, size), hasMore: rows.length > size } as const;
 }
 
-export async function updateProblemReport(admin: { id: string; role?: string | null }, input: ReportAction) {
+export async function updateProblemReport(admin: { id: string; role?: string | null }, request: ReportAction) {
   if (admin.role !== "ADMIN") return { ok: false, reason: "not-admin" } as const;
+  const parsed = reportActionSchema.safeParse(request);
+  if (!parsed.success) return { ok: false, reason: "invalid-action" } as const;
+  const input = parsed.data;
   const now = new Date();
   const result = await runCommandTransaction(async tx => {
+    if (input.action === "resolve-and-declare-failure" && (await tx.users.byId(admin.id))?.role !== "ADMIN") {
+      return { ok: false, reason: "not-admin" } as const;
+    }
     const report = await tx.problemReports.act(admin.id, input, now);
     if (!report) return { ok: false, reason: "stale" } as const;
-    const users = input.action === "resolve"
-      ? await saveNotifications(tx, [resolutionNotification(report, now)])
-      : [];
+    const notices = "resolution" in input ? [resolutionNotification(report, now)] : [];
+    if (input.action === "resolve-and-declare-failure") {
+      if (!report.counterpartyId) throw new Error("Missing Handoff participant");
+      for (const id of [report.reporterId, report.counterpartyId]) {
+        notices.push(handoffFailureNotification(id, report.listingId, report.vehicle, now));
+      }
+    }
+    const users = await saveNotifications(tx, notices);
     return { ok: true, users } as const;
   }, {
     afterCommit: ({ users }) => publishNotificationChanges(users),
