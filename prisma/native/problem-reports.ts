@@ -111,12 +111,18 @@ export function problemReportRepository(database: Db, session?: ClientSession) {
         .find({ _id: { $in: ids } }, { session, projection: { name: 1, email: 1 } }).toArray();
       const users = new Map(contacts.map(user => [user._id.toHexString(), { name: user.name ?? null, email: user.email ?? null }]));
       const contact = (id: ObjectId) => users.get(id.toHexString()) ?? { name: null, email: null };
+      const failed = new Set((await database.collection("Listing").find({
+        _id: { $in: rows.map(row => row.listingId) }, handoffFailedAt: { $type: "date" },
+      }, { session, projection: { _id: 1 } }).toArray()).map(listing => listing._id.toHexString()));
       return rows.map(row => ({
         ...reporterView(row), id: row._id, vehicle: row.vehicle, role: row.role,
         reporter: contact(row.reporterId), counterparty: contact(row.counterpartyId),
+        handoffFailed: failed.has(row.listingId.toHexString()),
         history: row.history.map(entry => ({
           action: entry.action, note: entry.note, at: entry.at.toISOString(),
           admin: contact(entry.adminId).name || entry.adminId.toHexString(),
+          // The decision is immutable and visible only in this independent-administrator queue.
+          ...(entry.failure ? { failure: { category: entry.failure.category, explanation: entry.failure.explanation } } : {}),
         })),
       }));
     },

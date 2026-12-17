@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import bcrypt from "bcrypt";
 import { MongoClient, ObjectId } from "mongodb";
 import contract from "../prisma/v8/contract.json" with { type: "json" };
@@ -6,32 +6,9 @@ import { listingSchema } from "../domain/schemas/listing";
 import { ensureNativeIndexes } from "../prisma/native/indexes.mjs";
 import { createNativeRepositories } from "../prisma/native/repositories";
 import type { AcceptedBidResponse } from "../domain/types/auction-events";
+import { password, photo, pixel, signIn } from "./support";
 
-const password = "Browser fixture password 24";
-const photo = "https://res.cloudinary.com/ci-cloud/image/upload/auction-fixture.jpg";
 const vehicle = /2021 Porsche Cayman/i;
-const pixel = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=",
-  "base64",
-);
-
-async function signIn(browser: Browser, email: string, callbackUrl?: string) {
-  const context = await browser.newContext();
-  await context.route("https://res.cloudinary.com/**", (route) =>
-    route.fulfill({ contentType: "image/png", body: pixel }),
-  );
-  await context.route(/^https?:\/\/(?!127\.0\.0\.1:3100(?:\/|$))(?!res\.cloudinary\.com\/)/, (route) =>
-    route.abort(),
-  );
-  await context.routeWebSocket(/pusher\.com/, (socket) => socket.close());
-  const page = await context.newPage();
-  await page.goto(callbackUrl ? `/signin?callbackUrl=${encodeURIComponent(callbackUrl)}` : "/signin");
-  await page.getByLabel(/email/i).fill(email);
-  await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Sign In", exact: true }).click();
-  await expect(page).toHaveURL(callbackUrl ?? "/");
-  return page;
-}
 
 async function submitListing(seller: Page) {
   await seller.goto("/submit-listing");

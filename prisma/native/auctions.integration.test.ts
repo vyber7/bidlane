@@ -1395,6 +1395,26 @@ describe.skipIf(!url)(
       expect(state.trigger).not.toHaveBeenCalled();
     });
 
+    it("shows independent administrators the Failure declaration and which active reports can still declare one", async () => {
+      const { id, admin, input, declare } = await declarationCase();
+      const reports = repositories.problemReports;
+      await reports.submit(id, seller.id, input, new Date());
+      expect(await reports.queue(admin.id, false, 0, 10)).toMatchObject([
+        { role: "buyer", handoffFailed: false }, { role: "seller", handoffFailed: false },
+      ]);
+      expect(await declare()).toEqual({ ok: true });
+      expect(await reports.queue(admin.id, false, 0, 10)).toMatchObject([{ role: "seller", handoffFailed: true }]);
+      const [resolved] = await reports.queue(admin.id, true, 0, 10);
+      expect(resolved).toMatchObject({ role: "buyer", handoffFailed: true, resolution: "Case closed" });
+      expect(resolved.history).toEqual([{
+        action: "resolve", at: expect.any(String), admin: "Other", note: undefined,
+        failure: { category: "paymentReversal", explanation: "Private evidence" },
+      }]);
+      // Administrators involved in the sale never receive either report or its reason.
+      await connection.database.collection("User").updateOne({ _id: new ObjectId(seller.id) }, { $set: { role: "ADMIN" } });
+      expect(await reports.queue(seller.id, true, 0, 10)).toEqual([]);
+    });
+
     it("rejects a Failure declaration without explicit confirmation even at the command boundary", async () => {
       const { admin, decision } = await declarationCase();
       const unconfirmed = JSON.parse(JSON.stringify({ ...decision, confirmed: false }));

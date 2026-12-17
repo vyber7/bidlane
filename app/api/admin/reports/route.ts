@@ -1,11 +1,11 @@
 import { administratorRequired, route } from "@/app/api/route-adapter";
-import { ordinaryReportActionSchema } from "@/domain/schemas/problem-report";
+import { reportActionSchema } from "@/domain/schemas/problem-report";
 import { updateProblemReport } from "@/server/listing/problem-reports";
 
 export const PATCH = route({
   signIn: "admin",
-  // Enable reportActionSchema only after the rollout checks in docs/failed-handoff.md.
-  body: { schema: ordinaryReportActionSchema },
+  // To stop new Failure declarations, see the recovery steps in docs/failed-handoff.md.
+  body: { schema: reportActionSchema },
   run: ({ user, body }) => updateProblemReport(user, body),
   refusals: {
     "not-admin": administratorRequired,

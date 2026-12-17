@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import LocalTime from "@/app/components/LocalTime";
+import { failureCategories } from "@/domain/listing/handoff-failure";
 import { problemCategories, reportStatuses } from "@/domain/listing/problem-report";
 import { getReportQueue } from "@/server/listing/problem-reports";
 import ReportActions from "./ReportActions";
@@ -44,7 +45,7 @@ export default async function ReportQueue({ searchParams }: { searchParams: Prom
       {result.reports.map(report => <li key={report.id} className="min-w-0 break-words p-4 sm:p-6">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-lg font-bold"><Link className="hover:underline" href={`/listing/${report.listingId}`}>{report.vehicle} ↗</Link></h2>
-          <span className="text-xs text-slate-600"><strong className={resolved ? "text-emerald-800" : "text-amber-800"}>{reportStatuses[report.status]}</strong> · <LocalTime date={report.createdAt} /></span>
+          <span className="text-xs text-slate-600">{report.handoffFailed && <><strong className="text-rose-800">Failed handoff</strong> · </>}<strong className={resolved ? "text-emerald-800" : "text-amber-800"}>{reportStatuses[report.status]}</strong> · <LocalTime date={report.createdAt} /></span>
         </div>
         <p className="mt-3 font-bold">{problemCategories[report.category]}</p>
         <p className="mt-1 max-w-prose whitespace-pre-wrap leading-6">{report.description}</p>
@@ -54,11 +55,17 @@ export default async function ReportQueue({ searchParams }: { searchParams: Prom
         </dl>
         {!!report.history.length && <ol aria-label="Report history" className="space-y-3 border-l-2 border-slate-200 pl-4">
           {report.history.map((event, index) => <li key={index}>
-            <p className="text-xs text-slate-600"><strong>{event.action === "review" ? "Review started" : event.action === "note" ? "Internal note" : "Resolution shared with reporter"}</strong> · {event.admin} · <LocalTime date={event.at} /></p>
+            <p className="text-xs text-slate-600"><strong>{event.action === "review" ? "Review started" : event.action === "note" ? "Internal note" : event.failure ? "Resolution shared with reporter · Failed handoff declared" : "Resolution shared with reporter"}</strong> · {event.admin} · <LocalTime date={event.at} /></p>
             <p className="mt-1 whitespace-pre-wrap">{event.action === "resolve" ? report.resolution : event.note}</p>
+            {event.failure && <div className="mt-2 rounded-lg bg-rose-50 p-3">
+              <p className="text-xs font-bold text-rose-900">Failure reason · Admins only</p>
+              <p className="mt-1 font-bold">{failureCategories[event.failure.category]}</p>
+              <p className="mt-1 whitespace-pre-wrap">{event.failure.explanation}</p>
+            </div>}
           </li>)}
         </ol>}
-        {!resolved && <ReportActions key={report.history.length} id={report.id} revision={report.history.length} />}
+        {!resolved && <ReportActions key={report.history.length} id={report.id} revision={report.history.length}
+          vehicle={report.vehicle} canDeclare={!report.handoffFailed} />}
       </li>)}
     </ul> : <p className="mt-6 text-slate-600">No {resolved ? "resolved" : "active"} reports on this page.</p>}
     <nav aria-label="Report pages" className="mt-6 flex gap-5 font-bold">

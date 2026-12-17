@@ -2,12 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { installFakeRealtime } from "@/server/realtime/testing";
 import { TransactionRetryLimitError } from "@/prisma/native/transaction-errors";
 
-const mocks = vi.hoisted(() => ({ user: vi.fn(), act: vi.fn(), submit: vi.fn(), queue: vi.fn(), insert: vi.fn() }));
+const mocks = vi.hoisted(() => ({ user: vi.fn(), act: vi.fn(), submit: vi.fn(), queue: vi.fn(), insert: vi.fn(), byId: vi.fn() }));
 vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));
 vi.mock("@/server/platform/native-repositories", () => ({
   getNativeRepositories: () => ({ problemReports: mocks }),
   withNativeTransaction: (operation: (tx: unknown) => unknown) =>
-    operation({ problemReports: mocks, notifications: { insertOnce: mocks.insert } }),
+    operation({ problemReports: mocks, notifications: { insertOnce: mocks.insert }, users: { byId: mocks.byId } }),
 }));
 
 import { POST } from "@/app/api/listing/[id]/reports/route";
@@ -18,6 +18,10 @@ const listingId = "abcdef0123456789abcdef01";
 const context = { params: Promise.resolve({ id: listingId }) };
 const input = { category: "pickup", number: 1, description: "  Missed pickup  " };
 const action = { id: `${listingId}:${listingId}:1`, revision: 1, action: "resolve", resolution: " Pickup rescheduled. " };
+const declaration = {
+  id: action.id, revision: 1, action: "resolve-and-declare-failure", resolution: "Case closed.",
+  category: "paymentReversal", explanation: "Private evidence", confirmed: true,
+};
 const request = (body: unknown) => new Request("http://localhost/api", { method: "POST", body: JSON.stringify(body) });
 
 beforeEach(() => {
@@ -101,12 +105,34 @@ describe("admin report access", () => {
     expect(mocks.insert).not.toHaveBeenCalled();
   });
 
-  it("keeps confirmed Failure declarations off the deployed PATCH route until rollout", async () => {
+  it("accepts a confirmed Failure declaration and notifies both participants after commit", async () => {
     mocks.user.mockResolvedValue({ id: "admin", role: "ADMIN" });
-    const response = await PATCH(request({
-      ...action, action: "resolve-and-declare-failure", category: "other", explanation: "Private evidence", confirmed: true,
-    }));
-    expect(response.status).toBe(400);
-    expect(mocks.act).not.toHaveBeenCalled();
+    mocks.byId.mockResolvedValue({ id: "admin", role: "ADMIN" });
+    mocks.act.mockResolvedValue({
+      reporterId: "buyer", counterpartyId: "seller", listingId, number: 1, vehicle: "2021 Porsche Cayman",
+    });
+    const realtime = installFakeRealtime();
+    try {
+      const response = await PATCH(request({
+        ...declaration, resolution: " Case closed. ", explanation: " Private evidence ",
+      }));
+      expect(await response.json()).toEqual({ ok: true });
+      expect(mocks.act).toHaveBeenCalledWith("admin", declaration, expect.any(Date));
+      expect(mocks.insert.mock.calls.map(([notice]) => [notice.userId, notice.title])).toEqual([
+        ["buyer", "Your problem report was resolved"], ["buyer", "Failed handoff"], ["seller", "Failed handoff"],
+      ]);
+      expect(JSON.stringify(mocks.insert.mock.calls)).not.toMatch(/Private evidence|Case closed|paymentReversal/);
+      expect(realtime.published.map(({ channel }) => channel)).toEqual(["user:buyer", "user:seller"]);
+    } finally {
+      realtime.uninstall();
+    }
   });
+
+  it.each([{ confirmed: false }, { confirmed: undefined }, { explanation: " " }, { category: "pickup" }, { resolution: undefined }])(
+    "rejects an unconfirmed or incomplete Failure declaration %j", async fields => {
+      mocks.user.mockResolvedValue({ id: "admin", role: "ADMIN" });
+      expect((await PATCH(request({ ...declaration, ...fields }))).status).toBe(400);
+      expect(mocks.act).not.toHaveBeenCalled();
+    },
+  );
 });

@@ -490,7 +490,7 @@ vitest.config.ts     # Test configuration
 | `/api/listing/[id]`             | PATCH     | Correct a listing and return it to review                  |
 | `/api/listing/[id]/relist`      | POST      | Create or reopen an eligible seller’s Relisting Draft |
 | `/api/listing/[id]/reports` | POST | Submit a private problem report for a Sold Auction |
-| `/api/admin/reports` | PATCH | Start review, add an internal note, or resolve a problem report |
+| `/api/admin/reports` | PATCH | Start review, add an internal note, resolve a problem report, or resolve it and declare a Failed handoff |
 | `/api/listing/[id]/completion` | GET, PATCH | Read shared progress or confirm a transaction step as the current participant |
 
 Image uploads use the authenticated `/api/uploads` endpoint with a server-enforced 4 MB cap, format restrictions, shared quotas, and ownership checks. New listings include the uploaded photo URLs in `/api/new-listing`; changing photos on an existing listing is a Correction, saved through `PATCH /api/listing/[id]`. The gallery renders saved images supplied by the listing page without a second image-list request.
@@ -526,6 +526,14 @@ Resolving a report saves one in-app notification for the reporter in the same tr
 **Before deploying notifications**, follow the [audited adoption flow](docs/prisma-8-migration.md#database-management-rehearsal) to add `report` to the `Notification.kind` validator. Deploy the generated contract and application together. Previously resolved reports need no backfill.
 
 **Rollout.** Run `npm run db:native:indexes -- apply` and verify with `npm run db:native:indexes` before deploying. The native `ProblemReport` collection has three secondary indexes for reporter history and the two admin queues. It needs no Listing changes or backfill. Each report's string ID combines the Listing ID, reporter ID and consecutive report number. The previous report must be resolved before the next number can be used. A repeated submission with the same number and content returns the existing report. Different content for that number returns 409. Admin actions require the current history length as their revision, so a stale action cannot append a duplicate note or overwrite a resolution.
+
+### Failed handoffs
+
+When a sale falls through, an administrator outside the sale can choose **Resolve and Declare Failed Handoff** on an active report instead of **Resolve Report**. They write a message to the reporter, choose one of six Failure categories and add a required private explanation. A separate confirmation names the vehicle and its permanent consequences, and **Cancel** changes nothing. Review, notes, ordinary Resolution and filing a report never declare failure.
+
+One transaction closes that report, records the decision with the administrator and time, marks the Handoff failed, cancels Completion reminders and saves the Notifications. Both participants get an in-app Handoff failure notification. Only the reporter also gets the Resolution. The checklist stays readable but rejects every later change, including from stale pages. The Auction stays Sold in public, other active reports stay open for ordinary Resolution, and the seller can Relist. Only administrators outside the sale see the category and explanation, in the resolved queue and as aggregates in Marketplace analytics. Concurrent declarations through different reports let only one win, and retries never repeat its effects.
+
+See the [rollout and recovery guide](docs/failed-handoff.md) for the validator change, deployment order, smoke checks and how to stop new declarations without losing recorded ones.
 
 ### Bid request retries
 
