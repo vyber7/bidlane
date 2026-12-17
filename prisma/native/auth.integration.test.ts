@@ -50,6 +50,7 @@ import { PATCH as preferences } from "@/app/api/account/notification-preferences
 import { resetHash, resetPassword } from "@/server/auth/password-reset";
 import { changeAdminRole } from "@/scripts/admin-role.mjs";
 import { installFakeEmail, type FakeEmail } from "@/server/email/testing";
+import { defaultEmailPreferences, emailPreferences } from "@/domain/notifications/email-preferences";
 
 const load = createRequire(import.meta.url);
 const core = join(dirname(load.resolve("next-auth")), "core");
@@ -487,6 +488,20 @@ describe.skipIf(!url)(
         role: "USER",
       });
     });
+
+    it.each(["missing", "null"])(
+      "reads default email preferences for %s legacy fields",
+      async (kind) => {
+        const user = await repositories.users.create({ email: `legacy-${kind}@example.com` });
+        await connection.database.collection("User").updateOne(
+          { _id: new ObjectId(user.id) },
+          kind === "missing"
+            ? { $unset: Object.fromEntries(emailPreferences.map((key) => [key, ""])) }
+            : { $set: Object.fromEntries(emailPreferences.map((key) => [key, null])) },
+        );
+        expect(await repositories.users.preferences(user.id)).toEqual(defaultEmailPreferences);
+      },
+    );
 
     it("rejects adapter email changes and ignores privilege fields during profile updates", async () => {
       const user = await repositories.users.create({

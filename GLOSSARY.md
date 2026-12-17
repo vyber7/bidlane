@@ -180,6 +180,10 @@ _Avoid_: Mailer, email queue (when you mean delivery)
 One sort of email the Email outbox delivers, such as Notification emails or Recovery emails. A kind brings only what is its own: where its emails are queued, how often to retry them, whether one is still worth sending, and how to build it.
 _Avoid_: Email type, template, channel
 
+**Email preference**:
+A per-User switch that allows the emails for one kind of **Notification**. Each is either _on by default_ or _opt-in_, and a missing stored value means its default. Turning one off never removes the in-app Notification.
+_Avoid_: Notification setting, subscription, unsubscribe
+
 **Recovery email**:
 An email that helps a user get back into their account: a password reset link, or a notice that their password was changed. A reset email carries a working link, so it is never stored.
 _Avoid_: Reset mail, auth email, transactional email

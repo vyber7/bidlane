@@ -2,6 +2,7 @@ import { z } from "@/domain/schemas/zod";
 import { requiredTextSchema } from "./common";
 import { newPasswordSchema, passwordInputSchema } from "./password";
 import { normalizeEmail } from "@/domain/utils/email";
+import { emailPreferences, type EmailPreference } from "@/domain/notifications/email-preferences";
 
 const registrationRequired = "Name, email, and password are required";
 
@@ -35,12 +36,7 @@ export const profileSchema = z.object({
 
 const emailPreferenceSchema = z.boolean({ error: "Email preferences must be true or false" }).optional();
 
-export const notificationPreferencesSchema = z.object({
-  outbidEmailsEnabled: emailPreferenceSchema,
-  endingSoonEmailsEnabled: emailPreferenceSchema,
-  reviewEmailsEnabled: emailPreferenceSchema,
-  auctionStartEmailsEnabled: emailPreferenceSchema,
-  savedSearchEmailsEnabled: emailPreferenceSchema,
-  completionEmailsEnabled: emailPreferenceSchema,
-  auctionResultEmailsEnabled: emailPreferenceSchema,
-}).refine((preferences) => Object.keys(preferences).length > 0, "Provide an email preference");
+export const notificationPreferencesSchema = z.object(
+  Object.fromEntries(emailPreferences.map((key) => [key, emailPreferenceSchema])) as
+    Record<EmailPreference, typeof emailPreferenceSchema>,
+).refine((preferences) => Object.keys(preferences).length > 0, "Provide an email preference");

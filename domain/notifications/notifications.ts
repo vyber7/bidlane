@@ -12,6 +12,7 @@ import { formatPrice } from "@/domain/utils/format";
 import { listingTitle } from "@/domain/listing/listing-display";
 import { buildNotificationEmail, buildOutbidEmail, type NotificationEmail } from "@/domain/notifications/notification-email";
 import type { EmailDelivery } from "@/domain/email/email-outbox";
+import type { EmailPreference, EmailPreferences } from "@/domain/notifications/email-preferences";
 
 type Vehicle = Pick<Listing, "id" | "year" | "make" | "model" | "userId">;
 export type NotificationDraft = Omit<
@@ -329,16 +330,6 @@ export const emailedListingFields = [
 ] as const satisfies readonly ListingField[];
 export type EmailedListing = Pick<Listing, "id" | (typeof emailedListingFields)[number]>;
 
-/** The user preference flags that allow a kind's emails. */
-export type EmailPreference =
-  | "outbidEmailsEnabled"
-  | "endingSoonEmailsEnabled"
-  | "reviewEmailsEnabled"
-  | "auctionStartEmailsEnabled"
-  | "auctionResultEmailsEnabled"
-  | "savedSearchEmailsEnabled"
-  | "completionEmailsEnabled";
-
 /** The delivery attempt an email's relevance is judged for. */
 export interface EmailAttempt {
   savedSearches?: SavedSearch[];
@@ -560,7 +551,7 @@ export interface EmailedNotification {
   /** The exact email saved before the first send, or null before then. */
   savedEmail: NotificationEmail | null;
   /** The recipient as they are now, or null when their account is gone. */
-  recipient: ({ email: string | null } & Record<EmailPreference, boolean>) | null;
+  recipient: ({ email: string | null } & EmailPreferences) | null;
 }
 
 /** Why a Notification email was not sent. */

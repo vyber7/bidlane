@@ -5,6 +5,8 @@ import { getAccountUser } from "@/server/queries/current-user";
 import { getNotificationFeed } from "@/server/queries/notifications";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
 import EmailNotificationSettings from "@/app/account/components/EmailNotificationSettings";
+import { emailPreferenceSettings } from "@/app/account/components/email-preference-settings";
+import { defaultEmailPreferences, type EmailPreference } from "@/domain/notifications/email-preferences";
 
 export const metadata: Metadata = { title: "Notifications" };
 
@@ -30,13 +32,13 @@ export default async function Notifications({ searchParams }: {
           Email Preferences
         </summary>
         <div className="mt-3">
-          <EmailNotificationSettings initialEnabled={preferences?.outbidEmailsEnabled ?? true} />
-          <EmailNotificationSettings preference="endingSoonEmailsEnabled" initialEnabled={preferences?.endingSoonEmailsEnabled ?? true} />
-          <EmailNotificationSettings preference="reviewEmailsEnabled" initialEnabled={preferences?.reviewEmailsEnabled ?? true} />
-          <EmailNotificationSettings preference="auctionStartEmailsEnabled" initialEnabled={preferences?.auctionStartEmailsEnabled ?? false} />
-          <EmailNotificationSettings preference="savedSearchEmailsEnabled" initialEnabled={preferences?.savedSearchEmailsEnabled ?? false} />
-          <EmailNotificationSettings preference="completionEmailsEnabled" initialEnabled={preferences?.completionEmailsEnabled ?? false} />
-          <EmailNotificationSettings preference="auctionResultEmailsEnabled" initialEnabled={preferences?.auctionResultEmailsEnabled ?? true} />
+          {(Object.keys(emailPreferenceSettings) as EmailPreference[]).map((preference) => (
+            <EmailNotificationSettings
+              key={preference}
+              preference={preference}
+              initialEnabled={(preferences ?? defaultEmailPreferences)[preference]}
+            />
+          ))}
         </div>
       </details>
       <NotificationsCenter initialFeed={first.feed} initialView={initialView} userId={currentUser.id} />

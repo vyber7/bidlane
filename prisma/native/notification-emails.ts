@@ -1,4 +1,5 @@
 import { readSavedSearches } from "@/domain/schemas/saved-search";
+import { emailPreferences, readEmailPreferences } from "@/domain/notifications/email-preferences";
 import {
   Long,
   ObjectId,
@@ -56,12 +57,9 @@ const text = (value: unknown): string => {
     throw new Error("Invalid notification email string");
   return value;
 };
-const preference = (value: unknown): boolean => {
-  if (value == null) return true;
-  if (typeof value !== "boolean")
-    throw new Error("Invalid notification email preference");
-  return value;
-};
+const emailPreferenceProjection = Object.fromEntries(
+  emailPreferences.map((key) => [key, 1]),
+);
 // Prisma's nullable-date lte matches explicit null, but excludes missing fields.
 const eligible = (now: Date): Filter<EmailDocument> => ({
   $or: [
@@ -159,14 +157,8 @@ export function notificationEmailRepository(
                     $project: {
                       _id: 0,
                       email: 1,
-                      outbidEmailsEnabled: 1,
-                      endingSoonEmailsEnabled: 1,
-                      reviewEmailsEnabled: 1,
-                      auctionStartEmailsEnabled: 1,
-                      savedSearchEmailsEnabled: 1,
                       savedSearches: 1,
-                      completionEmailsEnabled: 1,
-                      auctionResultEmailsEnabled: 1,
+                      ...emailPreferenceProjection,
                     },
                   },
                 ],
@@ -195,13 +187,7 @@ export function notificationEmailRepository(
         recipient: user
           ? {
               email: user.email == null ? null : text(user.email),
-              outbidEmailsEnabled: preference(user.outbidEmailsEnabled),
-              endingSoonEmailsEnabled: preference(user.endingSoonEmailsEnabled),
-              reviewEmailsEnabled: preference(user.reviewEmailsEnabled),
-              auctionStartEmailsEnabled: user.auctionStartEmailsEnabled === true,
-              savedSearchEmailsEnabled: user.savedSearchEmailsEnabled === true,
-              completionEmailsEnabled: user.completionEmailsEnabled === true,
-              auctionResultEmailsEnabled: preference(user.auctionResultEmailsEnabled),
+              ...readEmailPreferences(user),
             }
           : null,
       };

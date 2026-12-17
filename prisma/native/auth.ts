@@ -6,9 +6,15 @@ import {
   type Db,
 } from "mongodb";
 import type { AdapterAccount } from "next-auth/adapters";
-import type { EmailPreference } from "@/domain/notifications/notifications";
+import {
+  defaultEmailPreferences,
+  emailPreferences,
+  readEmailPreferences,
+  type EmailPreference,
+  type EmailPreferences,
+} from "@/domain/notifications/email-preferences";
 
-type UserDocument = {
+type UserDocument = Partial<Record<EmailPreference, boolean | null>> & {
   _id: ObjectId;
   name?: string | null;
   email?: string | null;
@@ -19,13 +25,6 @@ type UserDocument = {
   sessionVersion?: string | null;
   createdAt: Date;
   updatedAt: Date;
-  outbidEmailsEnabled?: boolean;
-  endingSoonEmailsEnabled?: boolean;
-  reviewEmailsEnabled?: boolean;
-  auctionStartEmailsEnabled?: boolean;
-  savedSearchEmailsEnabled?: boolean;
-  completionEmailsEnabled?: boolean;
-  auctionResultEmailsEnabled?: boolean;
   listingsCommentedOnIds: ObjectId[];
   watchListIds: ObjectId[];
   BidOnListIds: ObjectId[];
@@ -78,7 +77,10 @@ function authUser(user: UserDocument) {
   };
 }
 export type AuthUser = ReturnType<typeof authUser>;
-export type EmailPreferences = Record<EmailPreference, boolean>;
+export type { EmailPreferences };
+const emailPreferenceProjection = Object.fromEntries(
+  emailPreferences.map((key) => [key, 1]),
+);
 const objectId = (id: string) =>
   ObjectId.isValid(id) ? new ObjectId(id) : null;
 // Absolute PCRE anchors also reject a trailing newline. Escape every regex
@@ -188,13 +190,7 @@ export function authRepositories(database: Db, session?: ClientSession) {
           sessionVersion: null,
           createdAt: now,
           updatedAt: now,
-          outbidEmailsEnabled: true,
-          endingSoonEmailsEnabled: true,
-          reviewEmailsEnabled: true,
-          auctionStartEmailsEnabled: false,
-          savedSearchEmailsEnabled: false,
-          completionEmailsEnabled: false,
-          auctionResultEmailsEnabled: true,
+          ...defaultEmailPreferences,
           listingsCommentedOnIds: [],
           watchListIds: [],
           BidOnListIds: [],
@@ -237,42 +233,16 @@ export function authRepositories(database: Db, session?: ClientSession) {
             { _id },
             {
               ...options,
-              projection: {
-                outbidEmailsEnabled: 1,
-                endingSoonEmailsEnabled: 1,
-                reviewEmailsEnabled: 1,
-                auctionStartEmailsEnabled: 1,
-                savedSearchEmailsEnabled: 1,
-                completionEmailsEnabled: 1,
-                auctionResultEmailsEnabled: 1,
-              },
+              projection: emailPreferenceProjection,
             },
           ));
-        return user
-          ? {
-              outbidEmailsEnabled: user.outbidEmailsEnabled ?? true,
-              endingSoonEmailsEnabled: user.endingSoonEmailsEnabled ?? true,
-              reviewEmailsEnabled: user.reviewEmailsEnabled ?? true,
-              auctionStartEmailsEnabled: user.auctionStartEmailsEnabled ?? false,
-              savedSearchEmailsEnabled: user.savedSearchEmailsEnabled ?? false,
-              completionEmailsEnabled: user.completionEmailsEnabled ?? false,
-              auctionResultEmailsEnabled: user.auctionResultEmailsEnabled ?? true,
-            }
-          : null;
+        return user ? readEmailPreferences(user) : null;
       },
       async updatePreferences(id: string, data: Partial<EmailPreferences>) {
         const _id = objectId(id);
         if (!_id) throw new Error("Account not found");
         const changes: Partial<EmailPreferences> = {};
-        for (const key of [
-          "outbidEmailsEnabled",
-          "endingSoonEmailsEnabled",
-          "reviewEmailsEnabled",
-          "auctionStartEmailsEnabled",
-          "savedSearchEmailsEnabled",
-          "completionEmailsEnabled",
-          "auctionResultEmailsEnabled",
-        ] as const) {
+        for (const key of emailPreferences) {
           if (typeof data[key] === "boolean") changes[key] = data[key];
         }
         if (!Object.keys(changes).length)
