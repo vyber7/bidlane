@@ -4,16 +4,40 @@ import { analyticsWindow, marketplaceAnalytics, parseAnalyticsPeriod, type Aucti
 const noAuctions: AuctionCounts = { ended: 0, sold: 0, withBids: 0, bids: 0, distinctBidders: 0, bidderEntries: 0 };
 
 describe("marketplace analytics", () => {
+  it("rates four Failed handoffs among 80 sales and splits failures by declaration category", () => {
+    const { auctions, handoffs } = marketplaceAnalytics(
+      { ...noAuctions, ended: 100, sold: 80, withBids: 85 }, [],
+      [
+        { category: null, count: 76 },
+        { category: "paymentReversal", count: 2 },
+        { category: "buyerNonpayment", count: 1 },
+        { category: "other", count: 1 },
+      ],
+    );
+    expect(auctions).toMatchObject({ sellThrough: 0.8, participation: 0.85 });
+    expect(handoffs).toEqual({
+      total: 80, failed: 4, failureRate: 0.05,
+      categories: [
+        { label: "Buyer failed to pay", count: 1, share: 0.25 },
+        { label: "Seller refused to complete the sale", count: 0, share: 0 },
+        { label: "Vehicle misrepresentation", count: 0, share: 0 },
+        { label: "Payment reversal", count: 2, share: 0.5 },
+        { label: "Mutual withdrawal", count: 0, share: 0 },
+        { label: "Other", count: 1, share: 0.25 },
+      ],
+    });
+  });
+
   it("rates sell-through and participation over every finalized Auction", () => {
     const { auctions } = marketplaceAnalytics(
       { ended: 4, sold: 1, withBids: 3, bids: 9, distinctBidders: 4, bidderEntries: 5 },
-      [],
+      [], [],
     );
     expect(auctions).toMatchObject({ sellThrough: 0.25, participation: 0.75, biddersPerAuction: 1.25 });
   });
 
   it("reports no rate, rather than zero, when nothing is in the period", () => {
-    const { auctions, drafts } = marketplaceAnalytics(noAuctions, []);
+    const { auctions, drafts } = marketplaceAnalytics(noAuctions, [], []);
     expect(auctions).toMatchObject({ sellThrough: null, participation: null, biddersPerAuction: null });
     expect(drafts).toMatchObject({ started: 0, abandoned: 0, abandonmentRate: null });
     expect(drafts.steps.map((row) => row.label)).toEqual(["Details", "Condition", "Photos", "Preview"]);
@@ -27,7 +51,7 @@ describe("marketplace analytics", () => {
       { state: "idle", step: 2, count: 2 },
       { state: "deleted", step: 2, count: 1 },
       { state: "deleted", step: 0, count: 1 },
-    ]);
+    ], []);
     expect(drafts).toMatchObject({ started: 11, submitted: 5, inProgress: 2, idle: 2, deleted: 2, abandoned: 4 });
     expect(drafts.abandonmentRate).toBeCloseTo(4 / 11);
     expect(drafts.steps).toEqual([
@@ -43,7 +67,7 @@ describe("marketplace analytics", () => {
       { state: "submitted", step: null, count: 1 },
       { state: "deleted", step: null, count: 3 },
       { state: "idle", step: 0, count: 1 },
-    ]);
+    ], []);
     expect(drafts.steps.at(-1)).toEqual({ label: "Unknown", idle: 0, deleted: 3, abandoned: 3, share: 0.75 });
     expect(drafts.steps).toHaveLength(5);
   });

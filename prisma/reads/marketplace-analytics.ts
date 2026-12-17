@@ -1,13 +1,15 @@
+import { failureCategories } from "@/domain/listing/handoff-failure";
 import type { Db } from "mongodb";
 import { submissionSteps } from "@/domain/listing/submission-steps";
 import type { AuctionResult } from "@/domain/auction/auction-lifecycle";
-import type { AnalyticsWindow as Window, AuctionCounts, DraftGroup } from "@/domain/marketplace-analytics";
+import type { AnalyticsWindow as Window, AuctionCounts, DraftGroup, HandoffGroup } from "@/domain/marketplace-analytics";
 
-async function auctionCounts(database: Db, { since }: Window): Promise<AuctionCounts> {
+async function auctionCounts(database: Db, { since }: Window) {
   // Start with Results to keep zero-bid Auctions in both denominators. Group
   // accepted bids per Auction before deduplicating accounts across Auctions.
   const result = await database.collection("Listing").aggregate<{
     totals: Omit<AuctionCounts, "distinctBidders">[];
+    handoffs: HandoffGroup[];
     bidders: { count: number }[];
   }>([
     { $match: {
@@ -15,7 +17,22 @@ async function auctionCounts(database: Db, { since }: Window): Promise<AuctionCo
       result: { $in: ["SOLD", "RESERVE_NOT_MET"] satisfies AuctionResult[] },
       ...(since && { auctionEndsAt: { $gte: since } }),
     } },
-    { $project: { result: 1 } },
+    { $project: {
+      result: 1,
+      hasHandoff: { $and: [
+        { $eq: ["$result", "SOLD"] },
+        { $eq: [{ $type: "$userId" }, "objectId"] },
+        { $eq: [{ $type: "$highestBidderId" }, "objectId"] },
+        { $ne: ["$highestBidderId", "$userId"] },
+      ] },
+      failure: { $cond: [
+        { $and: [
+          { $eq: [{ $type: "$handoffFailedAt" }, "date"] },
+          { $in: ["$handoffFailureCategory", Object.keys(failureCategories)] },
+        ] },
+        "$handoffFailureCategory", null,
+      ] },
+    } },
     { $lookup: {
       from: "Bid", localField: "_id", foreignField: "listingId", as: "bidders",
       pipeline: [
@@ -35,6 +52,12 @@ async function auctionCounts(database: Db, { since }: Window): Promise<AuctionCo
         } },
         { $unset: "_id" },
       ],
+      // One row per Auction, independent of report history and checklist progress.
+      handoffs: [
+        { $match: { hasHandoff: true } },
+        { $group: { _id: "$failure", count: { $sum: 1 } } },
+        { $project: { _id: 0, category: "$_id", count: 1 } },
+      ],
       bidders: [
         { $unwind: "$bidders" },
         { $group: { _id: "$bidders._id" } },
@@ -43,8 +66,11 @@ async function auctionCounts(database: Db, { since }: Window): Promise<AuctionCo
     } },
   ]).next();
   return {
-    ...(result?.totals[0] ?? { ended: 0, sold: 0, withBids: 0, bidderEntries: 0, bids: 0 }),
-    distinctBidders: result?.bidders[0]?.count ?? 0,
+    auctions: {
+      ...(result?.totals[0] ?? { ended: 0, sold: 0, withBids: 0, bidderEntries: 0, bids: 0 }),
+      distinctBidders: result?.bidders[0]?.count ?? 0,
+    },
+    handoffs: result?.handoffs ?? [],
   };
 }
 
@@ -82,9 +108,9 @@ function draftGroups(database: Db, { since, idleThrough }: Window) {
 }
 
 export async function readMarketplaceAnalytics(database: Db, window: Window) {
-  const [auctions, drafts] = await Promise.all([
+  const [{ auctions, handoffs }, drafts] = await Promise.all([
     auctionCounts(database, window),
     draftGroups(database, window),
   ]);
-  return { auctions, drafts };
+  return { auctions, handoffs, drafts };
 }

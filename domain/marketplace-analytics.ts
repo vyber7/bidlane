@@ -1,3 +1,4 @@
+import { failureCategories, type FailureCategory } from "./listing/handoff-failure";
 import { submissionSteps } from "./listing/submission-steps";
 
 export const idleDays = 7;
@@ -29,6 +30,9 @@ export type AuctionCounts = {
   bidderEntries: number;
 };
 
+// A null category groups Handoffs without a declaration.
+export type HandoffGroup = { category: FailureCategory | null; count: number };
+
 export type DraftGroup = {
   state: "submitted" | "inProgress" | "idle" | "deleted";
   step: number | null;
@@ -39,7 +43,10 @@ function divide(count: number, total: number) {
   return total ? count / total : null;
 }
 
-export function marketplaceAnalytics(auctions: AuctionCounts, groups: DraftGroup[]) {
+export function marketplaceAnalytics(auctions: AuctionCounts, groups: DraftGroup[], handoffGroups: HandoffGroup[]) {
+  const total = handoffGroups.reduce((sum, group) => sum + group.count, 0);
+  const failed = handoffGroups.reduce((sum, group) => group.category === null ? sum : sum + group.count, 0);
+
   const totals = { started: 0, submitted: 0, inProgress: 0, idle: 0, deleted: 0 };
   const steps = submissionSteps.map(({ label }) => ({ label: String(label), idle: 0, deleted: 0 }));
   const unknown = { label: "Unknown", idle: 0, deleted: 0 };
@@ -59,6 +66,15 @@ export function marketplaceAnalytics(auctions: AuctionCounts, groups: DraftGroup
       sellThrough: divide(auctions.sold, auctions.ended),
       participation: divide(auctions.withBids, auctions.ended),
       biddersPerAuction: divide(auctions.bidderEntries, auctions.ended),
+    },
+    handoffs: {
+      total,
+      failed,
+      failureRate: divide(failed, total),
+      categories: Object.entries(failureCategories).map(([category, label]) => {
+        const count = handoffGroups.find(group => group.category === category)?.count ?? 0;
+        return { label, count, share: divide(count, failed) };
+      }),
     },
     drafts: {
       ...totals,
