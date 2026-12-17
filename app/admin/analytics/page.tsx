@@ -12,10 +12,10 @@ const percent = new Intl.NumberFormat("en-US", { style: "percent", maximumFracti
 const average = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 const card = "mt-4 overflow-hidden rounded-xl border border-slate-200 bg-white";
 
-function Rate({ label, rate, detail, className = "" }: { label: string; rate: number; detail: string; className?: string }) {
+function Rate({ label, rate, detail, className = "" }: { label: string; rate: number | null; detail: string; className?: string }) {
   return <div className={`p-5 sm:p-6 ${className}`}>
     <dt className="font-bold text-slate-600">{label}</dt>
-    <dd className="mt-2 text-4xl font-black tracking-tight">{percent.format(rate)}</dd>
+    <dd className="mt-2 text-4xl font-black tracking-tight">{rate === null ? "Unavailable" : percent.format(rate)}</dd>
     <dd className="mt-2 text-slate-600">{detail}</dd>
   </div>;
 }
@@ -36,7 +36,7 @@ export default async function MarketplaceAnalyticsPage({
     if (result.reason === "signed-out") redirect("/signin?callbackUrl=%2Fadmin%2Fanalytics");
     notFound();
   }
-  const { auctions, drafts } = result;
+  const { auctions, drafts, handoffs } = result;
   const ended = formatCount(auctions.ended, "auction");
 
   return <div className="mx-auto max-w-5xl px-4 pb-12 pt-24 text-sm tabular-nums text-slate-950 sm:px-6">
@@ -75,6 +75,37 @@ export default async function MarketplaceAnalyticsPage({
               className="flex items-baseline justify-between gap-2 sm:block" />)}
           </dl>
         </div>}
+    </section>
+
+    <section aria-labelledby="handoffs" className="mt-9">
+      <h2 id="handoffs" className="text-xl font-bold">Handoffs</h2>
+      <p className="mt-1 max-w-2xl leading-6 text-slate-600">
+        Each sold auction with a recorded buyer other than the seller counts once.
+        Failures count in the period when the auction ended, even if declared later.
+      </p>
+      <div className={card}>
+        <dl>
+          <Rate label="Handoff failure rate" rate={handoffs.failureRate}
+            detail={`${formatAmount(handoffs.failed)} of ${formatCount(handoffs.total, "handoff")} failed`} />
+        </dl>
+        <table className="w-full text-right text-xs sm:text-sm">
+          <caption className="sr-only">Handoff failures by category</caption>
+          <thead className="bg-slate-50 text-slate-600">
+            <tr>
+              <th scope="col" className="py-3 pl-3 text-left sm:pl-6">Failure category</th>
+              <th scope="col" className="px-2">Count</th>
+              <th scope="col" className="pr-3 sm:pr-6">Share of failures</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {handoffs.categories.map(row => <tr key={row.label}>
+              <th scope="row" className="py-4 pl-3 text-left sm:pl-6">{row.label}</th>
+              <td className="px-2 font-bold">{formatAmount(row.count)}</td>
+              <td className="pr-3 sm:pr-6">{row.share === null ? "Unavailable" : percent.format(row.share)}</td>
+            </tr>)}
+          </tbody>
+        </table>
+      </div>
     </section>
 
     <section aria-labelledby="submissions" className="mt-9">
