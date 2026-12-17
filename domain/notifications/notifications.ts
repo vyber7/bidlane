@@ -1,5 +1,6 @@
 import { matchesSearch, searchableText, type SavedSearch } from "@/domain/auction/saved-search";
 import { isPublicListing } from "@/domain/listing/listing-review-rules";
+import { reportAnchor } from "@/domain/listing/problem-report";
 import type { Listing } from "@/domain/types/database";
 import type { AccountNotification, NotificationKind } from "@/domain/types/account";
 import { completionEmail } from "./completion-email";
@@ -25,6 +26,24 @@ export type NotificationDraft = Omit<
 };
 
 type ReviewDecision = Exclude<ReviewStatus, "PENDING">;
+
+// Event keys are scoped to the recipient. Keep private report text in Purchases & Sales.
+export function resolutionNotification(
+  report: { reporterId: string; listingId: string; number: number; vehicle: string },
+  createdAt: Date,
+): NotificationDraft {
+  return {
+    userId: report.reporterId,
+    eventKey: `report-resolved:${report.listingId}:${report.number}`,
+    kind: "report",
+    title: "Your problem report was resolved",
+    message: `Read BidLane’s response about the ${report.vehicle} in Purchases & Sales.`,
+    href: `/account/shipments#${reportAnchor(report.listingId, report.number)}`,
+    actionLabel: "View Resolution",
+    tone: "neutral",
+    createdAt,
+  };
+}
 
 // The same decision can recur after a Correction. Only its own revision may be emailed.
 const reviewEventKey = (id: string, revision: number, decision: ReviewDecision) =>

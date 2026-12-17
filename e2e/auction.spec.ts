@@ -342,13 +342,23 @@ test("seller submission through auction close and buyer/seller handoff", async (
       await expect(adminPage.getByText(resolution)).toBeVisible();
       await expect(adminPage.getByText(note)).toBeVisible();
 
-      await winnerPage.reload();
-      await expect(winnerPage.getByRole("region", { name: "Private problem reports" }).getByText(resolution)).toBeVisible();
+      await winnerPage.goto("/account/notifications");
+      await expect(winnerPage.getByRole("heading", { name: /Your problem report was resolved/ })).toBeVisible();
+      const inbox = await winnerPage.content();
+      for (const text of [description, note, resolution]) expect(inbox).not.toContain(text);
+      await winnerPage.getByRole("link", { name: "View Resolution" }).click();
+      await expect(winnerPage).toHaveURL(`/account/shipments#report-${id}-1`);
+      const responseText = winnerPage.getByRole("region", { name: "Private problem reports" }).getByText(resolution);
+      await expect(responseText).toBeInViewport();
+      await expect.poll(async () => (await repositories.notifications.list(winner.id, false, null))
+        .find(item => item.kind === "report")?.readAt).toBeInstanceOf(Date);
       expect(await winnerPage.content()).not.toContain(note);
       await expect(winnerPage.getByRole("button", { name: "Report a Problem" })).toBeVisible();
       await sellerPage.reload();
       await expect(sellerPage.getByRole("button", { name: "Report a Problem" })).toBeVisible();
       expect(await sellerPage.content()).not.toContain(resolution);
+      await sellerPage.goto("/account/notifications");
+      await expect(sellerPage.getByRole("link", { name: "View Resolution" })).toHaveCount(0);
     });
   } finally {
     await Promise.all(browser.contexts().map((context) => context.close()));

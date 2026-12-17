@@ -4,6 +4,7 @@ import { listingTitle } from "@/domain/listing/listing-display";
 import LocalTime from "@/app/components/LocalTime";
 import AuctionPhoto from "@/app/components/AuctionPhoto";
 import Link from "next/link";
+import clsx from "clsx";
 import { useSearchParams } from "next/navigation";
 import {
   FiArrowUpRight,
@@ -110,7 +111,11 @@ const ShipmentRow = ({ shipment }: { shipment: ShipmentTransaction }) => {
   const isBuyer = shipment.role === "buyer";
 
   return (
-    <li id={transactionAnchor(shipment.id)} className="p-4 transition-colors hover:bg-gray-50 [content-visibility:auto] [contain-intrinsic-size:auto_40rem] sm:p-5 sm:[contain-intrinsic-size:auto_29rem]">
+    <li id={transactionAnchor(shipment.id)} className={clsx(
+      "p-4 transition-colors hover:bg-gray-50 sm:p-5",
+      // Report links target content inside the row, so it needs its actual height when scrolling.
+      !shipment.reports?.length && "[content-visibility:auto] [contain-intrinsic-size:auto_40rem] sm:[contain-intrinsic-size:auto_29rem]",
+    )}>
       <div className="flex flex-col gap-4 sm:flex-row">
         <Link
           href={`/listing/${shipment.id}`}

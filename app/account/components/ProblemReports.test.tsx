@@ -50,5 +50,6 @@ it("keeps a report visible during review and allows another after resolution", a
   fireEvent.click(screen.getByRole("button", { name: "Submit Report" }));
   expect(await screen.findByText("Submitted")).toBeDefined();
   expect(JSON.parse(send.mock.calls[0][1].body).number).toBe(2);
-  expect(screen.getByText(resolved.resolution)).toBeDefined();
+  expect(document.getElementById("report-listing-1")?.textContent).toContain(resolved.resolution);
+  expect(document.getElementById("report-listing-2")?.textContent).toContain("Submitted");
 });

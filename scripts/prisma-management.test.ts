@@ -43,6 +43,8 @@ describe("updates to an existing validator", () => {
     expect(check()).toEqual([]);
     previous.jsonSchema.properties.kind.enum.push("start");
     expect(check()).toEqual([]);
+    previous.jsonSchema.properties.kind.enum.push("completion", "search");
+    expect(check()).toEqual([]);
     previous.jsonSchema.properties.kind.enum.push("unknown");
     expect(check()).toHaveLength(1);
     previous.jsonSchema.properties.kind.enum.pop();

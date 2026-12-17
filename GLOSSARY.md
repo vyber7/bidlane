@@ -61,7 +61,7 @@ _Avoid_: Anti-sniping, overtime
 A private account of a problem with a Sold Auction’s handoff, submitted by the winning buyer or seller to BidLane. Each participant can have one active report per sale. Only the reporter and administrators outside the sale can see it.
 
 **Resolution**:
-An administrator’s message closing a Problem report. The reporter can read it in Purchases & Sales. Internal notes stay with administrators. A Resolution leaves the Auction’s Result and shared completion checklist unchanged.
+An administrator’s message closing a Problem report. Only the reporter receives a Notification linking to the Resolution in Purchases & Sales. Internal notes stay with administrators. A Resolution leaves the Auction’s Result and shared completion checklist unchanged.
 
 ## Submitting a Listing
 
@@ -110,7 +110,7 @@ _Avoid_: Favourites, saved listings
 A buyer’s search text and optional No Reserve filter. When a matching Listing becomes public at Approval, the buyer receives one Notification for that Listing, even if several searches match.
 
 **Notification**:
-A message saved to a user's account about a Listing they submitted, a Saved search match or an Auction they bid on, sell or watch, such as a Review decision, being outbid, an ending-soon reminder or a Result.
+A message saved to a user's account about a Listing they submitted, a Saved search match, a Problem report they filed or an Auction they bid on, sell or watch. Examples include a Review decision, being outbid, an ending-soon reminder, a Result or a Resolution.
 _Avoid_: Alert; notification (when you mean a Real-time update)
 
 **Email outbox**:

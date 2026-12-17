@@ -417,8 +417,8 @@ destination hash to match the audited contract. It proceeds only when both the
 audit and operation guard pass. On declared managed collections, the guard
 accepts three operations: creating a collection, adding a validator to a
 collection that has none, and widening an existing validator. The general
-widening rule allows only new optional top-level properties. For Notification emails
-the guard also accepts appending `completion` and `search` after `bid`, `auction`,
+widening rule allows only new optional top-level properties. For Notifications
+the guard also accepts appending `completion`, `search` and `report` after `bid`, `auction`,
 `comment`, `review`, `result`, and `start` in `kind`. Databases predating Review,
 Result or scheduled start notifications can add the missing kinds in the same operation.
 Every other part of the Notification validator must match. Scheduled starts add

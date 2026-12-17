@@ -1,8 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { installFakeRealtime } from "@/server/realtime/testing";
+import { TransactionRetryLimitError } from "@/prisma/native/transaction-errors";
 
-const mocks = vi.hoisted(() => ({ user: vi.fn(), act: vi.fn(), submit: vi.fn(), queue: vi.fn() }));
+const mocks = vi.hoisted(() => ({ user: vi.fn(), act: vi.fn(), submit: vi.fn(), queue: vi.fn(), insert: vi.fn() }));
 vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));
-vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({ problemReports: mocks }) }));
+vi.mock("@/server/platform/native-repositories", () => ({
+  getNativeRepositories: () => ({ problemReports: mocks }),
+  withNativeTransaction: (operation: (tx: unknown) => unknown) =>
+    operation({ problemReports: mocks, notifications: { insertOnce: mocks.insert } }),
+}));
 
 import { POST } from "@/app/api/listing/[id]/reports/route";
 import { getReportQueue } from "@/server/listing/problem-reports";
@@ -58,11 +64,40 @@ describe("admin report access", () => {
     },
   );
 
-  it("uses the current administrator's identity and refuses stale actions", async () => {
+  it("notifies only the stored reporter and refuses stale resolutions", async () => {
     mocks.user.mockResolvedValue({ id: "admin", role: "ADMIN" });
-    mocks.act.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
-    expect((await PATCH(request(action))).status).toBe(200);
-    expect(mocks.act).toHaveBeenCalledWith("admin", { ...action, resolution: "Pickup rescheduled." }, expect.any(Date));
-    expect((await PATCH(request(action))).status).toBe(409);
+    mocks.act.mockResolvedValueOnce({ reporterId: "buyer", listingId, number: 1, vehicle: "2021 Porsche Cayman" })
+      .mockResolvedValueOnce(null);
+    const realtime = installFakeRealtime();
+    try {
+      const response = await PATCH(request(action));
+      expect(await response.json()).toEqual({ ok: true });
+      expect(mocks.act).toHaveBeenCalledWith("admin", { ...action, resolution: "Pickup rescheduled." }, expect.any(Date));
+      expect((await PATCH(request(action))).status).toBe(409);
+      expect(mocks.insert).toHaveBeenCalledExactlyOnceWith({
+        userId: "buyer", kind: "report", eventKey: `report-resolved:${listingId}:1`,
+        title: "Your problem report was resolved",
+        message: "Read BidLane’s response about the 2021 Porsche Cayman in Purchases & Sales.",
+        href: `/account/shipments#report-${listingId}-1`, actionLabel: "View Resolution",
+        tone: "neutral", createdAt: mocks.act.mock.calls[0][2],
+      });
+      expect(realtime.published).toEqual([{ channel: "user:buyer", event: "notifications-changed", payload: {} }]);
+    } finally {
+      realtime.uninstall();
+    }
+  });
+
+  it.each([{ action: "review" }, { action: "note", note: "Internal only" }])("keeps $action silent", async update => {
+    mocks.user.mockResolvedValue({ id: "admin", role: "ADMIN" });
+    mocks.act.mockResolvedValue({ reporterId: "buyer", listingId, number: 1, vehicle: "2021 Porsche Cayman" });
+    expect((await PATCH(request({ id: action.id, revision: 0, ...update }))).status).toBe(200);
+    expect(mocks.insert).not.toHaveBeenCalled();
+  });
+
+  it("asks the administrator to retry after transaction contention", async () => {
+    mocks.user.mockResolvedValue({ id: "admin", role: "ADMIN" });
+    mocks.act.mockRejectedValueOnce(new TransactionRetryLimitError());
+    expect((await PATCH(request(action))).status).toBe(503);
+    expect(mocks.insert).not.toHaveBeenCalled();
   });
 });

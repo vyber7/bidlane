@@ -209,6 +209,16 @@ describe.skipIf(!suppliedUrl)(
         expect(await fingerprint(connection.database, ["ListingDraft"])).toEqual(before);
       }, 120_000);
 
+      it("allows report resolutions without rewriting existing notifications", async () => {
+        const notification = contractValidator("Notification");
+        notification.jsonSchema.properties.kind = { bsonType: "string", enum: ["bid", "auction", "comment", "review", "result", "start", "completion", "search"] };
+        await installValidator("Notification", notification.jsonSchema);
+        const before = await fingerprint(connection.database, ["Notification"]);
+        expect((await manageDatabase("apply", connection.database, url)).applied).toBe(true);
+        expect(await liveValidator("Notification")).toEqual({ $jsonSchema: contractValidator("Notification").jsonSchema });
+        expect(await fingerprint(connection.database, ["Notification"])).toEqual(before);
+      }, 120_000);
+
       it("adopts saved searches without rewriting accounts or notifications", async () => {
         const names = ["User", "Notification"];
         await connection.database.collection("User").updateMany({}, { $unset: { savedSearches: "", savedSearchEmailsEnabled: "" } });

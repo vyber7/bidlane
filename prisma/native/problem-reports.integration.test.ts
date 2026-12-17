@@ -60,7 +60,7 @@ describe.skipIf(!url)("private problem reports on local MongoDB", () => {
     for (const participant of [seller, buyer]) {
       expect(await reports.queue(participant, false, 0, 10)).toEqual([]);
       for (const row of queue) {
-        expect(await reports.act(participant, { action: "review", revision: 0, id: row.id }, now)).toBe(false);
+        expect(await reports.act(participant, { action: "review", revision: 0, id: row.id }, now)).toBeNull();
       }
     }
   });
@@ -76,12 +76,14 @@ describe.skipIf(!url)("private problem reports on local MongoDB", () => {
 
     const [report] = await reports.queue(admin, false, 0, 10);
     const note = { id: report.id, revision: 0, action: "note", note: "Internal only" } as const;
-    expect(await reports.act(admin, note, now)).toBe(true);
-    expect(await reports.act(admin, note, now)).toBe(false);
+    expect(await reports.act(admin, note, now)).toEqual({
+      reporterId: buyer, listingId: id, number: 1, vehicle: "2021 Porsche Cayman",
+    });
+    expect(await reports.act(admin, note, now)).toBeNull();
     const resolve = { id: report.id, revision: 1, action: "resolve", resolution: "Pickup rearranged." } as const;
     const changes = await Promise.all([admin, other].map(actor => reports.act(actor, resolve, now)));
     expect(changes.filter(Boolean)).toHaveLength(1);
-    expect(await reports.act(admin, { ...note, revision: 2 }, now)).toBe(false);
+    expect(await reports.act(admin, { ...note, revision: 2 }, now)).toBeNull();
     expect(await reports.queue(admin, false, 0, 10)).toEqual([]);
     expect(await reports.queue(admin, true, 0, 10)).toMatchObject([{
       history: [{ action: "note", note: note.note }, { action: "resolve" }], resolution: resolve.resolution,

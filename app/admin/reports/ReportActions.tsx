@@ -50,7 +50,7 @@ export default function ReportActions({ id, revision }: { id: string; revision: 
         </label>
         <p className="my-2 text-xs text-slate-600">{mode === "note"
           ? "Saving a note marks this report as in review."
-          : "Explain the decision and any next steps. This closes the report permanently and leaves the sale unchanged."}</p>
+          : "Explain the decision and any next steps. This closes the report permanently and notifies only the reporter in BidLane. The sale stays unchanged."}</p>
         <div className="flex flex-wrap items-center gap-4">
           <button disabled={!text.trim()} className="rounded-lg bg-slate-950 px-4 py-2 font-bold text-white hover:bg-slate-800 disabled:opacity-60"
             onClick={() => save(mode)}>{mode === "note" ? "Save Note" : "Confirm Resolution"}</button>

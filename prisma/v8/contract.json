@@ -125,6 +125,10 @@
               {
                 "name": "search",
                 "value": "search"
+              },
+              {
+                "name": "report",
+                "value": "report"
               }
             ]
           },
@@ -3365,7 +3369,8 @@
                         "result",
                         "start",
                         "completion",
-                        "search"
+                        "search",
+                        "report"
                       ]
                     },
                     "message": {
@@ -3630,7 +3635,8 @@
                 "result",
                 "start",
                 "completion",
-                "search"
+                "search",
+                "report"
               ]
             },
             "NotificationTone": {
@@ -3654,7 +3660,7 @@
         "kind": "mongo-database"
       }
     },
-    "storageHash": "0672d6b5d98ee9a4c402f4140a7176be006647b2f922558deb752f1acaeee481"
+    "storageHash": "e56d78ad67f522650e2c231244451c578aa3bff26426fb561c93727e2767d439"
   },
   "execution": {
     "executionHash": "cae9bf47fa46800937a10e07ab2b7ad0c63254bebba7fc85b4557c02a75d1df4",
