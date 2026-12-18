@@ -6,7 +6,8 @@ import type { Listing } from "@/domain/types/database";
 import type { ListingPageView } from "@/server/queries/listing-page-view";
 import { vehicleFactsIn } from "@/app/test/vehicle-facts";
 
-const mocks = vi.hoisted(() => ({ view: vi.fn(), user: vi.fn() }));
+vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({ sanctions: { current: mocks.restrictions } }) }));
+const mocks = vi.hoisted(() => ({ view: vi.fn(), user: vi.fn(), restrictions: vi.fn().mockResolvedValue([]) }));
 vi.mock("@/server/queries/listing-page-view", () => ({ getListingPageView: mocks.view, findListingSnapshot: vi.fn() }));
 vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));
 vi.mock("next/navigation", () => ({
@@ -177,4 +178,25 @@ describe("the Listing page", () => {
     const { listing } = (await visit()).props;
     for (const field of ["reservePrice", "reviewNote", "watchersIds"]) expect(listing).not.toHaveProperty(field);
   });
+});
+
+it("replaces the seller’s start form with private guidance and never shows it publicly", async () => {
+  const listing = { status: "UPCOMING", reviewStatus: "APPROVED" } as const;
+  mocks.restrictions.mockResolvedValueOnce([{ scope: "selling", message: "Private explanation", id: "ref", end: null, cancelled: [] }]);
+  given(listing, { viewer: { id: "seller", emailVerified: true }, sections: { startForm: true } });
+  const restricted = await html();
+  expect(restricted).toContain("Private explanation");
+  expect(restricted).not.toContain("Start an Auction");
+  given(listing);
+  expect(await html()).not.toContain("Private explanation");
+  expect(mocks.restrictions).toHaveBeenCalledExactlyOnceWith("seller");
+});
+
+it("explains a bidding restriction before the bidder can enter a bid", async () => {
+  mocks.restrictions.mockResolvedValueOnce([{ scope: "bidding", message: "Private explanation", id: "ref", end: null, cancelled: [] }]);
+  given({ auctionEndsAt: new Date(Date.now()+3600000), startingBid: 100, bidIncrement: 10 },
+    { viewer: { id: "buyer", emailVerified: true } });
+  const restricted = await html();
+  expect(restricted).toContain("Private explanation");
+  expect(restricted).not.toContain("Review Bid");
 });

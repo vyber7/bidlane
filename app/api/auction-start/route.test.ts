@@ -54,6 +54,7 @@ describe("POST /api/auction-start", () => {
 
   it.each([
     ["ends-in-past", 400, "End time must be in the future"],
+    ["restricted", 403, "Selling is restricted. See your profile for details."],
     ["ladder-too-large", 400, "Starting bid plus increment is too large"],
     ["not-found", 404, "Listing not found"],
     ["not-seller", 403, "Only the seller can start this auction"],

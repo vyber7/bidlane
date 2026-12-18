@@ -36,6 +36,7 @@ export async function openAuction(
   terms: OpeningTerms,
   now: Date,
 ) {
+  if (listing.scheduleId && !await tx.sanctions.allowed(listing.userId, "selling")) return { ok: false, reason: "already-started" } as const;
   const updated = await tx.auctions.start(listing, terms, now);
   if (updated.count !== 1) return { ok: false, reason: "already-started" } as const;
   const notices = auctionLiveNotifications(listing, now);

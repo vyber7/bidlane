@@ -111,6 +111,7 @@ export async function deleteDraft(userId: string, id: string, revision: number):
 export type SubmissionRefusal =
   | Refusal<"not-found" | "stale">
   | { ok: false; reason: "unverified" }
+  | { ok: false; reason: "restricted" }
   | { ok: false; reason: "incomplete"; message: string }
   | { ok: false; reason: "busy" };
 export type SubmissionOutcome = { ok: true; listingId: string } | SubmissionRefusal;
@@ -130,6 +131,7 @@ export function submitDraft(user: { id: string; emailVerified?: Date | null }, i
     }
     if (draft.revision !== revision) return refuse("stale");
     if (!user.emailVerified) return { ok: false, reason: "unverified" };
+    if (!await tx.sanctions.allowed(userId, "selling")) return { ok: false, reason: "restricted" };
     const payload = draftPayloadSchema.parse(draft.payload);
     const parsed = listingSchema.safeParse({ ...payload.details, images: payload.images, vehicleRecords: payload.vehicleRecords });
     if (!parsed.success) return { ok: false, reason: "incomplete", message: parsed.error.issues[0].message };

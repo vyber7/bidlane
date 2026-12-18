@@ -34,7 +34,7 @@ function ActivityLink({ count, kind }: { count: number; kind: "bid" | "comment" 
  * viewport, full width on small screens and as wide as the main column on
  * large ones.
  */
-export default function AuctionBar() {
+export default function AuctionBar({ restricted = false }: { restricted?: boolean }) {
   const { listing, bids, comments, remainingMs, timeLeft, openingLabel, viewerId, phase, display, finalization } = useAuctionView();
   const { watching, toggle } = useWatchlist({ listing, userId: viewerId });
   const bar = useRef<HTMLElement>(null);
@@ -136,6 +136,8 @@ export default function AuctionBar() {
                   <span className="sm:hidden" aria-hidden="true">{finalization.finalizing ? "Finalizing…" : "Retry"}</span>
                   <span className="max-sm:sr-only">{finalization.finalizing ? "Finalizing Auction…" : "Retry Finalization"}</span>
                 </button>
+              ) : action === "place-bid" && restricted ? (
+                <Link href="#bids" className={primaryAction}>Bidding Restricted</Link>
               ) : action === "place-bid" ? (
                 <Link href="#bids" className={primaryAction}><span className="max-[359px]:sr-only">Place a</span> Bid</Link>
               ) : action === "view-bids" ? (

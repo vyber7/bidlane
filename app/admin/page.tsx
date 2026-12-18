@@ -36,6 +36,7 @@ export default async function AdminPage() {
       <div className="mt-8 flex flex-wrap gap-5 text-sm font-bold">
         <Link href="/admin/listings" className="underline">Review listings</Link>
         <Link href="/admin/reports" className="underline">Problem reports</Link>
+        <Link href="/admin/sanctions" className="underline">Account sanctions</Link>
         <Link href="/admin/featured" className="underline">Featured auctions</Link>
         <Link href="/admin/analytics" prefetch={false} className="underline">Marketplace analytics</Link>
         <Link href="/account/profile" className="underline">My account</Link>

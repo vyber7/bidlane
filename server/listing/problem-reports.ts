@@ -11,11 +11,11 @@ export async function submitProblemReport(listingId: string, userId: string, inp
   return { ok: true, report } as const;
 }
 
-export async function getReportQueue(page: number, resolved: boolean) {
+export async function getReportQueue(page: number, resolved: boolean, report?: string) {
   const access = await checkAdmin();
   if (!access.ok) return access;
   const size = 15;
-  const rows = await getNativeRepositories().problemReports.queue(access.user.id, resolved, (page - 1) * size, size + 1);
+  const rows = await getNativeRepositories().problemReports.queue(access.user.id, resolved, (page - 1) * size, size + 1, ...(report ? [report] : []));
   return { ok: true, reports: rows.slice(0, size), hasMore: rows.length > size } as const;
 }
 

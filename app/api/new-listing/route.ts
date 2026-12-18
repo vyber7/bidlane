@@ -12,6 +12,7 @@ export const POST = route({
   body: { schema: submitDraftSchema },
   run: ({ user, body }) => submitDraft(user, body.draftId, body.revision),
   refusals: {
+    restricted: [403, "Selling is restricted. See your profile for details."],
     "not-found": [404, draftRefusalMessages["not-found"]],
     stale: [409, draftRefusalMessages.stale],
     unverified: emailVerificationRequired,

@@ -1,3 +1,5 @@
+import { currentRestrictions } from "@/server/queries/sanctions";
+import RestrictionNotice from "@/app/components/RestrictionNotice";
 import LocalTime from "@/app/components/LocalTime";
 import Description from "./components/Description";
 import Comments from "./components/Comments";
@@ -54,6 +56,9 @@ const Listing = async (props: Params) => {
     seller,
     related,
   } = view;
+  const restrictions = viewer ? await currentRestrictions(viewer.id) : [];
+  const selling = restrictions.find(item => item.scope === "selling");
+  const bidding = restrictions.find(item => item.scope === "bidding");
   const title = listingTitle(listing);
 
   return (
@@ -185,7 +190,8 @@ const Listing = async (props: Params) => {
           </aside>
           <div className="min-w-0 lg:col-start-1 lg:row-start-2">
             <div className="space-y-6">
-              {sections.startForm && <AuctionStartForm
+              {sections.startForm && selling && <RestrictionNotice restriction={selling} />}
+              {sections.startForm && !selling && <AuctionStartForm
                 key={listing.scheduleId ?? "new"}
                 listingId={id}
                 schedule={listing.scheduleId ? {
@@ -203,6 +209,7 @@ const Listing = async (props: Params) => {
               />
               <VehicleRecords records={listing.vehicleRecords} />
               <Bids
+                restriction={bidding}
                 relisting={view.relisting}
                 sellerName={seller?.name}
                 emailVerified={Boolean(viewer?.emailVerified)}
@@ -222,7 +229,7 @@ const Listing = async (props: Params) => {
           </Link>
         </div>
       </div>
-      {sections.statusBar && <AuctionBar />}
+      {sections.statusBar && <AuctionBar restricted={!!bidding} />}
     </AuctionProvider>
   );
 };

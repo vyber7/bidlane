@@ -119,6 +119,16 @@ export function authRepositories(database: Db, session?: ClientSession) {
   return {
     users: {
       byId,
+      // Serialize a sanction decision against changes to the administrator's role.
+      async guardAdministrator(id: string) {
+        if (!session?.inTransaction()) throw new Error("Administrator guard requires a transaction");
+        const result = await collection.updateOne(
+          { _id: new ObjectId(id), role: "ADMIN" },
+          { $currentDate: { updatedAt: true } },
+          options,
+        );
+        return result.matchedCount === 1;
+      },
       async byEmail(email: string) {
         const user = await collection.findOne(
           { email },

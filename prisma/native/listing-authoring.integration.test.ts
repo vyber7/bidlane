@@ -1,3 +1,4 @@
+import { decideSanction } from "@/server/listing/sanctions";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import {
@@ -339,6 +340,59 @@ describe.skipIf(!url)(
     ] as const;
     const openRelisting = (id: string, actor: AuthUser | null = seller) =>
       asUser(actor, () => relist(request({}), context(id)));
+
+    it("preserves a private Relisting Draft but blocks its Submission during a selling restriction", async () => {
+      const { id } = await repositories.listingAuthoring.create(seller.id, validated(), new Date());
+      await connection.database.collection("Listing").updateOne(
+        { _id: new ObjectId(id) },
+        {
+          $set: {
+            status: "ENDED",
+            result: "SOLD",
+            reviewStatus: "APPROVED",
+            highestBidderId: new ObjectId(other.id),
+            handoffFailedAt: new Date(),
+            handoffFailureCategory: "paymentReversal",
+          },
+        },
+      );
+      await repositories.problemReports.submit(
+        id,
+        other.id,
+        { number: 1, category: "pickup", description: "Missing" },
+        new Date(),
+      );
+      const report = `${id}:${other.id}:1`;
+      await repositories.problemReports.act(
+        admin.id,
+        { action: "resolve", revision: 0, id: report, resolution: "Done" },
+        new Date(),
+      );
+      const input = {
+        action: "restrict",
+        scope: "selling",
+        report,
+        target: seller.id,
+        grounds: "Reviewed",
+        message: "Contact support",
+        end: null,
+        revision: null,
+        schedules: [],
+        confirmed: true,
+      } as const;
+      const draft = await savedDraft();
+      const [restriction, submission] = await Promise.all([
+        decideSanction(admin.id, input),
+        submitDraft(seller, draft.id, 1),
+      ]);
+      expect(restriction.ok).toBe(true);
+      if (submission.ok) expect(await submitDraft(seller, draft.id, 1)).toEqual(submission);
+      else expect(submission.reason).toBe("restricted");
+      const { draftId } = await (await openRelisting(id)).json();
+      expect(draftId).toBeTruthy();
+      expect(await submitDraft(seller, draftId, 1)).toMatchObject({ reason: "restricted" });
+      expect(await repositories.drafts.owned(draftId, seller.id)).toMatchObject({ publishedListingId: null });
+    });
 
     it.each(relistingCases)("opens one private Draft from $source, preserves edits on retry and submits a fresh Listing for Review", async ({ result }) => {
       const { id } = await repositories.listingAuthoring.create(seller.id, validated(), new Date());

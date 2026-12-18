@@ -13,17 +13,18 @@ import Shipments from "./shipments/page";
 
 const mocks = vi.hoisted(() => ({
   getAccountUser: vi.fn(),
+  restrictions: vi.fn(),
   reads: vi.fn(),
   pathname: "/account/profile",
 }));
 
 vi.mock("@/server/platform/native-repositories", () => ({
-  getNativeRepositories: () => { throw new Error("Unexpected native database access in this test"); },
+  getNativeRepositories: () => ({ sanctions: { current: mocks.restrictions } }),
   withNativeTransaction: () => { throw new Error("Unexpected native transaction in this test"); },
 }));
 vi.mock("@/server/queries/current-user", () => ({ getAccountUser: mocks.getAccountUser }));
 vi.mock("@/server/platform/read-repositories", () => ({ getReadRepositories: mocks.reads }));
-vi.mock("next/navigation", () => ({ usePathname: () => mocks.pathname }));
+vi.mock("next/navigation", () => ({ usePathname: () => mocks.pathname, useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("./components/ProfileEditor", () => ({ default: () => null }));
 vi.mock("./components/ListingsDashboard", () => ({ default: () => null }));
 vi.mock("./components/BidsAndWinsDashboard", () => ({ default: () => null }));
@@ -93,4 +94,12 @@ describe("account page authentication", () => {
     expect(await page()).toBeNull();
     expect(mocks.reads).not.toHaveBeenCalled();
   });
+});
+
+it("shows the participant their restriction and a private contact reference", async () => {
+  mocks.restrictions.mockResolvedValue([{ id: "abc", scope: "selling", end: null, message: "Contact support first", cancelled: ["Porsche"] }]);
+  render(await Profile());
+  expect(screen.getByText("Contact support first")).toBeTruthy();
+  expect(screen.getByRole("link", {name:"Request review"}).getAttribute("href")).toBe("/contact#decision-abc");
+  expect(screen.getByText(/Porsche/)).toBeTruthy();
 });

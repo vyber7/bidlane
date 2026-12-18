@@ -19,11 +19,11 @@ function Contact({ label, user }: { label: string; user: { name: string | null; 
   </div>;
 }
 
-export default async function ReportQueue({ searchParams }: { searchParams: Promise<{ page?: string; status?: string }> }) {
+export default async function ReportQueue({ searchParams }: { searchParams: Promise<{ page?: string; status?: string; report?: string }> }) {
   const query = await searchParams;
   const resolved = query.status === "resolved";
   const page = /^\d+$/.test(query.page ?? "") ? Math.min(10000, Math.max(1, Number(query.page))) : 1;
-  const result = await getReportQueue(page, resolved);
+  const result = await getReportQueue(page, resolved, resolved && typeof query.report === "string" ? query.report : undefined);
   if (!result.ok) {
     if (result.reason === "signed-out") redirect("/signin?callbackUrl=%2Fadmin%2Freports");
     notFound();
@@ -64,6 +64,7 @@ export default async function ReportQueue({ searchParams }: { searchParams: Prom
             </div>}
           </li>)}
         </ol>}
+        {resolved && <Link prefetch={false} className="mt-4 inline-block font-bold underline" href={`/admin/sanctions?report=${report.id}`}>Restrict account</Link>}
         {!resolved && <ReportActions key={report.history.length} id={report.id} revision={report.history.length}
           vehicle={report.vehicle} canDeclare={!report.handoffFailed} />}
       </li>)}

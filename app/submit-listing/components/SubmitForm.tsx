@@ -35,7 +35,7 @@ const focusRing = "focus-visible:outline focus-visible:outline-2 focus-visible:o
 const primary = `rounded-lg bg-slate-900 px-5 py-3 text-sm font-semibold text-white hover:bg-slate-700 ${focusRing} disabled:cursor-not-allowed disabled:opacity-50`;
 const secondary = `rounded-lg border border-slate-300 px-4 py-3 text-sm font-semibold hover:bg-slate-50 ${focusRing} disabled:opacity-50`;
 
-export default function SubmitForm({ initialDraft, emailVerified = false }: { initialDraft?: ListingDraftDTO; emailVerified?: boolean }) {
+export default function SubmitForm({ initialDraft, emailVerified = false, restricted = false }: { restricted?: boolean; initialDraft?: ListingDraftDTO; emailVerified?: boolean }) {
   const [step, setStep] = useState(initialDraft?.payload.step === 3 && !initialDraft.payload.images.length ? 2 : initialDraft?.payload.step ?? 0);
   const media = useListingMedia({ photos: initialDraft?.payload.images ?? [], records: initialDraft?.payload.vehicleRecords ?? [], coverMode: "first" });
   const { photos: images, records } = media;
@@ -71,7 +71,7 @@ export default function SubmitForm({ initialDraft, emailVerified = false }: { in
   const changeStep = (next: number) => { setError(""); setStep(next); };
 
   async function submitListing() {
-    if (submitting.current || !emailVerified || media.uploading) return;
+    if ((restricted && !draft.submissionUncertain) || submitting.current || !emailVerified || media.uploading) return;
     const next = snapshot();
     if (!draft.submissionUncertain) {
       const validationError = validationMessage(listingSchema, { ...next.details, images: next.images, vehicleRecords: next.vehicleRecords });
@@ -224,7 +224,7 @@ export default function SubmitForm({ initialDraft, emailVerified = false }: { in
           </div>
         </article>
         {!emailVerified && <p className="mt-5 text-sm text-amber-900">Your draft can be saved now. <Link href="/account/profile" className="font-bold underline">Verify your email</Link> before submitting.</p>}
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-slate-500">Ready? Submit to create your listing.</p><button type="button" disabled={isLoading || media.uploading || !emailVerified || draft.submissionUncertain || draft.status === "conflict"} {...waitForUpload} onClick={submitListing} className={primary}>{isLoading ? "Submitting…" : "Submit Listing"}</button></div>
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-slate-500">Ready? Submit to create your listing.</p><button type="button" disabled={restricted || isLoading || media.uploading || !emailVerified || draft.submissionUncertain || draft.status === "conflict"} {...waitForUpload} onClick={submitListing} className={primary}>{isLoading ? "Submitting…" : "Submit Listing"}</button></div>
       </>}
       </fieldset>
     </div>

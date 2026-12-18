@@ -96,13 +96,15 @@ stored-field requirements to catch omitted fields and codec drift. The existing 
 for accounts, emails, bid request keys, and notification keys stay named as v6
 created them.
 
-Eight collections use native string `_id` values and are intentionally
+Ten collections use native string `_id` values and are intentionally
 outside the typed contract: `ContactRateLimit`, `UploadedAsset`, `UploadQuota`,
-`AbuseQuota`, `PasswordReset`, `PasswordResetQuota`, `RecoveryEmail`, and `ProblemReport`. Their
-IDs encode quota buckets, asset identities, recovery workflow keys, or a
-participant’s report number for a sale. Rewriting them as ObjectIds would
+`AbuseQuota`, `PasswordReset`, `PasswordResetQuota`, `RecoveryEmail`, `ProblemReport`,
+`AccountGate` and `AccountSanction`. Their
+IDs encode quota buckets, asset identities, recovery workflow keys,
+report numbers, account and scope pairs, or random decision references. Rewriting them as ObjectIds would
 break application contracts. Their application queries
-now use `prisma/native/` repositories. Foreign-key fields still store ObjectIds,
+now use `prisma/native/` repositories. Sanction records use account ID strings for participants and administrators.
+Existing foreign-key fields still store ObjectIds,
 integer fields still store BSON longs, and DTOs retain their existing string IDs
 and JavaScript numbers. Native duplicate-key errors replace Prisma `P2002` in
 quota creation races, while other storage failures still fail closed.
