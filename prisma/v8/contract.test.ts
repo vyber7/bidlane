@@ -18,6 +18,7 @@ const nativeCollections = [
   "RecoveryEmail",
   "ProblemReport",
   "AccountGate",
+  "BidderRegistration",
   "AccountSanction",
 ];
 

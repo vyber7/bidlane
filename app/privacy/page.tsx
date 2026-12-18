@@ -33,6 +33,16 @@ const sections: LegalSection[] = [
           messages to us, comments, bids, watchlist choices, and vehicle listing
           details such as photos, description, mileage, and location.
         </p>
+        <h3>Bidder Registration</h3>
+        <p>
+          To register for bidding, you provide a private full legal name and
+          mobile number. We send your number and the code you enter to Twilio
+          Verify to deliver and check your text message. We keep verification
+          details, including the verification time, and the version and time of
+          your bidding agreement acceptance. We use this information to determine
+          bidding eligibility and limit abuse. We do not store SMS codes or show
+          these registration details publicly or to the other party in a sale.
+        </p>
         <h3>Information Collected Automatically</h3>
         <p>
           When you use BidLane, we may receive device and browser information,

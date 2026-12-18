@@ -8,6 +8,27 @@ import { password, photo, pixel, signIn, withEmptyDatabase } from "./support";
 
 const vehicle = /2021 Porsche Cayman/i;
 
+async function startRegistration(page: Page, phone: string) {
+  await page.getByRole("link", { name: "Register to Bid" }).click();
+  await page.getByLabel("Full legal name").fill("Private Buyer");
+  await page.getByLabel("Mobile number").fill(phone);
+  await page.getByRole("button", { name: "Save Details" }).click();
+  await page.getByRole("button", { name: "Send Code" }).click();
+  await expect(page.getByLabel("SMS code")).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Register to Bid" }).getByText("••• " + phone.slice(-4))).toBeVisible();
+}
+
+async function finishRegistration(page: Page, listing: string) {
+  await page.getByLabel("SMS code").fill("123456");
+  await page.getByRole("button", { name: "Verify Phone" }).click();
+  await page.getByLabel("I accept the bidding agreement").check();
+  await page.getByRole("button", { name: "Complete Registration" }).click();
+  await page.getByRole("link", { name: "Return to Listing" }).click();
+  await expect(page).toHaveURL(listing + "#bids");
+  await expect(page.getByText("Private Buyer")).toHaveCount(0);
+}
+
 async function submitListing(seller: Page) {
   await seller.goto("/submit-listing");
   for (const [label, value] of Object.entries({
@@ -144,6 +165,9 @@ test("seller submission through auction close and buyer/seller handoff", async (
       await expect(firstPage.getByRole("region", { name: "Auction schedule" })).toContainText("Bidding opens");
       await expect(firstPage.getByText(/Opens in /).filter({ visible: true })).toBeVisible();
       await expect(firstPage.getByLabel("Your Bid", { exact: true })).toHaveCount(0);
+      await startRegistration(firstPage, "+12025550123");
+      await finishRegistration(firstPage, listingPath);
+      await expect(firstPage.getByLabel("Your Bid", { exact: true })).toHaveCount(0);
       await sellerPage.getByRole("button", { name: "Cancel Schedule" }).click();
       await sellerPage.getByRole("button", { name: "Confirm Cancellation" }).click();
       await expect(sellerPage.getByLabel("Start Immediately")).toBeChecked();
@@ -176,6 +200,13 @@ test("seller submission through auction close and buyer/seller handoff", async (
       await toggle.click();
       await expect(toggle).not.toBeChecked();
       await expect(hero).toContainText("Boxster");
+      await firstPage.goto(`/listing/${newer}`);
+      await expect(firstPage.getByLabel("Your Bid", { exact: true })).toBeEnabled();
+      await adminPage.goto(`/listing/${newer}`);
+      await startRegistration(adminPage, "+12025550125");
+      await listings.updateOne({ _id: newer }, { $set: { auctionEndsAt: new Date(Date.now() - 1000) } });
+      await finishRegistration(adminPage, `/listing/${newer}`);
+      await expect(adminPage.getByRole("button", { name: "Review Bid" })).toHaveCount(0);
       await listings.deleteOne({ _id: newer });
     });
 
@@ -196,6 +227,14 @@ test("seller submission through auction close and buyer/seller handoff", async (
 
     await test.step("First bidder retries a committed bid after losing the response", async () => {
       await firstPage.goto(listingPath);
+      await winnerPage.goto(listingPath);
+      await expect(winnerPage.getByLabel("Your Bid", { exact: true })).toBeDisabled();
+      const rejected = await winnerPage.request.post("/api/place-bid", {
+        data: { listingId: id.toHexString(), bidAmount: 10000 }, headers: { "Idempotency-Key": "before-registration-0001" },
+      });
+      expect(rejected.status()).toBe(403);
+      expect(await rejected.json()).toMatchObject({ error: expect.stringContaining("registration") });
+      await startRegistration(winnerPage, "+12025550124");
       const keys: (string | undefined)[] = [];
       let committed: AcceptedBidResponse | undefined;
       let replay: AcceptedBidResponse | undefined;
@@ -204,6 +243,9 @@ test("seller submission through auction close and buyer/seller handoff", async (
         const response = await route.fetch();
         if (keys.length === 1) {
           if (response.ok()) committed = await response.json();
+          // A phone change in another tab must leave the retry action available.
+          const record = await repositories.bidderRegistrations.find(first.id);
+          await repositories.bidderRegistrations.saveDetails(first.id, record!.revision, "Private Buyer", "+12025550126");
           await route.abort();
         } else {
           if (response.ok()) replay = await response.json();
@@ -224,7 +266,8 @@ test("seller submission through auction close and buyer/seller handoff", async (
     await test.step("Second bidder outbids and extends the auction in the final two minutes", async () => {
       const nearEnd = new Date(Date.now() + 90_000);
       await listings.updateOne({ _id: id }, { $set: { auctionEndsAt: nearEnd } });
-      await winnerPage.goto(listingPath);
+      await finishRegistration(winnerPage, listingPath);
+      await expect(winnerPage.getByLabel("Your Bid", { exact: true })).toHaveAttribute("placeholder", "10,500");
       const accepted = winnerPage.waitForResponse((response) => response.url().endsWith("/api/place-bid"));
       await confirmBid(winnerPage, 10_500);
       const response = await accepted;
@@ -273,6 +316,7 @@ test("seller submission through auction close and buyer/seller handoff", async (
       await expect(winnerPage.getByRole("heading", { name: vehicle })).toBeVisible();
       await sellerPage.goto("/account/shipments");
       await sellerPage.getByRole("tab", { name: /sales/i }).click();
+      await expect(sellerPage.getByText(/Private Buyer|12025550124/)).toHaveCount(0);
       await expect(sellerPage.getByText(/sold at auction/i).filter({ visible: true })).toBeVisible();
       await expect(sellerPage.getByRole("heading", { name: vehicle })).toBeVisible();
     });

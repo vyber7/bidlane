@@ -32,7 +32,7 @@ const steps = [
     icon: FiMessageCircle,
     title: "Ask, watch, and bid",
     description:
-      "Sign in to join the conversation, save a listing to your watchlist, and place your bid while the auction is live.",
+      "Sign in to ask questions and watch a listing. Register to bid ahead of time, then review your bid while the auction is live.",
   },
   {
     number: "03",
@@ -68,6 +68,10 @@ const faqs = [
     question: "Do I need an account to browse auctions?",
     answer:
       "No. Anyone can explore listings and follow auction activity. You’ll need to sign in to bid, comment, save vehicles, or submit a listing.",
+  },
+  {
+    question: "How do I register to bid?",
+    answer: "Choose Register to Bid on a listing or in Account → Profile. Confirm your email, save your private full legal name and mobile number, request a text from Twilio and enter the code. Read and accept the bidding agreement. There’s no fee or card required. Registration works across auctions. If you change your number, verify it again before bidding. You’ll need to accept any updated agreement. Registration checks access to an inbox and phone. It cannot establish identity, available funds or that a purchase will go through.",
   },
   {
     question: "What should I review before placing a bid?",

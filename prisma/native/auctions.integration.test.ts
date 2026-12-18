@@ -128,6 +128,14 @@ describe.skipIf(!url)(
         email: "other@example.com",
         emailVerified: new Date(),
       });
+      const now = new Date();
+      await connection.database.collection<import("./bidder-registration").Registration>("BidderRegistration").insertMany(
+        [buyer, other].map(({ id }) => ({
+          revision: crypto.randomUUID(),
+          _id: id, legalName: "Private Buyer", phone: "+12025550123", phoneVerifiedAt: now,
+          agreementVersion: "1", acceptedAt: now,
+        })),
+      );
     });
     afterEach(() => vi.unstubAllEnvs());
     afterAll(async () => {
@@ -461,6 +469,46 @@ describe.skipIf(!url)(
           expect((await bid(buyer, listing.id, 1600)).ok).toBe(true);
       },
     );
+
+    it("blocks an email-only bidder before opening a due Auction or extending a late one", async () => {
+      await connection.database.collection("BidderRegistration").deleteMany({});
+      const now = new Date(), startsAt = new Date(+now + 60000), endsAt = new Date(+now + 120000);
+      const upcoming = await seed({ status: "UPCOMING", reviewStatus: "APPROVED" });
+      const live = await seed({ auctionEndsAt: endsAt });
+      await startAuction({ sellerId: seller.id, listingId: upcoming.id, startingBid: 1000, bidIncrement: 100, startsAt, endsAt }, now);
+      state.trigger.mockClear();
+      for (const listing of [upcoming, live]) {
+        expect(await placeBid({ bidder: buyer, listingId: listing.id, amount: 1000, key: "not-registered-0001" }, () => startsAt))
+          .toEqual({ ok: false, reason: "registration-required" });
+      }
+      expect(await repositories.auctions.find(upcoming.id)).toMatchObject({ status: "UPCOMING" });
+      expect(await repositories.auctions.find(live.id)).toMatchObject({ auctionEndsAt: endsAt, currentBid: null });
+      expect(state.trigger).not.toHaveBeenCalled();
+    });
+
+    it("keeps the original response after a phone change without charging quota or leaking private details", async () => {
+      const listing = await seed();
+      const first = accepted(await bid(buyer, listing.id));
+      const registration = await repositories.bidderRegistrations.find(buyer.id);
+      await repositories.bidderRegistrations.saveDetails(buyer.id, registration!.revision, "Private Buyer", "+12025550124");
+      const quotas = () => connection.database.collection("AbuseQuota").find().sort({ _id: 1 }).toArray();
+      const before = await quotas();
+      expect(await bid(buyer, listing.id)).toEqual({ ok: true, replayed: true, response: first });
+      expect(await quotas()).toEqual(before);
+      expect(await bid(buyer, listing.id, 1100)).toMatchObject({ reason: "key-reused" });
+      expect(await bid(buyer, listing.id, 1100, "new-bid-after-change")).toMatchObject({ reason: "registration-required" });
+      expect(JSON.stringify([first, state.trigger.mock.calls])).not.toMatch(/Private Buyer|1202555012/);
+    });
+
+    it("requires renewed acceptance for the current agreement and enforces the preview cutover", async () => {
+      const listing = await seed();
+      await connection.database.collection("BidderRegistration").updateMany({}, { $set: { agreementVersion: "old" } });
+      expect(await bid(buyer, listing.id)).toMatchObject({ reason: "registration-required" });
+      vi.stubEnv("BIDDER_REGISTRATION_MODE", "preview");
+      expect(await bid(buyer, listing.id)).toMatchObject({ ok: true });
+      vi.stubEnv("BIDDER_REGISTRATION_MODE", "enforce");
+      expect(await bid(other, listing.id, 1100)).toMatchObject({ reason: "registration-required" });
+    });
 
     it("rejects an unverified bidder before charging the bid quota", async () => {
       const listing = await seed();

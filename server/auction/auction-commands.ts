@@ -37,6 +37,7 @@ export interface BidRequest {
 export type BidRejection =
   | { reason: "key-reused" }
   | { reason: "unverified" }
+  | { reason: "registration-required" }
   | { reason: "restricted" }
   | { reason: "not-found" }
   | { reason: "own-listing" }
@@ -95,6 +96,9 @@ async function writeBid(
   // A bid can reach the server before either opening request. Validate it
   // against the scheduled terms first, then commit both transitions together.
   if (!await tx.sanctions.allowed(bidder.id, "bidding")) return { ok: false, reason: "restricted" };
+  if (process.env.BIDDER_REGISTRATION_MODE !== "preview" && !await tx.bidderRegistrations.allowBid(bidder.id)) {
+    return { ok: false, reason: "registration-required" };
+  }
   const due = dueOpening(listing, bidTime);
   const phase = auctionPhase(due ? { ...listing, status: "LIVE" } : listing, bidTime.getTime());
   if (phase.phase !== "open") return { ok: false, reason: "not-open" };

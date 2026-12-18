@@ -14,6 +14,8 @@ existing accounts. See [email identity and legacy accounts](email-identity.md).
 | --- | --- | --- |
 | Password login | 10 attempts per 15 minutes | 100 per minute, 1,000 per hour |
 | Registration | 3 attempts per hour | 10 per minute, 100 per hour |
+| Bidder SMS send | 5 per hour per account and destination | 30 per minute, 300 per hour |
+| Bidder SMS check | 10 per 10 minutes per account and destination | 100 per minute, 1,000 per hour |
 | New bid | 30 attempts per minute | 600 per minute |
 | Comment | 5 attempts per minute, 30 per hour | 120 per minute |
 
@@ -56,6 +58,13 @@ at least 12 characters; all password inputs are limited to bcrypt's 72 UTF-8
 bytes. Existing short passwords remain usable at sign-in. Published listing text uses the
 same make/model (100), location (200), and description (10,000) limits as drafts.
 Existing saved content is not rewritten.
+
+Bidder SMS sends and checks use the normalized international number and account
+ID as separate hashed subjects. Each send reserves a 60-second cooldown on
+the account before contacting Twilio. Provider failures consume the attempt.
+A changed phone invalidates its pending challenge and verification. A new bid
+requires completed [bidder registration](../README.md#bidder-registration)
+after cutover. Previously accepted bids can always be retried with the same key.
 
 New bids and new listing submissions require the current database user's
 `emailVerified` value. Existing and new OAuth accounts also use the verification

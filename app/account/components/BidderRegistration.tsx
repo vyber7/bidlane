@@ -1,0 +1,134 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { FiCheck } from "react-icons/fi";
+import { api, getApiErrorMessage } from "@/app/hooks/api-client";
+import { biddingAgreementVersion, type RegistrationProgress } from "@/domain/auction/bidder-registration";
+import type { RegistrationRequest } from "@/domain/schemas/bidder-registration";
+
+const primary = "rounded-lg bg-slate-950 px-4 py-3 font-bold text-white hover:bg-slate-800 disabled:opacity-50 focus-visible:outline-offset-4";
+const secondary = "py-2 font-semibold underline underline-offset-4 disabled:opacity-50";
+const field = "mt-1 block w-full rounded-lg border-slate-300 px-3 py-2 text-base font-normal focus:border-amber-500 focus:ring-amber-500";
+
+export default function BidderRegistration({ emailVerified, initial, listingId }: {
+  emailVerified: boolean;
+  initial: RegistrationProgress;
+  listingId?: string;
+}) {
+  const [progress, setProgress] = useState(initial);
+  const [editing, setEditing] = useState(!initial.revision);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const heading = useRef<HTMLHeadingElement>(null);
+  const { destination, revision, verified, accepted, challenge, legalName } = progress;
+  const steps = [
+    ["Email", emailVerified], ["Private details", !!revision], ["Phone", verified], ["Agreement", accepted],
+  ] as const;
+  const complete = steps.every(([, done]) => done);
+
+  async function update(request: RegistrationRequest) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const { data } = await api.post<RegistrationProgress>("/api/account/bidder-registration", request);
+      setProgress(data);
+      setEditing(false);
+      setMessage({
+        details: "Details saved.", send: "Code sent. You can request another in one minute.",
+        check: "Phone verified.", accept: "Registration complete.",
+      }[request.action]);
+      heading.current?.focus();
+    } catch (cause) {
+      setError(getApiErrorMessage(cause, "Refresh this page to check your progress before trying again."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section id="register-to-bid" aria-labelledby="registration-heading" className="scroll-mt-24 space-y-4 rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-950 sm:p-6">
+      <div>
+        <h2 id="registration-heading" ref={heading} tabIndex={-1} className="text-lg font-bold focus:outline-none">
+          {complete ? "Bidder Registration Complete" : "Register to Bid"}
+        </h2>
+        <p className="mt-1 leading-6 text-slate-600">Register once for all auctions. No card or fee required. We check access to your email and phone. Your name is self-reported. Identity and available funds remain unverified.</p>
+      </div>
+      <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {steps.map(([label, done], index) => (
+          <li key={label} className="flex items-center gap-2 font-semibold">
+            <span className={`grid size-6 shrink-0 place-items-center rounded-full text-xs ${done ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-600"}`}>
+              {done ? <><FiCheck aria-hidden /><span className="sr-only">Complete</span></> : index + 1}
+            </span>{label}
+          </li>
+        ))}
+      </ol>
+      {!emailVerified ? (
+        <p><a className={secondary} href="#verify-email">Verify your email</a> above, then refresh this page to continue.</p>
+      ) : editing ? (
+        <form method="post" className="space-y-3" onSubmit={event => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          void update({ action: "details", legalName: String(data.get("legalName")), phone: String(data.get("phone")), revision });
+        }}>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="font-semibold">Full legal name
+              <input className={field} name="legalName" autoComplete="name" defaultValue={legalName} maxLength={150} required />
+            </label>
+            <label className="font-semibold">Mobile number
+              <input className={field} type="tel" name="phone" autoComplete="tel" maxLength={40} required placeholder="+1 202 555 0123" aria-describedby="phone-help" />
+            </label>
+          </div>
+          <p id="phone-help" className="text-slate-600">Include + and your country code. Your details stay private and your public name stays the same. {revision && "Changing your number pauses new bids until you verify it."}</p>
+          <div className="flex gap-4">
+            <button className={primary} disabled={busy}>Save Details</button>
+            {revision && <button className={secondary} type="button" disabled={busy} onClick={() => { setEditing(false); setError(""); }}>Cancel</button>}
+          </div>
+        </form>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 border-t border-slate-100 pt-3">
+            <span className="min-w-0 break-words">{legalName} · {destination}</span>
+            <button type="button" className={secondary} disabled={busy} onClick={() => { setEditing(true); setError(""); setMessage(""); }}>Edit Details</button>
+          </div>
+          {!verified && revision ? (
+            <div className="space-y-3">
+              <p>Request a verification text from BidLane through Twilio. Message and data rates may apply.</p>
+              {challenge && <form method="post" key={challenge} className="flex flex-wrap items-end gap-3" onSubmit={event => {
+                event.preventDefault();
+                void update({ action: "check", challenge, code: String(new FormData(event.currentTarget).get("code")) });
+              }}>
+                <label className="font-semibold">SMS code
+                  <input className={field} name="code" autoComplete="one-time-code" inputMode="numeric" maxLength={10} required />
+                </label>
+                <button className={primary} disabled={busy}>Verify Phone</button>
+              </form>}
+              <button className={challenge ? secondary : primary} type="button" disabled={busy}
+                onClick={() => void update({ action: "send", revision })}>{challenge ? "Resend Code" : "Send Code"}</button>
+            </div>
+          ) : !accepted ? (
+            <form method="post" className="space-y-3 rounded-lg bg-slate-50 p-4" onSubmit={event => {
+              event.preventDefault();
+              void update({ action: "accept", version: biddingAgreementVersion });
+            }}>
+              <h3 className="font-bold">Bidding Agreement</h3>
+              <p className="leading-6">I will review each listing before bidding. I understand that I cannot cancel an accepted bid myself. If I win and any reserve is met, I commit to buying the vehicle for my bid amount and arranging payment, paperwork and pickup directly with the seller.</p>
+              <label className="flex items-center gap-2 font-semibold">
+                <input type="checkbox" required className="rounded text-slate-950 focus:ring-amber-500" />
+                I accept the bidding agreement
+              </label>
+              <button className={primary} disabled={busy}>Complete Registration</button>
+            </form>
+          ) : null}
+          {complete && listingId && (
+            <a className="inline-block rounded-lg bg-amber-400 px-5 py-3 font-bold hover:bg-amber-300" href={`/listing/${listingId}#bids`}>Return to Listing</a>
+          )}
+        </>
+      )}
+      <p role="status" className={busy || message ? "font-medium text-emerald-800" : "sr-only"}>{busy ? "Please wait…" : message}</p>
+      {error && <p role="alert" className="font-medium text-rose-700">{error}</p>}
+    </section>
+  );
+}

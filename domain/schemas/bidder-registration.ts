@@ -1,0 +1,24 @@
+import { parsePhoneNumberFromString } from "libphonenumber-js/max";
+import { z } from "./zod";
+
+const phone = z.string().trim().max(40).transform((input, context) => {
+  const number = parsePhoneNumberFromString(input, { extract: false });
+  if (!number?.isValid() || number.ext || !input.startsWith("+")) {
+    context.addIssue({ code: "custom", message: "Enter a valid mobile number starting with + and the country code." });
+    return z.NEVER;
+  }
+  return number.number.toString();
+});
+
+export const registrationRequest = z.discriminatedUnion("action", [
+  z.strictObject({
+    action: z.literal("details"),
+    legalName: z.string().trim().min(1, "Enter your full legal name.").max(150),
+    phone,
+    revision: z.uuid().nullable(),
+  }),
+  z.strictObject({ action: z.literal("send"), revision: z.uuid() }),
+  z.strictObject({ action: z.literal("check"), challenge: z.uuid(), code: z.string().trim().regex(/^\d{4,10}$/, "Enter the numeric code from your text.") }),
+  z.strictObject({ action: z.literal("accept"), version: z.string().max(64) }),
+]);
+export type RegistrationRequest = z.output<typeof registrationRequest>;

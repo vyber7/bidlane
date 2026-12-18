@@ -57,6 +57,9 @@ _Avoid_: Minimum bid (that is the bid ladder)
 A change to an **Auction**’s deadline when a bid arrives in the final two minutes. The new deadline is two minutes after that bid.
 _Avoid_: Anti-sniping, overtime
 
+**Bidder registration**:
+A buyer’s private, account-wide record of their self-reported full legal name, phone verification and acceptance of the current bidding agreement. New bids also require verified email and remain subject to any **Account sanction**. Registration establishes neither identity nor ability to pay.
+
 ## Post-auction handoff
 
 **Handoff**:

@@ -19,10 +19,11 @@ interface BidsProps {
   restriction?: Restriction;
   sellerName?: string | null;
   emailVerified?: boolean;
+  registration?: "complete" | "preview" | "required";
   relisting?: Relisting | null;
 }
 
-const Bids: React.FC<BidsProps> = ({ restriction, sellerName, emailVerified = false, relisting }) => {
+const Bids: React.FC<BidsProps> = ({ restriction, sellerName, emailVerified = false, registration = "required", relisting }) => {
   const { listing, bids, viewerId, display } = useAuctionView();
   const { price, result } = display;
   const highestBidderName = formatDisplayName(
@@ -30,8 +31,18 @@ const Bids: React.FC<BidsProps> = ({ restriction, sellerName, emailVerified = fa
     "Bidder",
   );
 
-  // Before bidding opens there is nothing to show; the panel appears as soon as the Auction starts.
-  if (display.group === "upcoming") return null;
+  const prompt = viewerId && viewerId !== listing.userId && registration !== "complete" ? (
+    <div className="my-4 space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-slate-950">
+      <p>{registration === "preview" ? "Get ready for future auctions." : "Before bidding, register once for all auctions."} Confirm your email and phone, provide your legal name and accept the bidding agreement. No card or fee required.</p>
+      <Link className="inline-block rounded-lg bg-amber-400 px-4 py-3 font-bold hover:bg-amber-300"
+        href={`/account/profile?listing=${listing.id}#register-to-bid`}>Register to Bid</Link>
+    </div>
+  ) : null;
+  if (display.group === "upcoming") {
+    if (restriction && viewerId !== listing.userId) return <RestrictionNotice restriction={restriction} />;
+    if (!viewerId) return <Link className="font-bold underline" href={{ pathname: "/signin", query: { callbackUrl: `/listing/${listing.id}#bids` } }}>Sign In to Register to Bid</Link>;
+    return prompt && <div id="bids">{prompt}</div>;
+  }
 
   return (
     <div
@@ -126,7 +137,10 @@ const Bids: React.FC<BidsProps> = ({ restriction, sellerName, emailVerified = fa
         restriction && display.group === "live" ? (
           <RestrictionNotice restriction={restriction} />
         ) : (
-          <BidForm key={`${listing.id}:${viewerId}`} emailVerified={emailVerified} />
+          <>
+            {display.action === "place-bid" && prompt}
+            <BidForm key={`${listing.id}:${viewerId}`} emailVerified={emailVerified} registrationRequired={registration === "required"} />
+          </>
         )
       ) : !viewerId && display.action === "place-bid" ? (
         <>

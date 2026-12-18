@@ -1,0 +1,76 @@
+import { randomUUID } from "node:crypto";
+import { isDuplicateKey } from "./transaction-errors";
+import { ObjectId, type ClientSession, type Db } from "mongodb";
+import { registeredBidder, type BidderRegistration } from "@/domain/auction/bidder-registration";
+
+export type Registration = BidderRegistration & {
+  _id: string;
+  revision: string;
+  bidLock?: ObjectId;
+  sentAt?: Date | null;
+  challenge?: string;
+  providerId?: string;
+};
+
+export function bidderRegistrationRepository(db: Db, session?: ClientSession) {
+  const records = db.collection<Registration>("BidderRegistration");
+  const find = (userId: string) => records.findOne({ _id: userId }, { session });
+  return {
+    find,
+    async saveDetails(userId: string, revision: string | null, legalName: string, phone: string) {
+      const previous = await find(userId);
+      if (previous?.phone === phone && previous.legalName === legalName) return previous;
+      if ((previous?.revision ?? null) !== revision) return null;
+      const details = { legalName, phone, revision: randomUUID() };
+      if (!previous) {
+        const record = { _id: userId, ...details };
+        try {
+          await records.insertOne(record, { session });
+          return record;
+        } catch (error) {
+          if (isDuplicateKey(error)) return null;
+          throw error;
+        }
+      }
+      return records.findOneAndUpdate(
+        { _id: userId, revision: previous.revision },
+        { $set: details, ...(phone !== previous.phone && { $unset: { phoneVerifiedAt: "" as const, challenge: "" as const, providerId: "" as const } }) },
+        { session, returnDocument: "after" },
+      );
+    },
+    async reserveSend(userId: string, revision: string, challenge: string, now: Date) {
+      const reserved = await records.updateOne(
+        { _id: userId, revision, phoneVerifiedAt: null,
+          $or: [{ sentAt: null }, { sentAt: { $lte: new Date(+now - 60_000) } }] },
+        { $set: { challenge, sentAt: now }, $unset: { providerId: "" } }, { session },
+      );
+      return reserved.matchedCount === 1;
+    },
+    sent(userId: string, challenge: string, phone: string, providerId: string) {
+      return records.findOneAndUpdate(
+        { _id: userId, challenge, phone }, { $set: { providerId } }, { session, returnDocument: "after" },
+      );
+    },
+    verify(userId: string, challenge: string, phone: string, providerId: string) {
+      return records.findOneAndUpdate(
+        { _id: userId, challenge, phone, providerId, phoneVerifiedAt: null },
+        { $set: { phoneVerifiedAt: new Date() }, $unset: { providerId: "" } }, { session, returnDocument: "after" },
+      );
+    },
+    async accept(userId: string, version: string) {
+      const updated = await records.findOneAndUpdate(
+        { _id: userId, phoneVerifiedAt: { $type: "date" }, agreementVersion: { $ne: version } },
+        { $set: { agreementVersion: version, acceptedAt: new Date() } }, { session, returnDocument: "after" },
+      );
+      return updated ?? records.findOne({ _id: userId, agreementVersion: version, phoneVerifiedAt: { $type: "date" } }, { session });
+    },
+    async allowBid(userId: string) {
+      // A write forces the bid to serialize with phone changes, even under snapshot isolation.
+      if (!session?.inTransaction()) throw new Error("Bidder check requires a transaction");
+      const record = await records.findOneAndUpdate(
+        { _id: userId }, { $set: { bidLock: new ObjectId() } }, { session },
+      );
+      return registeredBidder(record);
+    },
+  };
+}

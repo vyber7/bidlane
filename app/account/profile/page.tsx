@@ -1,3 +1,5 @@
+import { bidderProgress } from "@/server/queries/bidder-registration";
+import BidderRegistration from "@/app/account/components/BidderRegistration";
 import { currentRestrictions } from "@/server/queries/sanctions";
 import RestrictionNotice from "@/app/components/RestrictionNotice";
 import type { Metadata } from "next";
@@ -6,11 +8,14 @@ import EmailVerification from "@/app/account/components/EmailVerification";
 import ProfileEditor from "@/app/account/components/ProfileEditor";
 import { getAccountUser } from "@/server/queries/current-user";
 
-const Profile = async () => {
+const Profile = async ({ searchParams }: { searchParams: Promise<{ listing?: string | string[] }> }) => {
   const currentUser = await getAccountUser();
   if (!currentUser) return null;
 
-  const restrictions = await currentRestrictions(currentUser.id);
+  const [restrictions, registration, { listing }] = await Promise.all([
+    currentRestrictions(currentUser.id), bidderProgress(currentUser.id), searchParams,
+  ]);
+  const listingId = typeof listing === "string" && /^[a-f0-9]{24}$/i.test(listing) ? listing : undefined;
   return (
     <div className="space-y-5">
       <section id="restrictions" className="scroll-mt-24">
@@ -18,6 +23,7 @@ const Profile = async () => {
         {restrictions.length ? restrictions.map(item => <RestrictionNotice key={item.id} restriction={item} />) : <p className="text-sm">No active restrictions.</p>}
       </section>
       <EmailVerification verified={Boolean(currentUser.emailVerified)} />
+      <BidderRegistration key={currentUser.id} initial={registration} emailVerified={!!currentUser.emailVerified} listingId={listingId} />
       <Link
         href={`/sellers/${currentUser.id}`}
         className="inline-block rounded-sm text-sm font-bold underline underline-offset-2 hover:text-slate-700 hover:decoration-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"

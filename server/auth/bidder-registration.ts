@@ -1,0 +1,66 @@
+import { acceptedAgreement, biddingAgreementVersion, type RegistrationProgress } from "@/domain/auction/bidder-registration";
+import type { RegistrationRequest } from "@/domain/schemas/bidder-registration";
+import { getNativeRepositories } from "@/server/platform/native-repositories";
+
+import { randomUUID } from "node:crypto";
+import type { Registration } from "@/prisma/native/bidder-registration";
+import { verifySms } from "./twilio-verify";
+import { checkAbuseLimit, type AbuseLimitRejection } from "@/server/quotas/abuse-limits";
+
+export function registrationProgress(record: Registration | null): RegistrationProgress {
+  return {
+    legalName: record?.legalName ?? "",
+    revision: record?.revision ?? null,
+    destination: record?.phone ? "••• " + record.phone.slice(-4) : "",
+    verified: !!record?.phoneVerifiedAt,
+    accepted: acceptedAgreement(record),
+    challenge: record?.providerId ? record.challenge ?? null : null,
+  };
+}
+
+type Outcome =
+  | { ok: true; progress: RegistrationProgress }
+  | { ok: false; reason: "stale" | "agreement-changed" | "invalid-code" | "expired" | "sms-unavailable" }
+  | ({ ok: false } & AbuseLimitRejection);
+
+const stale = { ok: false, reason: "stale" } as const;
+function result(record: Registration | null): Outcome {
+  return record ? { ok: true, progress: registrationProgress(record) } : stale;
+}
+
+export async function updateRegistration(userId: string, request: RegistrationRequest): Promise<Outcome> {
+  const records = getNativeRepositories().bidderRegistrations;
+  if (request.action === "details")
+    return result(await records.saveDetails(userId, request.revision, request.legalName, request.phone));
+  if (request.action === "accept") {
+    if (request.version !== biddingAgreementVersion) return { ok: false, reason: "agreement-changed" };
+    return result(await records.accept(userId, request.version));
+  }
+
+  const record = await records.find(userId);
+  if (!record?.phone) return stale;
+  const { phone } = record;
+  if (request.action === "send") {
+    if (record.revision !== request.revision || record.phoneVerifiedAt) return stale;
+    const now = new Date();
+    const remaining = record.sentAt && +record.sentAt + 60_000 - +now;
+    if (remaining && remaining > 0) return { ok: false, reason: "rate-limited", retryAfter: Math.ceil(remaining / 1000) };
+    const quota = await checkAbuseLimit("smsSend", userId, +now, phone);
+    if (!quota.ok) return quota;
+    const challenge = randomUUID();
+    if (!await records.reserveSend(userId, record.revision, challenge, now))
+      return { ok: false, reason: "rate-limited", retryAfter: 60 };
+    const sent = await verifySms(phone);
+    if (!sent.ok) return sent;
+    return result(await records.sent(userId, challenge, phone, sent.sid));
+  }
+
+  if (record.challenge !== request.challenge) return stale;
+  if (record.phoneVerifiedAt) return result(record);
+  if (!record.providerId) return stale;
+  const quota = await checkAbuseLimit("smsCheck", userId, Date.now(), phone);
+  if (!quota.ok) return quota;
+  const checked = await verifySms(phone, { sid: record.providerId, code: request.code });
+  if (!checked.ok) return checked;
+  return result(await records.verify(userId, request.challenge, phone, checked.sid));
+}
