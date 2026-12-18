@@ -23,7 +23,7 @@ const Profile = async ({ searchParams }: { searchParams: Promise<{ listing?: str
         {restrictions.length ? restrictions.map(item => <RestrictionNotice key={item.id} restriction={item} />) : <p className="text-sm">No active restrictions.</p>}
       </section>
       <EmailVerification verified={Boolean(currentUser.emailVerified)} />
-      <BidderRegistration key={currentUser.id} initial={registration} emailVerified={!!currentUser.emailVerified} listingId={listingId} />
+      <BidderRegistration userId={currentUser.id} key={currentUser.id} initial={registration} emailVerified={!!currentUser.emailVerified} listingId={listingId} />
       <Link
         href={`/sellers/${currentUser.id}`}
         className="inline-block rounded-sm text-sm font-bold underline underline-offset-2 hover:text-slate-700 hover:decoration-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"

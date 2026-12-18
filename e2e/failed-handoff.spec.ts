@@ -1,3 +1,4 @@
+import { biddingAgreementVersion } from "../domain/auction/bidder-registration";
 import { expect, test, type Page } from "@playwright/test";
 import bcrypt from "bcrypt";
 import { ObjectId } from "mongodb";
@@ -49,7 +50,7 @@ test("an independent administrator declares a Failed handoff after a completed c
     await database.collection("User").updateOne({ _id: new ObjectId(admin.id) }, { $set: { role: "ADMIN" } });
     await database.collection<import("../prisma/native/bidder-registration").Registration>("BidderRegistration").insertOne({
       _id: buyer.id, revision: crypto.randomUUID(), legalName: "Private Buyer", phone: "+12025550123",
-      phoneVerifiedAt: new Date(), agreementVersion: "1", acceptedAt: new Date(),
+      phoneVerifiedAt: new Date(), agreementVersion: biddingAgreementVersion, acceptedAt: new Date(),
     });
     const listings = database.collection("Listing");
     const approved = async (make: string, model: string, year: number) => {

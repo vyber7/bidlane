@@ -1,4 +1,4 @@
-import { acceptedAgreement, biddingAgreementVersion, type RegistrationProgress } from "@/domain/auction/bidder-registration";
+import { acceptedAgreement, smsCooldownSeconds, biddingAgreementVersion, type RegistrationProgress } from "@/domain/auction/bidder-registration";
 import type { RegistrationRequest } from "@/domain/schemas/bidder-registration";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
 
@@ -11,7 +11,9 @@ export function registrationProgress(record: Registration | null): RegistrationP
   return {
     legalName: record?.legalName ?? "",
     revision: record?.revision ?? null,
-    destination: record?.phone ? "••• " + record.phone.slice(-4) : "",
+    destination: record?.phone && (record.challenge || record.phoneVerifiedAt)
+      ? "••• " + record.phone.slice(-4)
+      : record?.phone ?? "",
     verified: !!record?.phoneVerifiedAt,
     accepted: acceptedAgreement(record),
     challenge: record?.providerId ? record.challenge ?? null : null,
@@ -41,18 +43,19 @@ export async function updateRegistration(userId: string, request: RegistrationRe
   if (!record?.phone) return stale;
   const { phone } = record;
   if (request.action === "send") {
-    if (record.revision !== request.revision || record.phoneVerifiedAt) return stale;
+    if (record.phoneVerifiedAt) return stale;
     const now = new Date();
-    const remaining = record.sentAt && +record.sentAt + 60_000 - +now;
+    const remaining = record.sentAt && +record.sentAt + smsCooldownSeconds * 1000 - +now;
     if (remaining && remaining > 0) return { ok: false, reason: "rate-limited", retryAfter: Math.ceil(remaining / 1000) };
+    if (record.revision !== request.revision) return stale;
     const quota = await checkAbuseLimit("smsSend", userId, +now, phone);
     if (!quota.ok) return quota;
-    const challenge = randomUUID();
-    if (!await records.reserveSend(userId, record.revision, challenge, now))
-      return { ok: false, reason: "rate-limited", retryAfter: 60 };
+    const nextRevision = randomUUID();
+    if (!await records.reserveSend(userId, record.revision, nextRevision, now))
+      return { ok: false, reason: "rate-limited", retryAfter: smsCooldownSeconds };
     const sent = await verifySms(phone);
     if (!sent.ok) return sent;
-    return result(await records.sent(userId, challenge, phone, sent.sid));
+    return result(await records.sent({ userId, phone, challenge: randomUUID(), providerId: sent.sid }, nextRevision));
   }
 
   if (record.challenge !== request.challenge) return stale;
@@ -62,5 +65,5 @@ export async function updateRegistration(userId: string, request: RegistrationRe
   if (!quota.ok) return quota;
   const checked = await verifySms(phone, { sid: record.providerId, code: request.code });
   if (!checked.ok) return checked;
-  return result(await records.verify(userId, request.challenge, phone, checked.sid));
+  return result(await records.verify({ userId, phone, challenge: request.challenge, providerId: checked.sid }));
 }

@@ -1,3 +1,4 @@
+import { biddingAgreementVersion } from "../../domain/auction/bidder-registration";
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
   afterAll,
@@ -76,12 +77,13 @@ describe.skipIf(!url)("bidder registration through authenticated requests", () =
     const other = await repositories.users.create({ email: "other@example.test", name: "Other" });
     expect((await post(details, other)).status).toBe(403);
     expect((await post({ ...details, phone: "+123" })).status).toBe(400);
+    expect((await post({ ...details, phone: "+442079460123" })).status).toBe(400);
     expect((await post({ ...details, legalName: "  " })).status).toBe(400);
     const saved = await (await post(details)).json();
-    expect(saved).toMatchObject({ legalName: "Taylor Buyer", destination: "••• 0123", verified: false, accepted: false });
+    expect(saved).toMatchObject({ legalName: "Taylor Buyer", destination: "+12025550123", verified: false, accepted: false });
     expect(await (await post(details)).json()).toEqual(saved);
     expect((await post({ action: "accept", version: "obsolete" })).status).toBe(409);
-    expect((await post({ action: "accept", version: "1" })).status).toBe(409);
+    expect((await post({ action: "accept", version: biddingAgreementVersion })).status).toBe(409);
   });
 
   function fakeSms() {
@@ -107,6 +109,7 @@ describe.skipIf(!url)("bidder registration through authenticated requests", () =
     expect(sms).toHaveBeenCalledTimes(1);
     const sent = await responses.find(r => r.ok)!.json();
     expect(sent.challenge).toBeTruthy();
+    expect(sent.destination).toBe("••• 0123");
     const check = { action: "check", challenge: sent.challenge, code: "123456" };
     expect((await post({ ...check, code: "111111" })).status).toBe(400);
     const other = await repositories.users.create({ email: "other@example.test", emailVerified: new Date() });
@@ -114,7 +117,7 @@ describe.skipIf(!url)("bidder registration through authenticated requests", () =
     expect(await (await post(check)).json()).toMatchObject({ verified: true, accepted: false });
     expect(await (await post(check)).json()).toMatchObject({ verified: true });
     expect((await post({ action: "accept", version: "old" })).status).toBe(409);
-    const accept = { action: "accept", version: "1" };
+    const accept = { action: "accept", version: biddingAgreementVersion };
     expect(await (await post(accept)).json()).toMatchObject({ verified: true, accepted: true });
     expect(await (await post(accept)).json()).toMatchObject({ accepted: true });
   });
@@ -123,18 +126,18 @@ describe.skipIf(!url)("bidder registration through authenticated requests", () =
     const sms = fakeSms();
     const saved = await (await post(details)).json();
     const sent = await (await post({ action: "send", revision: saved.revision })).json();
-    const change = { ...details, phone: "+12025550125", revision: saved.revision };
+    const change = { ...details, phone: "+12025550125", revision: sent.revision };
     const started = Promise.withResolvers<void>();
     const response = Promise.withResolvers<Response>();
     sms.mockImplementationOnce(() => { started.resolve(); return response.promise; });
     const check = post({ action: "check", challenge: sent.challenge, code: "123456" });
     await started.promise;
     const updated = await (await post(change)).json();
-    expect(updated).toMatchObject({ verified: false, challenge: null, destination: "••• 0125" });
+    expect(updated).toMatchObject({ verified: false, challenge: null, destination: "+12025550125" });
     response.resolve(Response.json({ sid: "VE" + "c".repeat(32), to: "+12025550123", status: "approved" }));
     expect((await check).status).toBe(409);
     expect((await post(details)).status).toBe(409);
-    expect((await post({ action: "accept", version: "1" })).status).toBe(409);
+    expect((await post({ action: "accept", version: biddingAgreementVersion })).status).toBe(409);
   });
 
   it("recovers after an SMS outage and refuses expired or mismatched provider checks", async () => {
@@ -149,12 +152,13 @@ describe.skipIf(!url)("bidder registration through authenticated requests", () =
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       vi.setSystemTime(Date.now() + 61_000);
-      const { challenge } = await (await post(send)).json();
+      const refreshed = await (await post(details)).json();
+      const { challenge } = await (await post({ ...send, revision: refreshed.revision })).json();
       const check = { action: "check", challenge, code: "000000" };
       expect((await post(check)).status).toBe(410);
       sms.mockResolvedValueOnce(Response.json({ status: "approved", sid: "VE" + "c".repeat(32), to: "+12025550129" }));
       expect((await post({ ...check, code: "123456" })).status).toBe(503);
-      expect((await post({ action: "accept", version: "1" })).status).toBe(409);
+      expect((await post({ action: "accept", version: biddingAgreementVersion })).status).toBe(409);
     } finally {
       vi.useRealTimers();
     }
@@ -173,6 +177,27 @@ describe.skipIf(!url)("bidder registration through authenticated requests", () =
         if (index === 5) expect(response.headers.get("Retry-After")).toBe("2700");
       }
       expect(sms).toHaveBeenCalledTimes(5);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("rejects delayed send replays and keeps the previous code usable when a resend fails", async () => {
+    const sms = fakeSms();
+    const saved = await (await post(details)).json();
+    const send = { action: "send", revision: saved.revision };
+    const sent = await (await post(send)).json();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(Date.now() + 61_000);
+      expect((await post(send)).status).toBe(409);
+      expect(sms).toHaveBeenCalledTimes(1);
+      sms.mockResolvedValueOnce(new Response(null, { status: 429, headers: { "Retry-After": "123" } }));
+      const blocked = await post({ ...send, revision: sent.revision });
+      expect(blocked.status).toBe(429);
+      expect(blocked.headers.get("Retry-After")).toBe("123");
+      const checked = await post({ action: "check", challenge: sent.challenge, code: "123456" });
+      expect(await checked.json()).toMatchObject({ verified: true });
     } finally {
       vi.useRealTimers();
     }

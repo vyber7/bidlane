@@ -1,3 +1,4 @@
+export const smsCooldownSeconds = 60;
 export const biddingAgreementVersion = "1";
 
 export type BidderRegistration = {

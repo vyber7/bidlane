@@ -630,7 +630,7 @@ A selling restriction cancels scheduled starts permanently. Sellers can still sa
 
 ## Bidder registration
 
-Choose **Register to Bid** on an Upcoming or Open Listing or in **Account → Profile**. Verify your email, enter your full legal name and international mobile number, request an SMS, enter its code and accept the displayed bidding agreement. Resume from Profile after leaving or losing a response. A phone change requires a fresh check. A new agreement version requires fresh acceptance. Registration is free and covers all Auctions. Vehicle payment stays between the buyer and seller.
+Choose **Register to Bid** on an Upcoming or Open Listing or in **Account → Profile**. Verify your email, enter your full legal name and international mobile number, request an SMS, enter its code and accept the displayed bidding agreement. Resume from Profile after leaving or losing a response. If SMS delivery fails, choose **Refresh Progress** before requesting another text. The originating Listing ID is remembered for this account in the same browser until you follow **Return to Listing**. A phone change requires a fresh check. A new agreement version requires fresh acceptance. Registration is free and covers all Auctions. Vehicle payment stays between the buyer and seller.
 
 The authenticated `POST /api/account/bidder-registration` handles private details, SMS sends and checks, and agreement acceptance. Twilio Verify checks phone access. The name is self-reported and no identity or funds check takes place. The registration stays out of public and Handoff data. A registered buyer can bid during an SMS outage. See [abuse controls](docs/abuse-controls.md) for limits.
 

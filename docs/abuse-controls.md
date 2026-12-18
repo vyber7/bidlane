@@ -61,7 +61,10 @@ Existing saved content is not rewritten.
 
 Bidder SMS sends and checks use the normalized international number and account
 ID as separate hashed subjects. Each send reserves a 60-second cooldown on
-the account before contacting Twilio. Provider failures consume the attempt.
+the account and consumes the submitted revision before contacting Twilio.
+A delayed retry of that revision cannot send a second text. If delivery fails,
+refresh Profile before requesting a new text. A previous code can still be
+checked until a successful resend replaces the challenge or Twilio expires it.
 A changed phone invalidates its pending challenge and verification. A new bid
 requires completed [bidder registration](../README.md#bidder-registration)
 after cutover. Previously accepted bids can always be retried with the same key.

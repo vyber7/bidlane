@@ -13,9 +13,10 @@ async function startRegistration(page: Page, phone: string) {
   await page.getByLabel("Full legal name").fill("Private Buyer");
   await page.getByLabel("Mobile number").fill(phone);
   await page.getByRole("button", { name: "Save Details" }).click();
+  await expect(page.getByText(phone, { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "Send Code" }).click();
   await expect(page.getByLabel("SMS code")).toBeVisible();
-  await page.reload();
+  await page.goto("/account/profile");
   await expect(page.getByRole("region", { name: "Register to Bid" }).getByText("••• " + phone.slice(-4))).toBeVisible();
 }
 

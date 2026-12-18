@@ -1,6 +1,9 @@
 import "server-only";
 
-type Result = { ok: true; sid: string } | { ok: false; reason: "invalid-code" | "expired" | "sms-unavailable" };
+import type { RateLimited } from "@/server/quotas/quota-admission";
+import { smsCooldownSeconds } from "@/domain/auction/bidder-registration";
+
+type Result = RateLimited | { ok: true; sid: string } | { ok: false; reason: "invalid-code" | "expired" | "sms-unavailable" };
 
 export async function verifySms(phone: string, check?: { sid: string; code: string }): Promise<Result> {
   const account = process.env.TWILIO_ACCOUNT_SID;
@@ -18,6 +21,12 @@ export async function verifySms(phone: string, check?: { sid: string; code: stri
       redirect: "error",
       cache: "no-store",
     });
+    if (response.status === 429) {
+      const seconds = Number(response.headers.get("Retry-After"));
+      const minimum = check ? 1 : smsCooldownSeconds;
+      const retryAfter = Number.isSafeInteger(seconds) && seconds > 0 ? Math.max(minimum, seconds) : smsCooldownSeconds;
+      return { ok: false, reason: "rate-limited", retryAfter };
+    }
     if (check && response.status === 404) return { ok: false, reason: "expired" };
     if (!response.ok) return unavailable;
     const result = await response.json();

@@ -40,7 +40,7 @@ const Bids: React.FC<BidsProps> = ({ restriction, sellerName, emailVerified = fa
   ) : null;
   if (display.group === "upcoming") {
     if (restriction && viewerId !== listing.userId) return <RestrictionNotice restriction={restriction} />;
-    if (!viewerId) return <Link className="font-bold underline" href={{ pathname: "/signin", query: { callbackUrl: `/listing/${listing.id}#bids` } }}>Sign In to Register to Bid</Link>;
+    if (!viewerId) return <Link className="font-bold underline" href={{ pathname: "/signin", query: { callbackUrl: `/listing/${listing.id}#bids` } }}>Sign in to register to bid</Link>;
     return prompt && <div id="bids">{prompt}</div>;
   }
 

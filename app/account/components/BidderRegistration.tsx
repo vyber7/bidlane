@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { FiCheck } from "react-icons/fi";
 import { api, getApiErrorMessage } from "@/app/hooks/api-client";
 import { biddingAgreementVersion, type RegistrationProgress } from "@/domain/auction/bidder-registration";
@@ -10,11 +10,38 @@ const primary = "rounded-lg bg-slate-950 px-4 py-3 font-bold text-white hover:bg
 const secondary = "py-2 font-semibold underline underline-offset-4 disabled:opacity-50";
 const field = "mt-1 block w-full rounded-lg border-slate-300 px-3 py-2 text-base font-normal focus:border-amber-500 focus:ring-amber-500";
 
-export default function BidderRegistration({ emailVerified, initial, listingId }: {
+function subscribeToStorage(refresh: () => void) {
+  window.addEventListener("storage", refresh);
+  return () => window.removeEventListener("storage", refresh);
+}
+
+// Email verification can return to Profile in another tab without the query.
+// Store only a Listing ID and never navigate to an arbitrary saved URL.
+function useListingReturn(userId: string, listingId?: string) {
+  const key = "bidder-registration:" + userId;
+  useEffect(() => {
+    if (!listingId) return;
+    try { localStorage.setItem(key, listingId); } catch { /* The query still works without storage. */ }
+  }, [key, listingId]);
+  const saved = useSyncExternalStore(subscribeToStorage, () => {
+    try { return localStorage.getItem(key); } catch { return null; }
+  }, () => null);
+  const id = listingId ?? saved;
+  return {
+    href: id && /^[a-f0-9]{24}$/i.test(id) ? `/listing/${id}#bids` : null,
+    clear() {
+      try { if (localStorage.getItem(key) === id) localStorage.removeItem(key); } catch { /* Storage disabled. */ }
+    },
+  };
+}
+
+export default function BidderRegistration({ emailVerified, initial, listingId, userId }: {
+  userId: string;
   emailVerified: boolean;
   initial: RegistrationProgress;
   listingId?: string;
 }) {
+  const origin = useListingReturn(userId, listingId);
   const [progress, setProgress] = useState(initial);
   const [editing, setEditing] = useState(!initial.revision);
   const [busy, setBusy] = useState(false);
@@ -78,7 +105,7 @@ export default function BidderRegistration({ emailVerified, initial, listingId }
               <input className={field} name="legalName" autoComplete="name" defaultValue={legalName} maxLength={150} required />
             </label>
             <label className="font-semibold">Mobile number
-              <input className={field} type="tel" name="phone" autoComplete="tel" maxLength={40} required placeholder="+1 202 555 0123" aria-describedby="phone-help" />
+              <input className={field} type="tel" name="phone" defaultValue={destination.startsWith("+") ? destination : ""} autoComplete="tel" maxLength={40} required placeholder="+1 202 555 0123" aria-describedby="phone-help" />
             </label>
           </div>
           <p id="phone-help" className="text-slate-600">Include + and your country code. Your details stay private and your public name stays the same. {revision && "Changing your number pauses new bids until you verify it."}</p>
@@ -95,7 +122,7 @@ export default function BidderRegistration({ emailVerified, initial, listingId }
           </div>
           {!verified && revision ? (
             <div className="space-y-3">
-              <p>Request a verification text from BidLane through Twilio. Message and data rates may apply.</p>
+              <p>Check the number above before requesting a verification text from BidLane through Twilio. Message and data rates may apply.</p>
               {challenge && <form method="post" key={challenge} className="flex flex-wrap items-end gap-3" onSubmit={event => {
                 event.preventDefault();
                 void update({ action: "check", challenge, code: String(new FormData(event.currentTarget).get("code")) });
@@ -122,13 +149,15 @@ export default function BidderRegistration({ emailVerified, initial, listingId }
               <button className={primary} disabled={busy}>Complete Registration</button>
             </form>
           ) : null}
-          {complete && listingId && (
-            <a className="inline-block rounded-lg bg-amber-400 px-5 py-3 font-bold hover:bg-amber-300" href={`/listing/${listingId}#bids`}>Return to Listing</a>
+          {complete && origin.href && (
+            <a className="inline-block rounded-lg bg-amber-400 px-5 py-3 font-bold hover:bg-amber-300" href={origin.href} onClick={origin.clear}>Return to Listing</a>
           )}
         </>
       )}
       <p role="status" className={busy || message ? "font-medium text-emerald-800" : "sr-only"}>{busy ? "Please wait…" : message}</p>
-      {error && <p role="alert" className="font-medium text-rose-700">{error}</p>}
+      {error && <div role="alert" className="font-medium text-rose-700">
+        {error} <button type="button" className={secondary} onClick={() => window.location.reload()}>Refresh Progress</button>
+      </div>}
     </section>
   );
 }

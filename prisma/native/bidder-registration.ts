@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isDuplicateKey } from "./transaction-errors";
 import { ObjectId, type ClientSession, type Db } from "mongodb";
-import { registeredBidder, type BidderRegistration } from "@/domain/auction/bidder-registration";
+import { registeredBidder, smsCooldownSeconds, type BidderRegistration } from "@/domain/auction/bidder-registration";
 
 export type Registration = BidderRegistration & {
   _id: string;
@@ -11,6 +11,8 @@ export type Registration = BidderRegistration & {
   challenge?: string;
   providerId?: string;
 };
+
+type PhoneChallenge = { userId: string; phone: string; challenge: string; providerId: string };
 
 export function bidderRegistrationRepository(db: Db, session?: ClientSession) {
   const records = db.collection<Registration>("BidderRegistration");
@@ -38,20 +40,22 @@ export function bidderRegistrationRepository(db: Db, session?: ClientSession) {
         { session, returnDocument: "after" },
       );
     },
-    async reserveSend(userId: string, revision: string, challenge: string, now: Date) {
+    // Consume the form revision before contacting Twilio. Only a successful send
+    // replaces the previous challenge, so a failed resend leaves its code usable.
+    async reserveSend(userId: string, revision: string, nextRevision: string, now: Date) {
       const reserved = await records.updateOne(
         { _id: userId, revision, phoneVerifiedAt: null,
-          $or: [{ sentAt: null }, { sentAt: { $lte: new Date(+now - 60_000) } }] },
-        { $set: { challenge, sentAt: now }, $unset: { providerId: "" } }, { session },
+          $or: [{ sentAt: null }, { sentAt: { $lte: new Date(+now - smsCooldownSeconds * 1000) } }] },
+        { $set: { revision: nextRevision, sentAt: now } }, { session },
       );
       return reserved.matchedCount === 1;
     },
-    sent(userId: string, challenge: string, phone: string, providerId: string) {
+    sent({ userId, challenge, phone, providerId }: PhoneChallenge, revision: string) {
       return records.findOneAndUpdate(
-        { _id: userId, challenge, phone }, { $set: { providerId } }, { session, returnDocument: "after" },
+        { _id: userId, revision, phone, phoneVerifiedAt: null }, { $set: { providerId, challenge } }, { session, returnDocument: "after" },
       );
     },
-    verify(userId: string, challenge: string, phone: string, providerId: string) {
+    verify({ userId, challenge, phone, providerId }: PhoneChallenge) {
       return records.findOneAndUpdate(
         { _id: userId, challenge, phone, providerId, phoneVerifiedAt: null },
         { $set: { phoneVerifiedAt: new Date() }, $unset: { providerId: "" } }, { session, returnDocument: "after" },

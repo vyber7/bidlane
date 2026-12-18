@@ -3,7 +3,7 @@ import { z } from "./zod";
 
 const phone = z.string().trim().max(40).transform((input, context) => {
   const number = parsePhoneNumberFromString(input, { extract: false });
-  if (!number?.isValid() || number.ext || !input.startsWith("+")) {
+  if (!number?.isValid() || number.getType() === "FIXED_LINE" || number.ext || !input.startsWith("+")) {
     context.addIssue({ code: "custom", message: "Enter a valid mobile number starting with + and the country code." });
     return z.NEVER;
   }

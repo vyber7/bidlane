@@ -1,3 +1,4 @@
+import { biddingAgreementVersion } from "../../domain/auction/bidder-registration";
 import { POST as countdown } from "@/app/api/auction-open/route";
 import { decideSanction } from "@/server/listing/sanctions";
 import { setSavedSearch } from "@/server/engagement/saved-searches";
@@ -133,7 +134,7 @@ describe.skipIf(!url)(
         [buyer, other].map(({ id }) => ({
           revision: crypto.randomUUID(),
           _id: id, legalName: "Private Buyer", phone: "+12025550123", phoneVerifiedAt: now,
-          agreementVersion: "1", acceptedAt: now,
+          agreementVersion: biddingAgreementVersion, acceptedAt: now,
         })),
       );
     });
@@ -498,6 +499,12 @@ describe.skipIf(!url)(
       expect(await bid(buyer, listing.id, 1100)).toMatchObject({ reason: "key-reused" });
       expect(await bid(buyer, listing.id, 1100, "new-bid-after-change")).toMatchObject({ reason: "registration-required" });
       expect(JSON.stringify([first, state.trigger.mock.calls])).not.toMatch(/Private Buyer|1202555012/);
+    });
+
+    it("lets a registered buyer bid when Twilio is unavailable", async () => {
+      vi.stubEnv("TWILIO_AUTH_TOKEN", "");
+      const listing = await seed();
+      expect(await bid(buyer, listing.id)).toMatchObject({ ok: true, replayed: false });
     });
 
     it("requires renewed acceptance for the current agreement and enforces the preview cutover", async () => {
