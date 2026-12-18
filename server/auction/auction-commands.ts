@@ -37,6 +37,7 @@ export interface BidRequest {
 export type BidRejection =
   | { reason: "key-reused" }
   | { reason: "unverified" }
+  | { reason: "restricted" }
   | { reason: "not-found" }
   | { reason: "own-listing" }
   | { reason: "not-open" }
@@ -93,6 +94,7 @@ async function writeBid(
 
   // A bid can reach the server before either opening request. Validate it
   // against the scheduled terms first, then commit both transitions together.
+  if (!await tx.sanctions.allowed(bidder.id, "bidding")) return { ok: false, reason: "restricted" };
   const due = dueOpening(listing, bidTime);
   const phase = auctionPhase(due ? { ...listing, status: "LIVE" } : listing, bidTime.getTime());
   if (phase.phase !== "open") return { ok: false, reason: "not-open" };
@@ -170,6 +172,7 @@ export interface StartRequest {
 
 export type StartRejection =
   | "invalid-start"
+  | "restricted"
   | "schedule-changed"
   | "ends-in-past"
   | "ladder-too-large"
@@ -200,6 +203,7 @@ export async function startAuction(request: StartRequest, now = new Date()): Pro
     const { start } = listingCapabilities(listing, { id: sellerId }, now.getTime());
     if (!start.allowed) return { ok: false, reason: start.reason } as const;
 
+    if (!await tx.sanctions.allowed(sellerId, "selling")) return { ok: false, reason: "restricted" } as const;
     if (listing.scheduleId !== (request.scheduleId ?? null)) return { ok: false, reason: "schedule-changed" } as const;
     if (startsAt && scheduleId) {
       // Saving unchanged terms must not reset the reminder or notify watchers twice.

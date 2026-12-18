@@ -1,3 +1,4 @@
+import RestrictionNotice from "@/app/components/RestrictionNotice";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
 import { serializeDraft } from "@/server/listing/listing-submission";
 import { listingIdSchema } from "@/domain/schemas/common";
@@ -21,6 +22,7 @@ async function SubmitVehicle({ searchParams }: { searchParams: Promise<{ draft?:
   const [soldAuctions, currentUser] = await Promise.all([getSoldAuctions(), getCurrentUser()]);
 
   if (!currentUser) redirect("/signin");
+  const restriction = (await getNativeRepositories().sanctions.current(currentUser.id)).find(item => item.scope === "selling");
   const { draft: draftId, mediaSkipped } = await searchParams;
   let initialDraft;
   let relistedFromId;
@@ -46,7 +48,8 @@ async function SubmitVehicle({ searchParams }: { searchParams: Promise<{ draft?:
           <p className="mb-6 text-sm text-slate-500">Add your details and photos, then preview your listing before submitting. Your draft saves as you work. Submitted listings need admin approval before they appear publicly or bidding can open.</p>
         )}
         {currentUser && !currentUser.emailVerified && <p className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-slate-700">You can save and edit your draft now. <Link href="/account/profile" className="font-bold underline">Verify your email in your profile</Link> before submitting your listing.</p>}
-        <SubmitForm key={initialDraft?.id ?? "new"} initialDraft={initialDraft} emailVerified={Boolean(currentUser.emailVerified)} />
+        {restriction && <RestrictionNotice restriction={restriction} />}
+        <SubmitForm restricted={!!restriction} key={initialDraft?.id ?? "new"} initialDraft={initialDraft} emailVerified={Boolean(currentUser.emailVerified)} />
       </div>
       <AuctionSidebar variant="sold" auctions={soldAuctions} />
     </div>

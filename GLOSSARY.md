@@ -91,7 +91,7 @@ A decision only an administrator outside the sale can make while resolving a **P
 _Avoid_: **Confirmation** (reserved for a buyer’s or seller’s checklist step)
 
 **Account sanction**:
-A restriction on a participant’s account, such as a suspension or a limit on bidding, that requires a separate administrator decision. A **Failure declaration** alone leaves both participants’ account standing unchanged, regardless of the **Failure category**.
+A private restriction on either new bids or selling, imposed separately by an administrator outside the sale after **Resolution** of a **Problem report**. A selling restriction prevents **Submission** and starting or scheduling **Auctions**. It cancels existing **Scheduled starts**. Each restriction ends at its stated time or when lifted. A **Failure declaration** alone leaves both participants’ standing unchanged.
 
 **Failure reason**:
 The administrator’s grounds for a **Failure declaration**, requiring both a **Failure category** and a free-text explanation, even for Other. Only administrators outside the sale can see this record, which includes the administrator’s identity and decision time and stays separate from the reporter’s **Resolution** message.

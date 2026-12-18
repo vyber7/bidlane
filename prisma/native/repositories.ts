@@ -1,3 +1,4 @@
+import { sanctionRepository } from "./sanctions";
 import { savedSearchRepository } from "./saved-searches";
 import type { ClientSession, Db } from "mongodb";
 import { assetRepository } from "./assets";
@@ -26,6 +27,7 @@ export function createNativeRepositories(
     notifications: notificationRepository(database, session),
     notificationEmails: notificationEmailRepository(database, session),
     emailVerifications: emailVerificationRepository(database, session),
+    sanctions: sanctionRepository(database, session),
     problemReports: problemReportRepository(database, session),
     completion: completionRepository(database, session),
     drafts: draftRepository(database, session),

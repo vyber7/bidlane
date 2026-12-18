@@ -8,6 +8,7 @@ export const POST = route({
   run: ({ user, body: { listingId, startingBid, bidIncrement, endTime, startTime, scheduleId } }) =>
     startAuction({ sellerId: user.id, listingId, startingBid, bidIncrement, endsAt: endTime, startsAt: startTime, scheduleId }),
   refusals: {
+    restricted: [403, "Selling is restricted. See your profile for details."],
     "invalid-start": [400, "Choose a future start time before the end time."],
     "schedule-changed": [409, "This schedule changed. Reload the listing before trying again."],
     "ends-in-past": [400, "End time must be in the future"],

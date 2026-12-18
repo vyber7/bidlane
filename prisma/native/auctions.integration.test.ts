@@ -1,3 +1,4 @@
+import { decideSanction } from "@/server/listing/sanctions";
 import { setSavedSearch } from "@/server/engagement/saved-searches";
 import { reviewListing } from "@/server/listing/listing-review";
 import {
@@ -1184,6 +1185,195 @@ describe.skipIf(!url)(
           .collection("Listing")
           .countDocuments({ status: "LIVE" }),
       ).toBe(1);
+    });
+
+    async function restrictionCase(scope: "bidding" | "selling") {
+      const { admin, decision } = await declarationCase();
+      await updateProblemReport(admin, {
+        action: "resolve",
+        id: decision.id,
+        revision: 0,
+        resolution: "Reviewed",
+      });
+      const target = scope === "bidding" ? buyer : seller;
+      const preview = await repositories.sanctions.preview(admin.id, decision.id);
+      const account = preview!.find((row) => row.id === target.id)!;
+      const input = {
+        action: "restrict",
+        scope,
+        target: target.id,
+        report: decision.id,
+        confirmed: true,
+        grounds: "Private evidence",
+        message: "Please contact support",
+        end: null,
+        revision: account.revisions[scope],
+        schedules: scope === "selling" ? account.schedules.map((s) => s.key) : [],
+      } as const;
+      return { admin, input, impose: () => decideSanction(admin.id, input) };
+    }
+
+    it("restricts new bidding without undoing accepted bids or revealing evidence", async () => {
+      const live = await seed();
+      const acceptedBid = await bid(buyer, live.id);
+      expect(acceptedBid.ok).toBe(true);
+      const { impose } = await restrictionCase("bidding");
+      expect(await impose()).toEqual({ ok: true });
+      expect(await impose()).toMatchObject({ reason: "stale" });
+      expect(await bid(buyer, live.id)).toMatchObject({ ok: true, replayed: true });
+      expect(await bid(buyer, (await seed()).id, 1000, "another-request-001")).toMatchObject({
+        reason: "restricted",
+      });
+      const visible = await repositories.sanctions.current(buyer.id);
+      expect(visible).toMatchObject([{ scope: "bidding", message: "Please contact support" }]);
+      expect(JSON.stringify(visible)).not.toContain("Private evidence");
+      await finalizeAuction(live.id, new Date(Date.now() + 7200000));
+      for (const step of ["payment", "paperwork", "pickup"] as const) {
+        for (const participant of [seller, buyer])
+          expect((await confirmCompletion(live.id, participant.id, { step, completed: true })).ok).toBe(true);
+      }
+    });
+    it("requires fresh schedule confirmation and never reopens a cancelled start after lift", async () => {
+      const listing = await seed({ status: "UPCOMING", reviewStatus: "APPROVED" });
+      const { admin, input, impose } = await restrictionCase("selling");
+      const startsAt = new Date(Date.now() + 60000);
+      const terms = {
+        sellerId: seller.id,
+        listingId: listing.id,
+        startingBid: 700,
+        bidIncrement: 20,
+        startsAt,
+        endsAt: new Date(Date.now() + 7200000),
+      };
+      const scheduled = await startAuction(terms);
+      if (!scheduled.ok) throw new Error(scheduled.reason);
+      expect(await impose()).toMatchObject({ reason: "stale" });
+      const fresh = { ...input, schedules: [scheduled.scheduleId!] };
+      expect(await decideSanction(admin.id, fresh)).toEqual({ ok: true });
+      expect(await startAuction(terms)).toMatchObject({ reason: "restricted" });
+      expect(await repositories.auctions.find(listing.id)).toMatchObject({
+        scheduleId: null,
+        reviewStatus: "APPROVED",
+      });
+      const [restriction] = await repositories.sanctions.current(seller.id);
+      const lift = { action: "lift", decision: restriction.id, grounds: "Reviewed", confirmed: true } as const;
+      expect(await decideSanction(admin.id, lift)).toEqual({ ok: true });
+      expect(await decideSanction(admin.id, lift)).toMatchObject({ reason: "stale" });
+      expect(await openScheduledAuction(listing.id, startsAt)).toMatchObject({ reason: "not-due" });
+      expect((await startAuction(terms)).ok).toBe(true);
+    });
+    it("rolls back cancelled schedules and standing when the private notice fails", async () => {
+      const listing = await seed({ status: "UPCOMING", reviewStatus: "APPROVED" });
+      const schedule = await startAuction({
+        sellerId: seller.id,
+        listingId: listing.id,
+        startingBid: 700,
+        bidIncrement: 20,
+        startsAt: new Date(Date.now() + 60000),
+        endsAt: new Date(Date.now() + 7200000),
+      });
+      if (!schedule.ok) throw new Error(schedule.reason);
+      const { impose, admin } = await restrictionCase("selling");
+      await rejectWrites("Notification", async () => {
+        await expect(impose()).rejects.toMatchObject({ code: 121 });
+      });
+      expect(await repositories.sanctions.history(admin.id, 0, 10)).toEqual([]);
+      expect(await repositories.auctions.find(listing.id)).toMatchObject({ scheduleId: schedule.scheduleId });
+      expect(await impose()).toEqual({ ok: true });
+    });
+
+    it("excludes conflicted administrators, unrelated targets and duplicate decisions", async () => {
+      const { admin, input, impose } = await restrictionCase("bidding");
+      await connection.database
+        .collection("User")
+        .updateOne({ _id: new ObjectId(seller.id) }, { $set: { role: "ADMIN" } });
+      expect(await decideSanction(seller.id, input)).toMatchObject({ reason: "stale" });
+      expect(await decideSanction(admin.id, { ...input, target: admin.id })).toMatchObject({ reason: "stale" });
+      expect((await Promise.all([impose(), impose()])).filter((result) => result.ok)).toHaveLength(1);
+      expect(await repositories.sanctions.history(seller.id, 0, 10)).toHaveLength(0);
+      const [decision] = await repositories.sanctions.history(admin.id, 0, 10);
+      expect(
+        await decideSanction(seller.id, {
+          action: "lift",
+          decision: decision._id,
+          confirmed: true,
+          grounds: "No",
+        }),
+      ).toMatchObject({ reason: "stale" });
+      const notices = await connection.database
+        .collection("Notification")
+        .find({ eventKey: /^sanction:/ })
+        .toArray();
+      expect(notices).toHaveLength(1);
+      expect(notices[0].userId.toHexString()).toBe(buyer.id);
+      expect(JSON.stringify(notices)).not.toContain(input.grounds);
+    });
+
+    it("restores bidding at the exact expiry instant, preserving the independent selling restriction", async () => {
+      const { admin, input } = await restrictionCase("bidding");
+      const end = new Date(Date.now() + 60000);
+      expect(await decideSanction(admin.id, { ...input, end: end.toISOString() })).toEqual({ ok: true });
+      expect(await decideSanction(admin.id, { ...input, scope: "selling" })).toEqual({ ok: true });
+      const listing = await seed();
+      vi.useFakeTimers({ toFake: ["Date"] });
+      try {
+        vi.setSystemTime(end.getTime() - 1);
+        expect(await bid(buyer, listing.id)).toMatchObject({ reason: "restricted" });
+        vi.setSystemTime(end);
+        expect((await bid(buyer, listing.id)).ok).toBe(true);
+        expect(await repositories.sanctions.current(buyer.id)).toMatchObject([{ scope: "selling" }]);
+        expect(await decideSanction(admin.id, input)).toMatchObject({ reason: "stale" });
+        const [account] = (await repositories.sanctions.preview(admin.id, input.report))!;
+        expect(await decideSanction(admin.id, { ...input, revision: account.revisions.bidding })).toEqual({
+          ok: true,
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it.each(["worker", "first bid", "manual"] as const)(
+      "serializes a selling restriction against the %s opening",
+      async (path) => {
+        const listing = await seed({ status: "UPCOMING", reviewStatus: "APPROVED" });
+        const startsAt = new Date(Date.now() + 60000);
+        const terms = {
+          sellerId: seller.id,
+          listingId: listing.id,
+          startingBid: 700,
+          bidIncrement: 20,
+          endsAt: new Date(Date.now() + 7200000),
+        };
+        const scheduled = await startAuction({ ...terms, startsAt });
+        if (!scheduled.ok) throw new Error(scheduled.reason);
+        const { impose } = await restrictionCase("selling");
+        const [restriction, opening] = await Promise.all([
+          impose(),
+          path === "worker"
+            ? openScheduledAuction(listing.id, startsAt)
+            : path === "manual"
+              ? startAuction({ ...terms, scheduleId: scheduled.scheduleId })
+              : placeBid(
+                  { bidder: buyer, listingId: listing.id, amount: 700, key: "race-opening-000001" },
+                  () => startsAt,
+                ),
+        ]);
+        expect(Number(restriction.ok) + Number(opening.ok)).toBe(1);
+        expect(await repositories.auctions.find(listing.id)).toMatchObject({
+          status: opening.ok ? "LIVE" : "UPCOMING",
+          scheduleId: null,
+        });
+      },
+    );
+    it("serializes new bids against sanctions without disqualifying the winner", async () => {
+      const listing = await seed();
+      const { impose } = await restrictionCase("bidding");
+      const [decision, attempt] = await Promise.all([impose(), bid(buyer, listing.id)]);
+      expect(decision.ok).toBe(true);
+      if (attempt.ok) {
+        expect(await bid(buyer, listing.id)).toMatchObject({ ok: true, replayed: true });
+      } else expect(attempt.reason).toBe("restricted");
+      expect(await bid(buyer, listing.id, 1200, "bid-after-restriction")).toMatchObject({ reason: "restricted" });
     });
 
     async function declarationCase(fields: Parameters<typeof seed>[0] = {}) {

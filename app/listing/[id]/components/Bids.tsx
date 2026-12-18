@@ -1,5 +1,7 @@
 "use client";
 
+import RestrictionNotice from "@/app/components/RestrictionNotice";
+import type { Restriction } from "@/domain/schemas/sanction";
 import { listingTitle } from "@/domain/listing/listing-display";
 import LocalTime from "@/app/components/LocalTime";
 import Link from "next/link";
@@ -14,12 +16,13 @@ import type { Relisting } from "@/domain/schemas/listing-draft";
 import RelistVehicle from "@/app/components/RelistVehicle";
 
 interface BidsProps {
+  restriction?: Restriction;
   sellerName?: string | null;
   emailVerified?: boolean;
   relisting?: Relisting | null;
 }
 
-const Bids: React.FC<BidsProps> = ({ sellerName, emailVerified = false, relisting }) => {
+const Bids: React.FC<BidsProps> = ({ restriction, sellerName, emailVerified = false, relisting }) => {
   const { listing, bids, viewerId, display } = useAuctionView();
   const { price, result } = display;
   const highestBidderName = formatDisplayName(
@@ -120,7 +123,7 @@ const Bids: React.FC<BidsProps> = ({ sellerName, emailVerified = false, relistin
         </div>
       )}
       {viewerId && listing.userId !== viewerId ? (
-        <BidForm
+        restriction && display.action === "place-bid" ? <RestrictionNotice restriction={restriction} /> : <BidForm
           key={`${listing.id}:${viewerId ?? ""}`}
           emailVerified={emailVerified}
         />

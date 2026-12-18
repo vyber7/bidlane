@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useRef, useState } from "react";
+import { useEffect, FormEvent, useRef, useState } from "react";
 import { api, getApiErrorMessage } from "@/app/hooks/api-client";
 import { contactLimits, contactTopics } from "@/domain/schemas/contact";
 import { FiArrowUpRight, FiSend } from "react-icons/fi";
@@ -10,6 +10,13 @@ const fieldClass =
   "mt-2 w-full rounded-xl border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-950 placeholder:text-slate-400 focus:border-amber-500 focus:bg-white focus:ring-amber-500";
 
 export default function ContactForm() {
+  const message = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const reference = /^#decision-([a-f0-9]{24})$/.exec(window.location.hash)?.[1];
+    if (reference && message.current && !message.current.value) {
+      message.current.value = `Please review account decision ${reference}.\n\n`;
+    }
+  }, []);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
@@ -115,7 +122,7 @@ export default function ContactForm() {
           Message
           <textarea
             required
-            name="message"
+            name="message" ref={message}
             maxLength={contactLimits.message}
             rows={6}
             placeholder="Tell us how we can help…"

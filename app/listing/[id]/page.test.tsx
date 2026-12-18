@@ -6,6 +6,7 @@ import type { Listing } from "@/domain/types/database";
 import type { ListingPageView } from "@/server/queries/listing-page-view";
 import { vehicleFactsIn } from "@/app/test/vehicle-facts";
 
+vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({ sanctions: { current: async () => [] } }) }));
 const mocks = vi.hoisted(() => ({ view: vi.fn(), user: vi.fn() }));
 vi.mock("@/server/queries/listing-page-view", () => ({ getListingPageView: mocks.view, findListingSnapshot: vi.fn() }));
 vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));

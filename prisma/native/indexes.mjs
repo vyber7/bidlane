@@ -3,6 +3,10 @@ import { MongoServerError } from "mongodb";
 // Preserve v6 names and semantics. Expiry indexes are not TTL indexes: the
 // application deliberately retains reset and delivery records for its retries.
 export const nativeIndexes = {
+  AccountSanction: [
+    { key: { target: 1, end: 1 }, name: "AccountSanction_target_end_idx" },
+    { key: { at: -1, _id: -1 }, name: "AccountSanction_at__id_idx" },
+  ],
   ProblemReport: [
     { key: { listingId: 1 }, name: "ProblemReport_listingId_idx" },
     { key: { reporterId: 1, listingId: 1, number: -1 }, name: "ProblemReport_reporterId_listingId_number_idx" },

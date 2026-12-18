@@ -616,6 +616,18 @@ are not rewritten. Historical case-colliding accounts still require support
 review and are never automatically merged. See the [email identity guide](docs/email-identity.md)
 for compatibility, rollout, and recovery checks.
 
+## Account sanctions
+
+In Administration → Problem reports → Resolved, choose **Restrict Account**. An administrator outside the sale can restrict either participant’s bidding or selling. Review the affected schedules, write private grounds and a separate participant message, and confirm. Administration → Account sanctions shows the decision history and allows early lifting with a reason. Profile shows current restrictions and links to Contact for review.
+
+A selling restriction cancels scheduled starts permanently. Sellers can still save Drafts, make Corrections and settle existing sales. They must choose new times after reinstatement. A bidding restriction leaves accepted bids in place. Each decision and early lift sends one in-app notice. Expiry uses server time without a worker.
+
+### Rollout and Recovery
+
+1. Back up the database and rehearse on a replica set. Run `npm run db:native:indexes -- apply`, verify with `npm run db:native:indexes` and check `npm run db:audit`. The two new native collections use string keys. AccountSanction has indexes for participant status and history. AccountGate uses its default unique key per account and scope and is created on first use. Existing accounts require no backfill. No managed validators change.
+2. Block POST to `/api/admin/sanctions` at ingress during rollout. Deploy all writers, including scheduled opening workers, and drain old processes before allowing decisions. Verify bidding, Submission and scheduled openings with test accounts in staging.
+3. For recovery, block new decisions first. Keep enforcement running. If reverting to older writers, pause bids, Submission and every opening path including cron and countdown until compatible writers return. Restore decisions, gates, Listings and Notifications together from a consistent backup. Never clear gates or reconstruct cancelled schedules to undo a decision. Use **Lift Restriction**.
+
 ## Trust and verification
 
 Account → Profile lets a signed-in user request a verification email using the same `RESEND_API_KEY`, `EMAIL_FROM`, and `NEXTAUTH_URL` as auction emails. `POST /api/account/verify-email` sends only to the authenticated account’s address, with a one-minute resend cooldown stored in MongoDB. The link expires after 30 minutes; requesting another invalidates the previous link. Only SHA-256 token hashes are stored. The `/verify-email` page reads the secret from a URL fragment, clears it from browser history, and requires an explicit confirmation POST so ordinary email link scanners do not consume it. Confirmation claims the single-use token and updates the matching user/email in one database transaction. Failed sends still observe the one-minute cooldown. Existing users are not marked verified automatically. Verified email is required before placing a new bid or submitting a new listing; sign-in, private draft saving, and managing existing listings remain available.

@@ -26,7 +26,7 @@ export function failureDecision({ adminId, at, reportId, category, explanation }
   };
 }
 
-type ReportDocument = Omit<NewProblemReport, "number"> & {
+export type ReportDocument = Omit<NewProblemReport, "number"> & {
   number: Long | number;
   _id: string;
   listingId: ObjectId;
@@ -102,9 +102,9 @@ export function problemReportRepository(database: Db, session?: ClientSession) {
       }, { session, projection: { history: 0, counterpartyId: 0 } }).sort({ number: -1 }).map(reporterView).toArray();
     },
 
-    async queue(adminId: string, resolved: boolean, offset: number, limit: number) {
+    async queue(adminId: string, resolved: boolean, offset: number, limit: number, report?: string) {
       const rows = await reports.find({
-        ...independent(new ObjectId(adminId)), status: resolved ? "resolved" : { $in: ["open", "reviewing"] },
+        ...(report ? { _id: report } : {}), ...independent(new ObjectId(adminId)), status: resolved ? "resolved" : { $in: ["open", "reviewing"] },
       }, { session }).sort(resolved ? { resolvedAt: -1, _id: -1 } : { createdAt: 1, _id: 1 }).skip(offset).limit(limit).toArray();
       const ids = rows.flatMap(row => [row.reporterId, row.counterpartyId, ...row.history.map(entry => entry.adminId)]);
       const contacts = await database.collection<{ name?: string; email?: string }>("User")
