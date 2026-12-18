@@ -492,3 +492,9 @@ describe("saving the Draft while an upload is in progress", () => {
     }
   });
 });
+
+it("keeps Save Draft available while a selling restriction blocks Submission", () => {
+  render(<SubmitForm restricted emailVerified initialDraft={reviewedDraft} />);
+  expect(screen.getByRole("button", { name: "Save Draft" })).toHaveProperty("disabled", false);
+  expect(screen.getByRole("button", { name: "Submit Listing" })).toHaveProperty("disabled", true);
+});

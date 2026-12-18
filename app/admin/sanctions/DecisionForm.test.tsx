@@ -41,3 +41,17 @@ it("previews schedule cancellations and keeps grounds private until confirmed", 
     confirmed: true,
   });
 });
+
+it("discards an unconfirmed lift without sending grounds or changing the account", () => {
+  const send = vi.fn();
+  vi.stubGlobal("fetch", send);
+  render(<DecisionForm decision="ref" scope="selling" target="seller" />);
+  fireEvent.click(screen.getByText("Lift Restriction"));
+  fireEvent.change(screen.getByLabelText("Private grounds"), { target: { value: "New evidence" } });
+  fireEvent.click(screen.getByText("Review Decision"));
+  expect(screen.getByText("Confirm Lift")).toBeTruthy();
+  fireEvent.click(screen.getByText("Cancel"));
+  fireEvent.click(screen.getByText("Lift Restriction"));
+  expect(screen.getByLabelText("Private grounds")).toHaveProperty("value", "");
+  expect(send).not.toHaveBeenCalled();
+});

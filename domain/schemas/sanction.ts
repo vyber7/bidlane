@@ -1,3 +1,4 @@
+import type { TransactionRole } from "@/domain/listing/transaction-completion";
 import { z } from "./zod";
 
 export const scopes = ["bidding", "selling"] as const;
@@ -25,7 +26,7 @@ export type SanctionAction = z.output<typeof sanctionSchema>;
 export type Restriction = { id: string; scope: Scope; message: string; end: string | null; cancelled: string[] };
 export type PreviewAccount = {
   id: string;
-  role: string;
+  role: TransactionRole;
   name: string;
   schedules: { key: string; title: string }[];
   revisions: Record<Scope, string | null>;

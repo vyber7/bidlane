@@ -1,3 +1,4 @@
+import { POST as countdown } from "@/app/api/auction-open/route";
 import { decideSanction } from "@/server/listing/sanctions";
 import { setSavedSearch } from "@/server/engagement/saved-searches";
 import { reviewListing } from "@/server/listing/listing-review";
@@ -1262,7 +1263,7 @@ describe.skipIf(!url)(
       expect(await openScheduledAuction(listing.id, startsAt)).toMatchObject({ reason: "not-due" });
       expect((await startAuction(terms)).ok).toBe(true);
     });
-    it("rolls back cancelled schedules and standing when the private notice fails", async () => {
+    it("rolls back cancelled schedules and standing when saving the Notification fails", async () => {
       const listing = await seed({ status: "UPCOMING", reviewStatus: "APPROVED" });
       const schedule = await startAuction({
         sellerId: seller.id,
@@ -1332,7 +1333,20 @@ describe.skipIf(!url)(
       }
     });
 
-    it.each(["worker", "first bid", "manual"] as const)(
+    it("serializes a new Scheduled start against a selling restriction", async () => {
+      const listing = await seed({ status: "UPCOMING", reviewStatus: "APPROVED" });
+      const { impose } = await restrictionCase("selling");
+      const [decision, scheduled] = await Promise.all([
+        impose(),
+        startAuction({ listingId: listing.id, sellerId: seller.id, startingBid: 700, bidIncrement: 20,
+          startsAt: new Date(Date.now()+60000), endsAt: new Date(Date.now()+7200000) }),
+      ]);
+      expect(Number(decision.ok) + Number(scheduled.ok)).toBe(1);
+      const current = await repositories.auctions.find(listing.id);
+      expect(current?.scheduleId).toBe(scheduled.ok ? scheduled.scheduleId : null);
+    });
+
+    it.each(["worker", "first bid", "manual", "countdown"] as const)(
       "serializes a selling restriction against the %s opening",
       async (path) => {
         const listing = await seed({ status: "UPCOMING", reviewStatus: "APPROVED" });
@@ -1347,17 +1361,21 @@ describe.skipIf(!url)(
         const scheduled = await startAuction({ ...terms, startsAt });
         if (!scheduled.ok) throw new Error(scheduled.reason);
         const { impose } = await restrictionCase("selling");
-        const [restriction, opening] = await Promise.all([
-          impose(),
-          path === "worker"
-            ? openScheduledAuction(listing.id, startsAt)
-            : path === "manual"
-              ? startAuction({ ...terms, scheduleId: scheduled.scheduleId })
-              : placeBid(
-                  { bidder: buyer, listingId: listing.id, amount: 700, key: "race-opening-000001" },
-                  () => startsAt,
-                ),
-        ]);
+        const open = async () => {
+          if (path === "worker") return openScheduledAuction(listing.id, startsAt);
+          if (path === "manual") return startAuction({ ...terms, scheduleId: scheduled.scheduleId });
+          if (path === "countdown") {
+            vi.useFakeTimers({ toFake: ["Date"] });
+            try {
+              vi.setSystemTime(startsAt);
+              return await countdown(request({ listingId: listing.id }));
+            } finally {
+              vi.useRealTimers();
+            }
+          }
+          return placeBid({ bidder: buyer, listingId: listing.id, amount: 700, key: "race-opening-000001" }, () => startsAt);
+        };
+        const [restriction, opening] = await Promise.all([impose(), open()]);
         expect(Number(restriction.ok) + Number(opening.ok)).toBe(1);
         expect(await repositories.auctions.find(listing.id)).toMatchObject({
           status: opening.ok ? "LIVE" : "UPCOMING",
@@ -1376,6 +1394,50 @@ describe.skipIf(!url)(
       expect(await bid(buyer, listing.id, 1200, "bid-after-restriction")).toMatchObject({ reason: "restricted" });
     });
 
+    it("refuses a decision when the administrator was demoted after the transaction snapshot", async () => {
+      const { admin, impose } = await restrictionCase("bidding");
+      const original = provider.withNativeTransaction;
+      let demote = true;
+      const spy = vi.spyOn(provider, "withNativeTransaction").mockImplementation((operation, options) =>
+        original(async tx => {
+          if (demote) {
+            demote = false;
+            await tx.users.byId(admin.id);
+            await connection.database.collection("User").updateOne(
+              { _id: new ObjectId(admin.id) }, { $set: { role: "USER" } },
+            );
+          }
+          return operation(tx);
+        }, options));
+      try {
+        expect(await impose()).toMatchObject({ reason: "not-admin" });
+        expect(await repositories.sanctions.current(buyer.id)).toEqual([]);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it("suppresses queued Watcher emails and preserves cancelled starts in the seller’s Notification after lift", async () => {
+      const listing = await seed({ status: "UPCOMING", reviewStatus: "APPROVED", watchersIds: [buyer.id] });
+      const email = installFakeEmail();
+      vi.stubEnv("NEXTAUTH_URL", "https://bidlane.example");
+      try {
+        await repositories.users.updatePreferences(buyer.id, { auctionStartEmailsEnabled: true });
+        const now = new Date();
+        await startAuction({ sellerId: seller.id, listingId: listing.id, startingBid: 700, bidIncrement: 20,
+          startsAt: new Date(now.getTime() + 60000), endsAt: new Date(now.getTime() + 7200000) });
+        expect(await openScheduledAuctions(now)).toMatchObject({ reminded: 1 });
+        const { admin, impose } = await restrictionCase("selling");
+        expect(await impose()).toEqual({ ok: true });
+        const [restriction] = await repositories.sanctions.current(seller.id);
+        await decideSanction(admin.id, { action: "lift", decision: restriction.id, grounds: "Reviewed", confirmed: true });
+        expect(await sendNotificationEmails()).toMatchObject({ sent: 0 });
+        const notices = await repositories.notifications.list(seller.id, false, null);
+        expect(notices.some(n => n.message.includes(listing.id) && n.message.includes("new times"))).toBe(true);
+      } finally {
+        email.uninstall();
+      }
+    });
     async function declarationCase(fields: Parameters<typeof seed>[0] = {}) {
       const { id } = await seed({ status: "ENDED", result: "SOLD", highestBidderId: buyer.id, ...fields });
       const admin = { id: other.id, role: "ADMIN" };

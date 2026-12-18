@@ -1,6 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { ObjectId, type ClientSession, type Db } from "mongodb";
-import type { PreviewAccount, Restriction, SanctionAction, Scope } from "@/domain/schemas/sanction";
+import {
+  scopes,
+  type PreviewAccount,
+  type Restriction,
+  type SanctionAction,
+  type Scope,
+} from "@/domain/schemas/sanction";
 import { clearedSchedule } from "./listing-guards";
 import type { ReportDocument } from "./problem-reports";
 import { isDuplicateKey, TransactionRetryLimitError } from "./transaction-errors";
@@ -11,7 +17,7 @@ type Decision = {
   scope: Scope;
   report: string;
   participants: string[];
-  role: string;
+  role: PreviewAccount["role"];
   grounds: string;
   message: string;
   at: Date;
@@ -71,7 +77,7 @@ export function sanctionRepository(db: Db, session?: ClientSession) {
         active: [],
         revisions: { bidding: null, selling: null },
       };
-      for (const scope of ["bidding", "selling"] as const) {
+      for (const scope of scopes) {
         const gate = await gates.findOne({ _id: key(target, scope) }, { session });
         account.revisions[scope] = gate?.revision ?? null;
         if (active(gate, new Date())) account.active.push(scope);
@@ -108,7 +114,10 @@ export function sanctionRepository(db: Db, session?: ClientSession) {
     async current(target: string): Promise<Restriction[]> {
       const now = new Date();
       return decisions
-        .find({ target, lift: { $exists: false }, $or: [{ end: null }, { end: { $gt: now } }] }, { session })
+        .find(
+          { target, lift: { $exists: false }, $or: [{ end: null }, { end: { $gt: now } }] },
+          { session, projection: { scope: 1, end: 1, message: 1, cancelled: 1 } },
+        )
         .map((row) => ({
           id: row._id,
           scope: row.scope,
@@ -140,7 +149,7 @@ export function sanctionRepository(db: Db, session?: ClientSession) {
           { $unset: { decision: "", end: "" }, $set: { revision: randomBytes(12).toString("hex") } },
           { session },
         );
-        return { target, scope, at, id: input.decision, listings: [] as string[] };
+        return { target, scope, at, id: input.decision, listings: [] as string[], cancelled: [] as string[] };
       }
       const accounts = await preview(admin, input.report);
       const account = accounts?.find((a) => a.id === input.target);
@@ -149,12 +158,7 @@ export function sanctionRepository(db: Db, session?: ClientSession) {
       const gate = await lock(target, scope);
       const at = new Date(),
         end = input.end ? new Date(input.end) : null;
-      if (
-        !gate ||
-        active(gate, at) ||
-        (gate.revision ?? null) !== input.revision ||
-        (end && end <= at)
-      )
+      if (!gate || active(gate, at) || (gate.revision ?? null) !== input.revision || (end && end <= at))
         return null;
       const schedules = scope === "selling" ? account.schedules : [];
       if (schedules.length !== input.schedules.length || schedules.some((s, i) => s.key !== input.schedules[i]))
@@ -179,6 +183,7 @@ export function sanctionRepository(db: Db, session?: ClientSession) {
         if (result.matchedCount !== schedules.length) return null;
       }
       const decision = randomBytes(12).toString("hex");
+      const cancelled = schedules.map((s) => s.title);
       await decisions.insertOne(
         {
           _id: decision,
@@ -192,7 +197,7 @@ export function sanctionRepository(db: Db, session?: ClientSession) {
           end,
           role: account.role,
           participants: accounts.map((a) => a.id),
-          cancelled: schedules.map((s) => s.title),
+          cancelled,
         },
         { session },
       );
@@ -201,7 +206,7 @@ export function sanctionRepository(db: Db, session?: ClientSession) {
         { $set: { decision, revision: randomBytes(12).toString("hex"), end } },
         { session },
       );
-      return { target, scope, at, id: decision, listings };
+      return { target, scope, at, id: decision, listings, cancelled };
     },
   };
 }

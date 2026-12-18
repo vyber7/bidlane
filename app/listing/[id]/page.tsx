@@ -1,4 +1,4 @@
-import { getNativeRepositories } from "@/server/platform/native-repositories";
+import { currentRestrictions } from "@/server/queries/sanctions";
 import RestrictionNotice from "@/app/components/RestrictionNotice";
 import LocalTime from "@/app/components/LocalTime";
 import Description from "./components/Description";
@@ -56,8 +56,9 @@ const Listing = async (props: Params) => {
     seller,
     related,
   } = view;
-  const restrictions = viewer ? await getNativeRepositories().sanctions.current(viewer.id) : [];
+  const restrictions = viewer ? await currentRestrictions(viewer.id) : [];
   const selling = restrictions.find(item => item.scope === "selling");
+  const bidding = restrictions.find(item => item.scope === "bidding");
   const title = listingTitle(listing);
 
   return (
@@ -208,7 +209,7 @@ const Listing = async (props: Params) => {
               />
               <VehicleRecords records={listing.vehicleRecords} />
               <Bids
-                restriction={restrictions.find(item => item.scope === "bidding")}
+                restriction={bidding}
                 relisting={view.relisting}
                 sellerName={seller?.name}
                 emailVerified={Boolean(viewer?.emailVerified)}
@@ -228,7 +229,7 @@ const Listing = async (props: Params) => {
           </Link>
         </div>
       </div>
-      {sections.statusBar && <AuctionBar />}
+      {sections.statusBar && <AuctionBar restricted={!!bidding} />}
     </AuctionProvider>
   );
 };

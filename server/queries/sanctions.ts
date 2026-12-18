@@ -10,3 +10,7 @@ export async function getSanctions(page: number, report?: string) {
   const rows = await sanctions.history(access.user.id, (page - 1) * 20, 21);
   return { accounts, rows: rows.slice(0, 20), more: rows.length > 20 };
 }
+
+export function currentRestrictions(userId: string) {
+  return getNativeRepositories().sanctions.current(userId);
+}

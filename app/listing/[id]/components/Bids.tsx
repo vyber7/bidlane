@@ -123,10 +123,11 @@ const Bids: React.FC<BidsProps> = ({ restriction, sellerName, emailVerified = fa
         </div>
       )}
       {viewerId && listing.userId !== viewerId ? (
-        restriction && display.action === "place-bid" ? <RestrictionNotice restriction={restriction} /> : <BidForm
-          key={`${listing.id}:${viewerId ?? ""}`}
-          emailVerified={emailVerified}
-        />
+        restriction && display.group === "live" ? (
+          <RestrictionNotice restriction={restriction} />
+        ) : (
+          <BidForm key={`${listing.id}:${viewerId}`} emailVerified={emailVerified} />
+        )
       ) : !viewerId && display.action === "place-bid" ? (
         <>
           <hr />

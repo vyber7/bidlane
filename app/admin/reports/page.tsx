@@ -64,7 +64,7 @@ export default async function ReportQueue({ searchParams }: { searchParams: Prom
             </div>}
           </li>)}
         </ol>}
-        {resolved && <Link prefetch={false} className="mt-4 inline-block font-bold underline" href={`/admin/sanctions?report=${report.id}`}>Restrict Account</Link>}
+        {resolved && <Link prefetch={false} className="mt-4 inline-block font-bold underline" href={`/admin/sanctions?report=${report.id}`}>Restrict account</Link>}
         {!resolved && <ReportActions key={report.history.length} id={report.id} revision={report.history.length}
           vehicle={report.vehicle} canDeclare={!report.handoffFailed} />}
       </li>)}

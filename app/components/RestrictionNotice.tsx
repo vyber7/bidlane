@@ -42,7 +42,7 @@ export default function RestrictionNotice({ restriction }: { restriction: Restri
       <p>
         Reference {id} ·{" "}
         <Link className="font-bold underline" href={`/contact#decision-${id}`}>
-          Request Review
+          Request review
         </Link>
       </p>
     </section>

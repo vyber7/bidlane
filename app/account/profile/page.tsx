@@ -1,4 +1,4 @@
-import { getNativeRepositories } from "@/server/platform/native-repositories";
+import { currentRestrictions } from "@/server/queries/sanctions";
 import RestrictionNotice from "@/app/components/RestrictionNotice";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -10,7 +10,7 @@ const Profile = async () => {
   const currentUser = await getAccountUser();
   if (!currentUser) return null;
 
-  const restrictions = await getNativeRepositories().sanctions.current(currentUser.id);
+  const restrictions = await currentRestrictions(currentUser.id);
   return (
     <div className="space-y-5">
       <section id="restrictions" className="scroll-mt-24">

@@ -17,7 +17,7 @@ export default async function Sanctions({
   const data = await getSanctions(page, report);
   if (!data) notFound();
   return (
-    <main className="mx-auto max-w-4xl space-y-5 break-words px-4 pb-12 pt-24 text-sm text-slate-950">
+    <div className="mx-auto max-w-4xl space-y-5 break-words px-4 pb-12 pt-24 text-sm text-slate-950">
       <Link href="/admin" className="font-bold underline">
         ← Administration
       </Link>
@@ -79,9 +79,9 @@ export default async function Sanctions({
         );
       })}
       <nav className="flex gap-5 underline">
-        {page > 1 && <Link href={`?page=${page - 1}`}>Previous Page</Link>}
-        {data.more && <Link href={`?page=${page + 1}`}>Next Page</Link>}
+        {page > 1 && <Link href={`?page=${page - 1}`}>Previous page</Link>}
+        {data.more && <Link href={`?page=${page + 1}`}>Next page</Link>}
       </nav>
-    </main>
+    </div>
   );
 }

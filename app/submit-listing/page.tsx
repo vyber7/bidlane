@@ -1,3 +1,4 @@
+import { currentRestrictions } from "@/server/queries/sanctions";
 import RestrictionNotice from "@/app/components/RestrictionNotice";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
 import { serializeDraft } from "@/server/listing/listing-submission";
@@ -22,7 +23,7 @@ async function SubmitVehicle({ searchParams }: { searchParams: Promise<{ draft?:
   const [soldAuctions, currentUser] = await Promise.all([getSoldAuctions(), getCurrentUser()]);
 
   if (!currentUser) redirect("/signin");
-  const restriction = (await getNativeRepositories().sanctions.current(currentUser.id)).find(item => item.scope === "selling");
+  const restriction = (await currentRestrictions(currentUser.id)).find(item => item.scope === "selling");
   const { draft: draftId, mediaSkipped } = await searchParams;
   let initialDraft;
   let relistedFromId;

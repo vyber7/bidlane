@@ -9,10 +9,10 @@ export async function decideSanction(admin: string, request: SanctionAction) {
   const input = parsed.data;
   const result = await runCommandTransaction(
     async (tx) => {
-      if ((await tx.users.byId(admin))?.role !== "ADMIN") return { ok: false, reason: "not-admin" } as const;
+      if (!(await tx.users.guardAdministrator(admin))) return { ok: false, reason: "not-admin" } as const;
       const change = await tx.sanctions.act(admin, input);
       if (!change) return { ok: false, reason: "stale" } as const;
-      const { target, scope, at, id, listings } = change;
+      const { target, scope, at, id, listings, cancelled } = change;
       const users = await saveNotifications(tx, [
         {
           kind: "report",
@@ -20,7 +20,9 @@ export async function decideSanction(admin: string, request: SanctionAction) {
           eventKey: `sanction:${id}:${input.action}`,
           createdAt: at,
           title: input.action === "lift" ? "Account restriction lifted" : "Account restriction applied",
-          message: `Your ${scope} permissions changed. See your profile for current restrictions.`,
+          message: cancelled.length
+            ? `Scheduled starts cancelled for ${cancelled.join(", ")}. Choose new times when you can sell again.`
+            : `Your ${scope} permissions changed. See your profile for current restrictions.`,
           tone: "neutral",
           href: "/account/profile#restrictions",
           actionLabel: "View Restrictions",

@@ -100,6 +100,6 @@ it("shows the participant their restriction and a private contact reference", as
   mocks.restrictions.mockResolvedValue([{ id: "abc", scope: "selling", end: null, message: "Contact support first", cancelled: ["Porsche"] }]);
   render(await Profile());
   expect(screen.getByText("Contact support first")).toBeTruthy();
-  expect(screen.getByRole("link", {name:"Request Review"}).getAttribute("href")).toBe("/contact#decision-abc");
+  expect(screen.getByRole("link", {name:"Request review"}).getAttribute("href")).toBe("/contact#decision-abc");
   expect(screen.getByText(/Porsche/)).toBeTruthy();
 });
