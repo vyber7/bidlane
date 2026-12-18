@@ -10,20 +10,20 @@ const vehicle = /2021 Porsche Cayman/i;
 
 async function startRegistration(page: Page, phone: string) {
   await page.getByRole("link", { name: "Register to Bid" }).click();
-  await page.getByLabel("Full legal name").fill("Private Buyer");
-  await page.getByLabel("Mobile number").fill(phone);
+  await page.getByRole("textbox", { name: "Full legal name" }).fill("Private Buyer");
+  await page.getByRole("textbox", { name: "Mobile number" }).fill(phone);
   await page.getByRole("button", { name: "Save Details" }).click();
-  await expect(page.getByText(phone, { exact: false })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Register to Bid" }).getByText(phone, { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "Send Code" }).click();
-  await expect(page.getByLabel("SMS code")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "SMS code" })).toBeVisible();
   await page.goto("/account/profile");
   await expect(page.getByRole("region", { name: "Register to Bid" }).getByText("••• " + phone.slice(-4))).toBeVisible();
 }
 
 async function finishRegistration(page: Page, listing: string) {
-  await page.getByLabel("SMS code").fill("123456");
+  await page.getByRole("textbox", { name: "SMS code" }).fill("123456");
   await page.getByRole("button", { name: "Verify Phone" }).click();
-  await page.getByLabel("I accept the bidding agreement").check();
+  await page.getByRole("checkbox", { name: "I accept the bidding agreement" }).check();
   await page.getByRole("button", { name: "Complete Registration" }).click();
   await page.getByRole("link", { name: "Return to Listing" }).click();
   await expect(page).toHaveURL(listing + "#bids");
