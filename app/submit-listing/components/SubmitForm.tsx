@@ -23,6 +23,7 @@ import { initialListingDetails, type DraftPayload, type ListingDraftDTO } from "
 import VehicleHistory from "@/app/components/VehicleHistory";
 import useListingMedia from "@/app/hooks/useListingMedia";
 import UndoNotice from "@/app/components/UndoNotice";
+import type { ContactStep } from "@/domain/account/marketplace-registration";
 
 const arrow = (glyph: "←" | "→") => <span aria-hidden="true">{glyph}</span>;
 
@@ -30,17 +31,25 @@ const arrow = (glyph: "←" | "→") => <span aria-hidden="true">{glyph}</span>;
 const inputFields = vehicleFields.filter((field) => field.input === "text" || field.input === "number");
 const description = vehicleField("description");
 
+type SellerStep = ContactStep | "seller-agreement";
+const allSellerSteps: readonly SellerStep[] = ["legal-name", "phone", "seller-agreement"];
+const stepGuidance: Record<SellerStep, string> = {
+  "legal-name": "provide your full legal name privately",
+  phone: "confirm your mobile number by SMS",
+  "seller-agreement": "accept the seller agreement",
+};
 const focusRing = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950";
 const primary = `rounded-lg bg-slate-900 px-5 py-3 text-sm font-semibold text-white hover:bg-slate-700 ${focusRing} disabled:cursor-not-allowed disabled:opacity-50`;
 const secondary = `rounded-lg border border-slate-300 px-4 py-3 text-sm font-semibold hover:bg-slate-50 ${focusRing} disabled:opacity-50`;
 
-export default function SubmitForm({ initialDraft, emailVerified = false, contact, registrationRequired = true, restricted = false, mediaSkipped = false }: {
+export default function SubmitForm({ initialDraft, emailVerified = false, missingSteps = allSellerSteps, registrationRequired = true, restricted = false, mediaSkipped = false }: {
   restricted?: boolean;
   mediaSkipped?: boolean;
   initialDraft?: ListingDraftDTO;
   emailVerified?: boolean;
   registrationRequired?: boolean;
-  contact?: { hasLegalName: boolean; phoneVerified: boolean; sellerAccepted: boolean };
+  /** The steps the seller's registration still needs. */
+  missingSteps?: readonly SellerStep[];
 }) {
   const [step, setStep] = useState(initialDraft?.payload.step === 3 && !initialDraft.payload.images.length ? 2 : initialDraft?.payload.step ?? 0);
   const media = useListingMedia({ photos: initialDraft?.payload.images ?? [], records: initialDraft?.payload.vehicleRecords ?? [], coverMode: "first" });
@@ -84,9 +93,7 @@ export default function SubmitForm({ initialDraft, emailVerified = false, contac
 
   const remaining = [
     ...(!emailVerified ? ["verify your email"] : []),
-    ...(!contact?.hasLegalName ? ["provide your full legal name privately"] : []),
-    ...(!contact?.phoneVerified ? ["confirm your mobile number by SMS"] : []),
-    ...(!contact?.sellerAccepted ? ["accept the seller agreement"] : []),
+    ...missingSteps.map((step) => stepGuidance[step]),
   ];
   const blocked = restricted || !emailVerified || (registrationRequired && remaining.length > 0);
 

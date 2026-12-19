@@ -1,39 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FiCheck } from "react-icons/fi";
 import { api, getApiErrorMessage } from "@/app/hooks/api-client";
-import { agreements, type RegistrationProgress } from "@/domain/account/marketplace-registration";
+import { agreements, contactSteps, type ContactStep, type RegistrationProgress } from "@/domain/account/marketplace-registration";
 import type { RegistrationRequest } from "@/domain/schemas/marketplace-registration";
+import { isListingId } from "@/domain/schemas/common";
+import { useSavedReturn } from "./useSavedReturn";
 
 const primary = "rounded-lg bg-slate-950 px-4 py-3 font-bold text-white hover:bg-slate-800 disabled:opacity-50 focus-visible:outline-offset-4";
 const secondary = "py-2 font-semibold underline underline-offset-4 disabled:opacity-50";
+const stepLabels: Record<ContactStep, string> = { "legal-name": "Legal name", phone: "Phone" };
 const field = "mt-1 block w-full rounded-lg border-slate-300 px-3 py-2 text-base font-normal focus:border-amber-500 focus:ring-amber-500";
-
-function subscribeToStorage(refresh: () => void) {
-  window.addEventListener("storage", refresh);
-  return () => window.removeEventListener("storage", refresh);
-}
-
-// Email verification can return to Profile in another tab without the query.
-// Store only a Listing ID and never navigate to an arbitrary saved URL.
-function useListingReturn(userId: string, listingId?: string) {
-  const key = "bidder-registration:" + userId;
-  useEffect(() => {
-    if (!listingId) return;
-    try { localStorage.setItem(key, listingId); } catch { /* The query still works without storage. */ }
-  }, [key, listingId]);
-  const saved = useSyncExternalStore(subscribeToStorage, () => {
-    try { return localStorage.getItem(key); } catch { return null; }
-  }, () => null);
-  const id = listingId ?? saved;
-  return {
-    href: id && /^[a-f0-9]{24}$/i.test(id) ? `/listing/${id}#bids` : null,
-    clear() {
-      try { if (localStorage.getItem(key) === id) localStorage.removeItem(key); } catch { /* Storage disabled. */ }
-    },
-  };
-}
 
 export default function AccountRegistration({ emailVerified, initial, listingId, userId }: {
   userId: string;
@@ -41,7 +19,8 @@ export default function AccountRegistration({ emailVerified, initial, listingId,
   initial: RegistrationProgress;
   listingId?: string;
 }) {
-  const origin = useListingReturn(userId, listingId);
+  // Remember only the Listing a buyer came from, never a destination URL.
+  const origin = useSavedReturn("bidder-registration:" + userId, listingId, isListingId);
   const [progress, setProgress] = useState(initial);
   const [editing, setEditing] = useState(!initial.revision);
   const [busy, setBusy] = useState(false);
@@ -56,9 +35,7 @@ export default function AccountRegistration({ emailVerified, initial, listingId,
   }, [error]);
   const { destination, revision, verified, accepted, challenge, legalName } = progress;
   const masked = !!challenge || verified;
-  const steps = [
-    ["Email", emailVerified], ["Legal name", !!legalName.trim()], ["Phone", verified],
-  ] as const;
+  const steps = [["Email", emailVerified] as const, ...contactSteps(progress).map(([step, done]) => [stepLabels[step], done] as const)];
   const contactComplete = steps.every(([, done]) => done);
   const bidderComplete = contactComplete && accepted.bidder;
   const sellerComplete = contactComplete && accepted.seller;
@@ -173,8 +150,8 @@ export default function AccountRegistration({ emailVerified, initial, listingId,
           </form>
         ) : null}
         {accepted.bidder && <p className="font-semibold text-emerald-800">Bidding agreement accepted · Version {agreements.bidder.version}</p>}
-        {bidderComplete && origin.href && (
-          <a className="inline-block rounded-lg bg-amber-400 px-5 py-3 font-bold hover:bg-amber-300" href={origin.href} onClick={origin.clear}>Return to Listing</a>
+        {bidderComplete && origin.target && (
+          <a className="inline-block rounded-lg bg-amber-400 px-5 py-3 font-bold hover:bg-amber-300" href={`/listing/${origin.target}#bids`} onClick={origin.clear}>Return to Listing</a>
         )}
       </section>
       <section id="register-to-sell" aria-labelledby="seller-heading" className="scroll-mt-24 space-y-4 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">

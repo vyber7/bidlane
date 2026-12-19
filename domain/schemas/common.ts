@@ -13,6 +13,11 @@ export function writeKeySchema({ missing, malformed }: { missing: string; malfor
 export const listingIdSchema = z.string({ error: "Invalid listing ID" })
   .regex(/^[a-f\d]{24}$/i, "Invalid listing ID");
 
+/** Whether an untrusted value, such as a query parameter, is a Listing or Draft ID. */
+export function isListingId(value: unknown): value is string {
+  return listingIdSchema.safeParse(value).success;
+}
+
 export function safeIntegerSchema(field: string, options: { allowZero?: boolean } = {}) {
   const minimum = options.allowZero ? 0 : 1;
   // Limit coercion to nonblank strings and numbers. Number(null), Number(false),

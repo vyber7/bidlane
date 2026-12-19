@@ -1,5 +1,6 @@
 import { currentRestrictions } from "@/server/queries/sanctions";
 import { marketplaceRegistrationProgress } from "@/server/queries/marketplace-registration";
+import { missingSteps } from "@/domain/account/marketplace-registration";
 import RestrictionNotice from "@/app/components/RestrictionNotice";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
 import { sellerRegistrationRequired, serializeDraft } from "@/server/listing/listing-submission";
@@ -55,7 +56,7 @@ async function SubmitVehicle({ searchParams }: { searchParams: Promise<{ draft?:
           mediaSkipped={!!relistedFromId && mediaSkipped === "1"}
           emailVerified={Boolean(currentUser.emailVerified)}
           registrationRequired={sellerRegistrationRequired()}
-          contact={{ hasLegalName: !!progress.legalName.trim(), phoneVerified: progress.verified, sellerAccepted: progress.accepted.seller }} />
+          missingSteps={missingSteps(progress, "seller")} />
       </div>
       <AuctionSidebar variant="sold" auctions={soldAuctions} />
     </div>

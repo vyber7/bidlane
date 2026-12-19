@@ -1,4 +1,4 @@
-import { acceptedAgreement, agreements, smsCooldownSeconds, type RegistrationProgress } from "@/domain/account/marketplace-registration";
+import { acceptedAgreement, agreements, phoneVerified, smsCooldownSeconds, type RegistrationProgress } from "@/domain/account/marketplace-registration";
 import { acceptedRole, type RegistrationRequest } from "@/domain/schemas/marketplace-registration";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
 
@@ -14,7 +14,7 @@ export function registrationProgress(record: Registration | null): RegistrationP
     destination: record?.phone && (record.challenge || record.phoneVerifiedAt)
       ? "••• " + record.phone.slice(-4)
       : record?.phone ?? "",
-    verified: !!(record?.phone?.trim() && record.phoneVerifiedAt),
+    verified: phoneVerified(record),
     accepted: { bidder: acceptedAgreement(record, "bidder"), seller: acceptedAgreement(record, "seller") },
     challenge: record?.providerId ? record.challenge ?? null : null,
   };

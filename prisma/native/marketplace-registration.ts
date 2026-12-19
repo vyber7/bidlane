@@ -74,6 +74,7 @@ export function marketplaceRegistrationRepository(db: Db, session?: ClientSessio
     /** Accepts the role's current agreement, keeping the original time when repeated. */
     async accept(userId: string, role: RegistrationRole) {
       const { version, versionField, acceptedField } = agreements[role];
+      // The verified-contact rule from the domain module, as a query, so acceptance is atomic.
       const contact = { _id: userId, legalName: /\S/, phone: /\S/, phoneVerifiedAt: { $type: "date" as const } };
       const updated = await records.findOneAndUpdate(
         { ...contact, $or: [{ [versionField]: { $ne: version } }, { [acceptedField]: null }] },

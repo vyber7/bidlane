@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { listingIdSchema, safeIntegerSchema } from "./common";
+import { isListingId, listingIdSchema, safeIntegerSchema } from "./common";
 
 describe("Listing ids", () => {
   it("accepts a case-insensitive MongoDB ObjectId", () => {
@@ -8,6 +8,13 @@ describe("Listing ids", () => {
 
   it.each([undefined, null, "", "abc", "g".repeat(24), "a".repeat(23)])("rejects an invalid Listing id: %s", (value) => {
     expect(listingIdSchema.safeParse(value).error?.issues[0].message).toBe("Invalid listing ID");
+    expect(isListingId(value)).toBe(false);
+  });
+
+  it("checks an untrusted value, such as a query parameter, with the same rule", () => {
+    expect(isListingId("ABCDEF0123456789abcdef01")).toBe(true);
+    expect(isListingId(["abcdef0123456789abcdef01"])).toBe(false);
+    expect(isListingId("//other.test")).toBe(false);
   });
 });
 

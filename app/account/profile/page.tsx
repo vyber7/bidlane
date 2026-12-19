@@ -8,6 +8,7 @@ import Link from "next/link";
 import EmailVerification from "@/app/account/components/EmailVerification";
 import ProfileEditor from "@/app/account/components/ProfileEditor";
 import { getAccountUser } from "@/server/queries/current-user";
+import { isListingId } from "@/domain/schemas/common";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
 
 const Profile = async ({ searchParams }: { searchParams: Promise<{
@@ -21,7 +22,7 @@ const Profile = async ({ searchParams }: { searchParams: Promise<{
   const [restrictions, registration, drafts, { listing, draft, mediaSkipped }] = await Promise.all([
     currentRestrictions(currentUser.id), marketplaceRegistrationProgress(currentUser.id), getNativeRepositories().drafts.list(currentUser.id), searchParams,
   ]);
-  const listingId = typeof listing === "string" && /^[a-f0-9]{24}$/i.test(listing) ? listing : undefined;
+  const listingId = isListingId(listing) ? listing : undefined;
   return (
     <div className="space-y-5">
       <section id="restrictions" className="scroll-mt-24">
