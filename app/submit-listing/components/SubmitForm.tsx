@@ -131,7 +131,7 @@ export default function SubmitForm({ initialDraft, emailVerified = false, contac
           </div>
         )}
         {draft.message && <p role="alert" className="mt-3 text-sm text-rose-700">{draft.message}</p>}
-        {draft.accountRefused && !remaining.length && (
+        {draft.registrationRefused && !remaining.length && (
           <button type="button" disabled={saveDisabled} {...waitForUpload} onClick={() => void saveDraft("registration")} className={secondary}>Review Profile</button>
         )}
         {draft.status === "conflict" && <button type="button" onClick={() => window.location.reload()} className="mt-2 text-sm font-bold underline">Reload Saved Draft</button>}

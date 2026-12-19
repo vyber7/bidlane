@@ -154,6 +154,6 @@ export default function useListingDraft(payload: DraftPayload, initialDraft: Lis
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty, status]);
 
-  const accountRefused = submission.state.status === "rejected" && submission.state.code === 403;
-  return { save, submit, submissionUncertain, accountRefused, status, message, dirty, saving: status === "saving" };
+  const registrationRefused = submission.state.status === "rejected" && submission.state.reason === "registration-required";
+  return { save, submit, submissionUncertain, registrationRefused, status, message, dirty, saving: status === "saving" };
 }

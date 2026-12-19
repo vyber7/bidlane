@@ -33,6 +33,7 @@ export const scheduledJobSecretRequired: RefusalHttp = [401, "Unauthorized"];
 /** A command's result: success, or a refusal naming its reason. */
 export type Outcome = { ok: true } | { ok: false; reason: string };
 type Refusal<O> = Extract<O, { ok: false }>;
+type RefusalReason<O> = Refusal<O> extends { reason: infer R extends string } ? R : never;
 type Success<O> = Extract<O, { ok: true }>;
 
 /**
@@ -42,7 +43,7 @@ type Success<O> = Extract<O, { ok: true }>;
  * fails type-checking until the route decides how to answer it.
  */
 export type RefusalTable<O> = {
-  [K in Refusal<O> extends { reason: infer R extends string } ? R : never]:
+  [K in RefusalReason<O>]:
     | RefusalHttp
     | ((refusal: Refusal<O> & { reason: K }) => RefusalHttp);
 };
@@ -90,6 +91,11 @@ export interface RouteConfig<
   run: (request: RouteRequest<P, Parsed<ParamsSchema>, BodyOf<B>, Parsed<QuerySchema>, Parsed<HeadersSchema>>) => Promise<O>;
   /** Answers every refusal reason the command can report. */
   refusals: RefusalTable<O>;
+  /**
+   * Refusal reasons the client acts on, beyond showing the message. Their
+   * responses carry the reason as `code`; every other refusal sends only its message.
+   */
+  codes?: readonly RefusalReason<O>[];
   /** Builds the success response. */
   respond: (success: Success<O>, request: RouteRequest<P, Parsed<ParamsSchema>, BodyOf<B>, Parsed<QuerySchema>, Parsed<HeadersSchema>>) => Response;
   /** Logged with the error, then answered with the message and a 500. */
@@ -110,8 +116,8 @@ export interface RouteConfig<
 export type RouteContext = { params: Promise<Record<string, string | string[] | undefined>> };
 
 /** Answers with the shared JSON error payload. Only routes that speak another party's protocol call this themselves. */
-export function refusalResponse([status, message, headers]: RefusalHttp): Response {
-  return Response.json({ error: message } satisfies ApiErrorPayload, { status, headers });
+export function refusalResponse([status, message, headers]: RefusalHttp, code?: string): Response {
+  return Response.json((code ? { error: message, code } : { error: message }) satisfies ApiErrorPayload, { status, headers });
 }
 
 class InvalidInput {
@@ -149,6 +155,7 @@ export function route<
 >(config: RouteConfig<P, ParamsSchema, B, QuerySchema, HeadersSchema, O>) {
   type Accepted = RouteRequest<P, Parsed<ParamsSchema>, BodyOf<B>, Parsed<QuerySchema>, Parsed<HeadersSchema>>;
   const refusals = config.refusals as Record<string, RefusalHttp | ((refusal: Refusal<O>) => RefusalHttp)>;
+  const codes = new Set<string>(config.codes);
 
   return async function handler(request: Request, context?: RouteContext): Promise<Response> {
     const accepted: Partial<Accepted> = { request };
@@ -169,7 +176,8 @@ export function route<
       const outcome = await config.run(accepted as Accepted);
       if (outcome.ok) return config.respond(outcome as Success<O>, accepted as Accepted);
       const answer = refusals[outcome.reason];
-      return refusalResponse(typeof answer === "function" ? answer(outcome as Refusal<O>) : answer);
+      const http = typeof answer === "function" ? answer(outcome as Refusal<O>) : answer;
+      return refusalResponse(http, codes.has(outcome.reason) ? outcome.reason : undefined);
     } catch (error) {
       if (error instanceof InvalidInput) return refusalResponse([400, error.message]);
       const { event, message, private: withoutDetails, context: logContext } = config.failure;

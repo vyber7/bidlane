@@ -11,6 +11,8 @@ export const POST = route({
   signIn: "user",
   body: { schema: submitDraftSchema },
   run: ({ user, body }) => submitDraft(user, body.draftId, body.revision),
+  // The editor offers a way back to Profile for incomplete registration alone.
+  codes: ["registration-required"],
   refusals: {
     "registration-required": [403, "Complete seller registration in Account → Profile before submitting a listing."],
     restricted: [403, "Selling is restricted. See your profile for details."],

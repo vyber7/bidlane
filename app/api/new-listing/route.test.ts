@@ -47,13 +47,14 @@ describe("Submission endpoint", () => {
     [{ reason: "not-found" }, 404, "Draft not found."],
     [{ reason: "stale" }, 409, "This draft changed in another tab or device. Reload to see the latest saved version before editing again."],
     [{ reason: "unverified" }, 403, "Verify your email in Account → Profile to continue."],
-    [{ reason: "registration-required" }, 403, "Complete seller registration in Account → Profile before submitting a listing."],
+    [{ reason: "registration-required" }, 403, "Complete seller registration in Account → Profile before submitting a listing.", "registration-required"],
     [{ reason: "restricted" }, 403, "Selling is restricted. See your profile for details."],
     [{ reason: "incomplete", message: "Add at least one photo." }, 400, "Add at least one photo."],
     [{ reason: "busy" }, 503, "The listing changed while submitting. Retry with the same draft."],
-  ])("answers Submission's %j refusal with %i", async (refusal, status, error) => {
+  ])("answers Submission's %j refusal with %i", async (refusal, status, error, code?: string) => {
     mocks.submit.mockResolvedValueOnce({ ok: false, ...refusal });
     const response = await POST(request({ draftId, revision: 3 }));
-    expect(response.status).toBe(status); expect(await response.json()).toEqual({ error });
+    // Only incomplete registration carries a code: the editor offers Profile for it alone.
+    expect(response.status).toBe(status); expect(await response.json()).toStrictEqual(code ? { error, code } : { error });
   });
 });

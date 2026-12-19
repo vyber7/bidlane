@@ -227,13 +227,22 @@ describe("draft resume and exit", () => {
 
   it("offers a way back to Profile when a stale preview is refused", async () => {
     const error = "Complete seller registration in Account → Profile before submitting a listing.";
-    mocks.post.mockRejectedValueOnce(new ApiRequestError("Request failed", { status: 403, data: { error } }));
+    mocks.post.mockRejectedValueOnce(new ApiRequestError("Request failed", { status: 403, data: { error, code: "registration-required" } }));
     render(<SubmitForm emailVerified contact={registered} initialDraft={reviewedDraft} />);
     await next("Submit Listing");
     expect(screen.getByRole("alert").textContent).toBe(error);
     expect(screen.queryByRole("button", { name: "Retry Submission" })).toBeNull();
     await next("Review Profile");
     expect(mocks.push).toHaveBeenCalledWith(`/account/profile?draft=${reviewedDraft.id}#register-to-sell`);
+  });
+
+  it("keeps a selling restriction distinct from pending registration steps", async () => {
+    const error = "Selling is restricted. See your profile for details.";
+    mocks.post.mockRejectedValueOnce(new ApiRequestError("Request failed", { status: 403, data: { error } }));
+    render(<SubmitForm emailVerified contact={registered} initialDraft={reviewedDraft} />);
+    await next("Submit Listing");
+    expect(screen.getByRole("alert").textContent).toBe(error);
+    expect(screen.queryByRole("button", { name: "Review Profile" })).toBeNull();
   });
 
   it("offers registration during rollout while still requiring verified email", async () => {
