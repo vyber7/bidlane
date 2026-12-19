@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { FiCheck } from "react-icons/fi";
 import { api, getApiErrorMessage } from "@/app/hooks/api-client";
-import { biddingAgreementVersion, type RegistrationProgress } from "@/domain/auction/bidder-registration";
+import { biddingAgreementVersion, sellerAgreementVersion, type RegistrationProgress } from "@/domain/auction/bidder-registration";
 import type { RegistrationRequest } from "@/domain/schemas/bidder-registration";
 
 const primary = "rounded-lg bg-slate-950 px-4 py-3 font-bold text-white hover:bg-slate-800 disabled:opacity-50 focus-visible:outline-offset-4";
@@ -48,13 +48,20 @@ export default function AccountRegistration({ emailVerified, initial, listingId,
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
-  const { destination, revision, verified, accepted, challenge, legalName } = progress;
+  const sellerHeading = useRef<HTMLHeadingElement>(null);
+  const bidderHeading = useRef<HTMLHeadingElement>(null);
+  const alert = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) alert.current?.focus();
+  }, [error]);
+  const { destination, revision, verified, accepted, sellerAccepted, challenge, legalName } = progress;
   const masked = !!challenge || verified;
   const steps = [
     ["Email", emailVerified], ["Legal name", !!legalName.trim()], ["Phone", verified],
   ] as const;
   const contactComplete = steps.every(([, done]) => done);
-  const complete = contactComplete && accepted;
+  const bidderComplete = contactComplete && accepted;
+  const sellerComplete = contactComplete && sellerAccepted;
 
   async function update(request: RegistrationRequest) {
     if (busy) return;
@@ -68,8 +75,10 @@ export default function AccountRegistration({ emailVerified, initial, listingId,
       setMessage({
         details: "Details saved.", send: "Code sent. You can request another in one minute.",
         check: "Phone verified for buying and selling.", accept: "Bidder registration complete.",
+        "accept-seller": "Seller registration complete.",
       }[request.action]);
-      heading.current?.focus();
+      const target = request.action === "accept-seller" ? sellerHeading : request.action === "accept" ? bidderHeading : heading;
+      target.current?.focus();
     } catch (cause) {
       setError(getApiErrorMessage(cause, "Refresh this page to check your progress before trying again."));
     } finally {
@@ -81,7 +90,7 @@ export default function AccountRegistration({ emailVerified, initial, listingId,
     <div id="register-to-bid" className="scroll-mt-24 space-y-5 text-sm text-slate-950">
       <section aria-labelledby="registration-heading" className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
         <div>
-          <h2 id="registration-heading" ref={heading} tabIndex={-1} className="text-lg font-bold focus:outline-none">
+          <h2 id="registration-heading" ref={heading} tabIndex={-1} className="scroll-mt-24 text-lg font-bold focus:outline-none">
             Private Contact Details
           </h2>
           <p className="mt-1 leading-6 text-slate-600">Use the same details for buying and selling. We check access to your email and phone. Your name is self-reported. These checks do not establish identity or vehicle ownership.</p>
@@ -145,16 +154,16 @@ export default function AccountRegistration({ emailVerified, initial, listingId,
         )}
       </section>
       <section aria-labelledby="bidder-heading" className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
-        <h2 id="bidder-heading" className="text-lg font-bold">{complete ? "Bidder Registration Complete" : "Register to Bid"}</h2>
+        <h2 id="bidder-heading" ref={bidderHeading} tabIndex={-1} className="scroll-mt-24 text-lg font-bold focus:outline-none">{bidderComplete ? "Bidder Registration Complete" : "Register to Bid"}</h2>
         <p className="leading-6 text-slate-600">Register once for all auctions. No card or fee required. We do not check available funds.</p>
         {!contactComplete ? (
-          <p>Complete your private contact details above before bidding.</p>
+          <p>Complete your <a className={secondary} href="#registration-heading">private contact details</a> before bidding.</p>
         ) : !accepted && !editing ? (
           <form method="post" className="space-y-3 rounded-lg bg-slate-50 p-4" onSubmit={event => {
             event.preventDefault();
             void update({ action: "accept", version: biddingAgreementVersion });
           }}>
-            <h3 className="font-bold">Bidding Agreement</h3>
+            <h3 className="font-bold">Bidding Agreement · Version {biddingAgreementVersion}</h3>
             <p className="leading-6">I will review each listing before bidding. I understand that I cannot cancel an accepted bid myself. If I win and any reserve is met, I commit to buying the vehicle for my bid amount and arranging payment, paperwork and pickup directly with the seller.</p>
             <label className="flex items-center gap-2 font-semibold">
               <input type="checkbox" required className="rounded text-slate-950 focus:ring-amber-500" />
@@ -163,12 +172,43 @@ export default function AccountRegistration({ emailVerified, initial, listingId,
             <button className={primary} disabled={busy}>Complete Registration</button>
           </form>
         ) : null}
-        {complete && origin.href && (
+        {accepted && <p className="font-semibold text-emerald-800">Bidding agreement accepted · Version {biddingAgreementVersion}</p>}
+        {bidderComplete && origin.href && (
           <a className="inline-block rounded-lg bg-amber-400 px-5 py-3 font-bold hover:bg-amber-300" href={origin.href} onClick={origin.clear}>Return to Listing</a>
         )}
       </section>
+      <section id="register-to-sell" aria-labelledby="seller-heading" className="scroll-mt-24 space-y-4 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+        <h2 id="seller-heading" ref={sellerHeading} tabIndex={-1} className="scroll-mt-24 text-lg font-bold focus:outline-none">
+          {sellerComplete ? "Seller Registration Complete" : "Register to Sell"}
+        </h2>
+        <p className="leading-6 text-slate-600">Register once for all your vehicles. You can save a private draft first. You decide when to submit each listing for review.</p>
+        {!contactComplete && <p>Complete your <a className={secondary} href="#registration-heading">private contact details</a> before selling.</p>}
+        {sellerAccepted ? (
+          <p className="font-semibold text-emerald-800">Seller agreement accepted · Version {sellerAgreementVersion}</p>
+        ) : (
+          <form method="post" className="space-y-3 rounded-lg bg-slate-50 p-4" onSubmit={event => {
+            event.preventDefault();
+            void update({ action: "accept-seller", version: sellerAgreementVersion });
+          }}>
+            <h3 className="font-bold">Seller Agreement · Version {sellerAgreementVersion}</h3>
+            <ul className="list-disc space-y-2 pl-5 leading-6">
+              <li>I have legal authority to sell each vehicle I list. I will describe it accurately and use recent photos I have the right to share.</li>
+              <li>I will disclose known defects, title or lien issues, accident history, modifications and other material facts.</li>
+              <li>I will keep the vehicle available during the auction, cooperate with questions and inspection requests, and never manipulate bidding.</li>
+              <li>If the highest bid meets the reserve or there is no reserve, I will complete the sale with the winning bidder on the listed terms, subject to applicable law.</li>
+            </ul>
+            {contactComplete && !editing && <>
+              <label className="flex items-center gap-2 font-semibold">
+                <input type="checkbox" required className="rounded text-slate-950 focus:ring-amber-500" />
+                I accept the seller agreement
+              </label>
+              <button className={primary} disabled={busy}>Complete Seller Registration</button>
+            </>}
+          </form>
+        )}
+      </section>
       <p role="status" className={busy || message ? "font-medium text-emerald-800" : "sr-only"}>{busy ? "Please wait…" : message}</p>
-      {error && <div role="alert" className="font-medium text-rose-700">
+      {error && <div role="alert" ref={alert} tabIndex={-1} className="scroll-mt-24 font-medium text-rose-700">
         {error} <button type="button" className={secondary} onClick={() => window.location.reload()}>Refresh Progress</button>
       </div>}
     </div>

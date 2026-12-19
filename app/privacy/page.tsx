@@ -33,15 +33,21 @@ const sections: LegalSection[] = [
           messages to us, comments, bids, watchlist choices, and vehicle listing
           details such as photos, description, mileage, and location.
         </p>
-        <h3>Bidder Registration</h3>
+        <h3>Bidder and Seller Registration</h3>
         <p>
-          To register for bidding, you provide a private full legal name and
-          mobile number. We send your number and the code you enter to Twilio
-          Verify to deliver and check your text message. We keep verification
-          details, including the verification time, and the version and time of
-          your bidding agreement acceptance. We use this information to determine
-          bidding eligibility and limit abuse. We do not store SMS codes or show
-          these registration details publicly or to the other party in a sale.
+          Buying and selling share one private record of your self-reported full
+          legal name and mobile number. We use your account’s email verification
+          for both. We send your number and the code you enter to Twilio Verify
+          to deliver and check your text message. We keep verification details
+          and times, but never store SMS codes. These checks confirm access to
+          your email and phone. They cannot establish identity or vehicle ownership.
+        </p>
+        <p>
+          We record the version and time of each bidding or seller agreement you
+          accept separately. We use registration information to determine eligibility
+          to bid or submit a listing and to limit abuse. We keep your legal name,
+          phone number and agreement records out of public profiles, listings,
+          analytics and the contact details shared after a sale.
         </p>
         <h3>Information Collected Automatically</h3>
         <p>

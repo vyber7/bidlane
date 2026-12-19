@@ -634,6 +634,14 @@ Choose **Register to Bid** on an Upcoming or Open Listing or in **Account → Pr
 
 The authenticated `POST /api/account/bidder-registration` handles private details, SMS sends and checks, and agreement acceptance. Twilio Verify checks phone access. The name is self-reported and no identity or funds check takes place. The registration stays out of public and Handoff data. A registered buyer can bid during an SMS outage. See [abuse controls](docs/abuse-controls.md) for limits.
 
+## Seller registration
+
+Choose **Account → Profile → Register to Sell** before starting a Draft or while preparing one. Verify your email, save your private full legal name and international mobile number, check the destination, then request and enter the SMS code. Existing bidders can go straight to the seller agreement. A seller can later accept the bidding agreement without another text. Resume either registration in Profile.
+
+The seller agreement covers authority to sell, accurate descriptions and disclosures, availability, fair bidding and completion of the sale when the winning bid meets any Reserve. The seller reports their own name, authority and vehicle details. Contact checks cannot establish identity or ownership. Registration alone never submits or approves a Listing, grants bidding rights or lifts an Account sanction.
+
+The authenticated registration endpoint accepts `accept-seller` for selling and preserves `accept` for bidding. Each request names the version displayed in Profile. The server records the version and acceptance time independently in `sellerAgreementVersion` and `sellerAcceptedAt` for selling and `agreementVersion` and `acceptedAt` for bidding. Repeating acceptance keeps the original time. A stale version returns 409. Refresh Profile and read the updated agreement. Never infer acceptance from an existing Listing or from the other agreement.
+
 ### Shared contact details and recovery
 
 **Account → Profile → Private Contact Details** uses the same authenticated endpoint and native `BidderRegistration` record for buyers and sellers. Confirming a phone never accepts an agreement. A name correction can leave the masked number blank to keep it. Changing the normalized number clears verification and the pending code in one write. A single new check covers both roles. The agreements and SMS limits carry over.
@@ -642,7 +650,7 @@ For an existing #190 installation, keep the collection, account IDs, quota recor
 
 If an update times out, refresh Profile to read the saved state. After a failed resend, try the previous code if still valid. Wait for the cooldown before explicitly requesting another text. For a rollback, keep the records and quotas intact and follow the coordinated writer change below. If progress appears missing, check the database and Verify service configuration before asking users to repeat verification.
 
-### Bidder registration rollout
+## Bidder registration rollout
 
 1. Configure the server-only `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_VERIFY_SERVICE_SID` for an SMS-enabled [Verify service](https://www.twilio.com/docs/verify/api/verification). Retain the existing email and quota secrets. Keep provider bodies, numbers and codes out of request logging. Missing SMS configuration prevents new phone checks.
 2. Back up the replica set, rehearse adoption on a copy and run `npm run db:audit`. The native `BidderRegistration` collection uses the string account ID as its unique primary key. It is created on first save and needs no secondary index or backfill. Keep existing users’ verified email credit. A missing record means incomplete registration.

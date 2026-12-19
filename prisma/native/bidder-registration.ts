@@ -63,12 +63,15 @@ export function bidderRegistrationRepository(db: Db, session?: ClientSession) {
         { $set: { phoneVerifiedAt: new Date() }, $unset: { providerId: "" } }, { session, returnDocument: "after" },
       );
     },
-    async accept(userId: string, version: string) {
+    async accept(userId: string, role: "bidder" | "seller", version: string) {
+      const versionKey = role === "seller" ? "sellerAgreementVersion" : "agreementVersion";
+      const timeKey = role === "seller" ? "sellerAcceptedAt" : "acceptedAt";
+      const contact = { _id: userId, legalName: /\S/, phone: /\S/, phoneVerifiedAt: { $type: "date" as const } };
       const updated = await records.findOneAndUpdate(
-        { _id: userId, phoneVerifiedAt: { $type: "date" }, agreementVersion: { $ne: version } },
-        { $set: { agreementVersion: version, acceptedAt: new Date() } }, { session, returnDocument: "after" },
+        { ...contact, $or: [{ [versionKey]: { $ne: version } }, { [timeKey]: null }] },
+        { $set: { [versionKey]: version, [timeKey]: new Date() } }, { session, returnDocument: "after" },
       );
-      return updated ?? records.findOne({ _id: userId, agreementVersion: version, phoneVerifiedAt: { $type: "date" } }, { session });
+      return updated ?? records.findOne({ ...contact, [versionKey]: version }, { session });
     },
     async allowBid(userId: string) {
       // A write forces the bid to serialize with phone changes, even under snapshot isolation.

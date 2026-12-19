@@ -58,7 +58,7 @@ A change to an **Auction**’s deadline when a bid arrives in the final two minu
 _Avoid_: Anti-sniping, overtime
 
 **Bidder registration**:
-A buyer’s private, account-wide record of their self-reported full legal name, phone verification and acceptance of the current bidding agreement. New bids also require verified email and remain subject to any **Account sanction**. Registration establishes neither identity nor ability to pay.
+A buyer’s private, account-wide record of their self-reported full legal name, phone verification and acceptance of the current bidding agreement. New bids also require verified email and remain subject to any **Account sanction**. Buyers can reuse the contact details and verification from **Seller registration**. Registration establishes neither identity nor ability to pay.
 
 ## Post-auction handoff
 
@@ -141,6 +141,9 @@ The share of **Handoffs** in the **Reporting period** declared failed, visible o
 An administrator-only breakdown showing each **Failure category**’s count and share of all **Failed handoffs** in the **Reporting period**. Each **Failed handoff** counts once under the category chosen by the declaring administrator, with no individual identities or written explanations shown.
 
 ## Submitting a Listing
+
+**Seller registration**:
+An account’s verified email, self-reported full legal name, verified mobile number and acceptance of the current seller agreement. **Bidder registration** shares the private contact details and verification. Each agreement is accepted separately. Registration checks contact access and records the seller’s commitments. It establishes neither identity nor authority to sell a particular vehicle. It never grants **Approval** or lifts an **Account sanction**.
 
 **Draft**:
 A seller’s private description of a vehicle before **Submission**.

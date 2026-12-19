@@ -1,4 +1,4 @@
-import { biddingAgreementVersion } from "../../domain/auction/bidder-registration";
+import { biddingAgreementVersion, sellerAgreementVersion } from "../../domain/auction/bidder-registration";
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
   afterAll,
@@ -102,6 +102,65 @@ describe.skipIf(!url)("bidder registration through authenticated requests", () =
     return provider;
   }
 
+  it("registers to sell first and can later register to bid without another text", async () => {
+    const sms = fakeSms();
+    const sell = { action: "accept-seller", version: sellerAgreementVersion };
+    expect((await post(sell, null)).status).toBe(401);
+    expect((await post(sell)).status).toBe(409);
+    const saved = await (await post(details)).json();
+    expect((await post(sell)).status).toBe(409);
+    const sent = await (await post({ action: "send", revision: saved.revision })).json();
+    const checked = await post({ action: "check", challenge: sent.challenge, code: "123456" });
+    expect(await checked.json()).toMatchObject({ verified: true, accepted: false, sellerAccepted: false });
+    expect((await post({ ...sell, version: "outdated" })).status).toBe(409);
+    expect((await post({ ...sell, sellerAcceptedAt: "2026-01-01" })).status).toBe(400);
+    const before = Date.now();
+    expect(await (await post(sell)).json()).toMatchObject({ accepted: false, sellerAccepted: true });
+    const seller = await repositories.bidderRegistrations.find(buyer.id);
+    expect(seller).toMatchObject({ sellerAgreementVersion: sell.version, sellerAcceptedAt: expect.any(Date) });
+    expect(seller!.sellerAcceptedAt!.getTime()).toBeGreaterThanOrEqual(before);
+    expect(seller!.acceptedAt).toBeUndefined();
+    const other = await repositories.users.create({ email: "other@example.test", emailVerified: new Date() });
+    expect((await post(sell, other)).status).toBe(409);
+    const bid = { action: "accept", version: biddingAgreementVersion };
+    expect(await (await post(bid)).json()).toMatchObject({ accepted: true, sellerAccepted: true });
+    expect(await (await post(sell)).json()).toMatchObject({ accepted: true, sellerAccepted: true });
+    expect(await repositories.bidderRegistrations.find(buyer.id)).toMatchObject({
+      sellerAcceptedAt: seller!.sellerAcceptedAt, acceptedAt: expect.any(Date), agreementVersion: bid.version,
+    });
+    expect(sms).toHaveBeenCalledTimes(2);
+  });
+
+  it("credits a registered bidder and renews only the agreement that changed", async () => {
+    const sms = fakeSms();
+    const revision = crypto.randomUUID();
+    const original = new Date("2026-01-01");
+    const registrations = connection.database.collection<Registration>("BidderRegistration");
+    await registrations.insertOne({
+      _id: buyer.id, revision, legalName: "Taylor Buyer", phone: "+12025550123", phoneVerifiedAt: original,
+      agreementVersion: biddingAgreementVersion, acceptedAt: original,
+      sellerAgreementVersion: "outdated", sellerAcceptedAt: original,
+    });
+    const resume = () => post({ ...details, revision }).then(response => response.json());
+    expect(await resume()).toMatchObject({ accepted: true, sellerAccepted: false, verified: true });
+    const sell = { action: "accept-seller", version: sellerAgreementVersion };
+    expect((await post({ ...sell, version: "outdated" })).status).toBe(409);
+    expect(await (await post(sell)).json()).toMatchObject({ accepted: true, sellerAccepted: true });
+    const updated = await registrations.findOne({ _id: buyer.id });
+    expect(updated!.acceptedAt).toEqual(original);
+    expect(updated!.sellerAcceptedAt!.getTime()).toBeGreaterThan(+original);
+
+    await registrations.updateOne({ _id: buyer.id }, { $set: { agreementVersion: "outdated" } });
+    expect(await resume()).toMatchObject({ accepted: false, sellerAccepted: true, verified: true });
+    expect((await post({ action: "accept", version: "outdated" })).status).toBe(409);
+    const bid = await post({ action: "accept", version: biddingAgreementVersion });
+    expect(await bid.json()).toMatchObject({ accepted: true, sellerAccepted: true });
+    const renewed = await registrations.findOne({ _id: buyer.id });
+    expect(renewed!.sellerAcceptedAt).toEqual(updated!.sellerAcceptedAt);
+    expect(renewed!.acceptedAt!.getTime()).toBeGreaterThan(+original);
+    expect(sms).not.toHaveBeenCalled();
+  });
+
   it("keeps an existing bidder's pending text when correcting just the private name", async () => {
     const sms = fakeSms();
     const revision = crypto.randomUUID();
@@ -131,20 +190,21 @@ describe.skipIf(!url)("bidder registration through authenticated requests", () =
     await connection.database.collection<Registration>("BidderRegistration").insertOne({
       _id: buyer.id, revision, legalName: "Taylor Buyer", phone: "+12025550125",
       phoneVerifiedAt: acceptedAt, challenge, agreementVersion: biddingAgreementVersion, acceptedAt,
+      sellerAgreementVersion, sellerAcceptedAt: acceptedAt,
     });
 
     const same = await post({ ...details, revision, phone: "+1 (202) 555-0125", legalName: "Taylor Seller" });
     const progress = await same.json();
     expect(progress).toMatchObject({ destination: "••• 0125", verified: true, accepted: true });
     const changed = await (await post({ ...details, revision: progress.revision })).json();
-    expect(changed).toMatchObject({ destination: "+12025550123", verified: false, accepted: true, challenge: null });
+    expect(changed).toMatchObject({ destination: "+12025550123", verified: false, accepted: true, sellerAccepted: true, challenge: null });
     expect((await post({ action: "check", challenge, code: "123456" })).status).toBe(409);
     expect(sms).not.toHaveBeenCalled();
 
     const sent = await (await post({ action: "send", revision: changed.revision })).json();
     const checked = await post({ action: "check", challenge: sent.challenge, code: "123456" });
-    expect(await checked.json()).toMatchObject({ verified: true, accepted: true });
-    expect(await repositories.bidderRegistrations.find(buyer.id)).toMatchObject({ acceptedAt });
+    expect(await checked.json()).toMatchObject({ verified: true, accepted: true, sellerAccepted: true });
+    expect(await repositories.bidderRegistrations.find(buyer.id)).toMatchObject({ acceptedAt, sellerAcceptedAt: acceptedAt });
   });
 
   it("sends once across concurrent requests, checks the current code and records explicit agreement", async () => {

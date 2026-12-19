@@ -1,4 +1,7 @@
-import { acceptedAgreement, smsCooldownSeconds, biddingAgreementVersion, type RegistrationProgress } from "@/domain/auction/bidder-registration";
+import {
+  acceptedAgreement, acceptedSellerAgreement, biddingAgreementVersion,
+  sellerAgreementVersion, smsCooldownSeconds, type RegistrationProgress,
+} from "@/domain/auction/bidder-registration";
 import type { RegistrationRequest } from "@/domain/schemas/bidder-registration";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
 
@@ -14,8 +17,9 @@ export function registrationProgress(record: Registration | null): RegistrationP
     destination: record?.phone && (record.challenge || record.phoneVerifiedAt)
       ? "••• " + record.phone.slice(-4)
       : record?.phone ?? "",
-    verified: !!record?.phoneVerifiedAt,
+    verified: !!(record?.phone?.trim() && record.phoneVerifiedAt),
     accepted: acceptedAgreement(record),
+    sellerAccepted: acceptedSellerAgreement(record),
     challenge: record?.providerId ? record.challenge ?? null : null,
   };
 }
@@ -34,9 +38,11 @@ export async function updateRegistration(userId: string, request: RegistrationRe
   const records = getNativeRepositories().bidderRegistrations;
   if (request.action === "details")
     return result(await records.saveDetails(userId, request.revision, request.legalName, request.phone));
-  if (request.action === "accept") {
-    if (request.version !== biddingAgreementVersion) return { ok: false, reason: "agreement-changed" };
-    return result(await records.accept(userId, request.version));
+  if (request.action === "accept" || request.action === "accept-seller") {
+    const seller = request.action === "accept-seller";
+    const current = seller ? sellerAgreementVersion : biddingAgreementVersion;
+    if (request.version !== current) return { ok: false, reason: "agreement-changed" };
+    return result(await records.accept(userId, seller ? "seller" : "bidder", current));
   }
 
   const record = await records.find(userId);

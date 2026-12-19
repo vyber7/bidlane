@@ -20,5 +20,6 @@ export const registrationRequest = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("send"), revision: z.uuid() }),
   z.strictObject({ action: z.literal("check"), challenge: z.uuid(), code: z.string().trim().regex(/^\d{4,10}$/, "Enter the numeric code from your text.") }),
   z.strictObject({ action: z.literal("accept"), version: z.string().max(64) }),
+  z.strictObject({ action: z.literal("accept-seller"), version: z.string().max(64) }),
 ]);
 export type RegistrationRequest = z.output<typeof registrationRequest>;

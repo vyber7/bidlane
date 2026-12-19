@@ -45,6 +45,10 @@ const steps = [
 
 const faqs = [
   {
+    question: "How do I register to sell?",
+    answer: "In Account → Profile, confirm your email, enter your private full legal name and mobile number, then request a text and enter the code. Under Register to Sell, review and accept the seller agreement. You can save a private draft first and resume registration later. Registered bidders only need the seller agreement. If you change your number, verify it again before bidding or submitting a listing. Each agreement is separate, and registration never lifts an account restriction.",
+  },
+  {
     question: "Can I save a listing and finish it later?",
     answer: "Yes. The submission form saves a private draft as you work. Wait for Draft saved, or choose Save & exit before leaving. Resume from Account → Listings on the same account, including your photos, records, and photo checklist. After submission, an admin reviews the listing before it becomes public. Uploaded files still use publicly accessible links, so remove personal details before uploading.",
   },
@@ -58,7 +62,7 @@ const faqs = [
   },
   {
     question: "Are vehicles and records vetted by BidLane?",
-    answer: "BidLane does not currently independently inspect or authenticate vehicles, VINs, ownership, or uploaded records. Listing details and documents are seller-reported. Review the VIN or chassis number, request supporting records, and arrange any independent inspection before bidding. Public seller profiles show sold auction results, not confirmed payment or completed handoff.",
+    answer: "Sellers report their own names, authority to sell and vehicle details. Registration checks access to an email inbox and a phone. BidLane does not independently verify identity, ownership, VINs, uploaded records or vehicle condition. Review the VIN or chassis number, request supporting records and arrange any independent inspection before bidding. Public seller profiles show sold auction results, which do not confirm payment or completed handoff.",
   },
   {
     question: "How do I share vehicle records?",
@@ -187,7 +191,7 @@ export default function FAQPage() {
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-amber-600">For sellers</p>
             <h2 className="mt-3 text-3xl font-black tracking-tight text-slate-950 sm:text-4xl">Give your car the presentation it deserves.</h2>
-            <p className="mt-5 text-base leading-7 text-slate-600">Strong auctions begin with honest details and a story worth sharing.</p>
+            <p className="mt-5 text-base leading-7 text-slate-600">You can prepare a private draft at any time. Before submitting it for review, <Link href="/account/profile#register-to-sell" className="font-semibold text-slate-950 underline underline-offset-4">register to sell</Link> in Profile. Confirm your contact details and accept the seller agreement.</p>
             <Link href="/submit-listing" className="mt-7 inline-flex items-center gap-2 rounded-full bg-slate-950 px-6 py-3 text-sm font-bold text-white transition hover:bg-amber-400 hover:text-slate-950">
               Submit Your Vehicle <FiArrowRight aria-hidden="true" />
             </Link>

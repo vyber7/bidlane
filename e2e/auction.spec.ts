@@ -10,8 +10,12 @@ const vehicle = /2021 Porsche Cayman/i;
 
 async function startRegistration(page: Page, phone: string) {
   await page.getByRole("link", { name: "Register to Bid" }).click();
+  await requestCode(page, phone, "Private Buyer");
+}
+
+async function requestCode(page: Page, phone: string, legalName: string) {
   const contact = page.getByRole("region", { name: "Private Contact Details" });
-  await contact.getByRole("textbox", { name: "Full legal name" }).fill("Private Buyer");
+  await contact.getByRole("textbox", { name: "Full legal name" }).fill(legalName);
   await page.getByRole("textbox", { name: "Mobile number" }).fill(phone);
   await page.getByRole("button", { name: "Save Details" }).click();
   await expect(contact.getByText(phone, { exact: false })).toBeVisible();
@@ -21,16 +25,61 @@ async function startRegistration(page: Page, phone: string) {
   await expect(contact.getByText("••• " + phone.slice(-4))).toBeVisible();
 }
 
-async function finishRegistration(page: Page, listing: string) {
+async function verifyPhone(page: Page) {
   await page.getByRole("textbox", { name: "SMS code" }).fill("123456");
   await page.getByRole("button", { name: "Verify Phone" }).click();
   await expect(page.getByText("Phone verified for buying and selling.")).toBeVisible();
+}
+
+async function completeSellerRegistration(page: Page) {
+  const seller = page.getByRole("region", { name: "Register to Sell" });
+  await expect(seller.getByRole("heading", { name: /Seller Agreement.*version/i })).toBeVisible();
+  const checkbox = seller.getByRole("checkbox", { name: "I accept the seller agreement" });
+  await expect(checkbox).not.toBeChecked();
+  await checkbox.check();
+  await seller.getByRole("button", { name: "Complete Seller Registration" }).click();
+  await expect(page.getByRole("heading", { name: "Seller Registration Complete" })).toBeVisible();
+}
+
+async function completeBidderRegistration(page: Page) {
   await page.getByRole("checkbox", { name: "I accept the bidding agreement" }).check();
   await page.getByRole("button", { name: "Complete Registration" }).click();
+  await expect(page.getByRole("heading", { name: "Bidder Registration Complete" })).toBeVisible();
+}
+
+async function finishRegistration(page: Page, listing: string) {
+  await verifyPhone(page);
+  await completeBidderRegistration(page);
   await page.getByRole("link", { name: "Return to Listing" }).click();
   await expect(page).toHaveURL(listing + "#bids");
   await expect(page.getByText("Private Buyer")).toHaveCount(0);
 }
+
+test("advance seller registration leaves bidding optional and shares the verified phone", async ({ browser, request }) => {
+  await withEmptyDatabase(browser, [], async database => {
+    const repositories = createNativeRepositories(database);
+    const user = await repositories.users.create({
+      name: "Public Display Name", email: "advance@example.test", hashedPassword: await bcrypt.hash(password, 4), emailVerified: new Date(),
+    });
+    const page = await signIn(browser, user.email!, "/account/profile");
+    await expect(page.getByRole("heading", { name: "Register to Sell" })).toBeVisible();
+    await requestCode(page, "+12025550128", "Private Seller");
+    await verifyPhone(page);
+    await completeSellerRegistration(page);
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Seller Registration Complete" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Send Code" })).toHaveCount(0);
+    await completeBidderRegistration(page);
+    await expect(page.getByRole("heading", { name: "Seller Registration Complete" })).toBeVisible();
+    const profile = await request.get(`/sellers/${user.id}`);
+    expect(profile.ok()).toBe(true);
+    const html = await profile.text();
+    expect(html).toContain("Public Display Name");
+    expect(html).not.toMatch(/Private Seller|12025550128|sellerAcceptedAt|sellerAgreementVersion/);
+    for (const collection of ["Listing", "ListingDraft", "Notification"])
+      expect(await database.collection(collection).countDocuments()).toBe(0);
+  });
+});
 
 async function submitListing(seller: Page) {
   await seller.goto("/submit-listing");
@@ -177,6 +226,11 @@ test("seller submission through auction close and buyer/seller handoff", async (
       await finishRegistration(firstPage, listingPath);
       await expect(firstPage.getByText("Private Bidder")).toHaveCount(0);
       await expect(firstPage.getByLabel("Your Bid", { exact: true })).toHaveCount(0);
+      await firstPage.goto("/account/profile#register-to-sell");
+      await expect(firstPage.getByRole("heading", { name: "Bidder Registration Complete" })).toBeVisible();
+      await expect(firstPage.getByRole("button", { name: "Send Code" })).toHaveCount(0);
+      await completeSellerRegistration(firstPage);
+      await expect(firstPage.getByRole("heading", { name: "Bidder Registration Complete" })).toBeVisible();
       await sellerPage.getByRole("button", { name: "Cancel Schedule" }).click();
       await sellerPage.getByRole("button", { name: "Confirm Cancellation" }).click();
       await expect(sellerPage.getByLabel("Start Immediately")).toBeChecked();

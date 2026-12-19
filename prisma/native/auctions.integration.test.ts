@@ -501,10 +501,15 @@ describe.skipIf(!url)(
       expect(JSON.stringify([first, state.trigger.mock.calls])).not.toMatch(/Private Buyer|1202555012/);
     });
 
-    it("lets a registered buyer bid when Twilio is unavailable", async () => {
+    it("lets a registered buyer bid with outdated seller terms when Twilio is unavailable", async () => {
       vi.stubEnv("TWILIO_AUTH_TOKEN", "");
+      await connection.database.collection<import("./bidder-registration").Registration>("BidderRegistration").updateOne(
+        { _id: buyer.id }, { $set: { sellerAgreementVersion: "old", sellerAcceptedAt: new Date() } },
+      );
       const listing = await seed();
-      expect(await bid(buyer, listing.id)).toMatchObject({ ok: true, replayed: false });
+      const result = await bid(buyer, listing.id);
+      expect(result).toMatchObject({ ok: true, replayed: false });
+      expect(JSON.stringify([result, state.trigger.mock.calls])).not.toMatch(/Private Buyer|1202555012|sellerAgreementVersion|sellerAcceptedAt/);
     });
 
     it("requires renewed acceptance for the current agreement and enforces the preview cutover", async () => {
