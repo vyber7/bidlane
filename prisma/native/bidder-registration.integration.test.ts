@@ -17,6 +17,7 @@ import {
   type NativeRepositories,
 } from "./repositories";
 import { ensureNativeIndexes } from "./indexes.mjs";
+import type { Registration } from "./bidder-registration";
 import type { AuthUser } from "./auth";
 
 const state = vi.hoisted(() => ({
@@ -76,6 +77,7 @@ describe.skipIf(!url)("bidder registration through authenticated requests", () =
     expect((await post(details, null)).status).toBe(401);
     const other = await repositories.users.create({ email: "other@example.test", name: "Other" });
     expect((await post(details, other)).status).toBe(403);
+    expect((await post({ ...details, phone: undefined })).status).toBe(400);
     expect((await post({ ...details, phone: "+123" })).status).toBe(400);
     expect((await post({ ...details, phone: "+442079460123" })).status).toBe(400);
     expect((await post({ ...details, legalName: "  " })).status).toBe(400);
@@ -99,6 +101,51 @@ describe.skipIf(!url)("bidder registration through authenticated requests", () =
     vi.stubGlobal("fetch", provider);
     return provider;
   }
+
+  it("keeps an existing bidder's pending text when correcting just the private name", async () => {
+    const sms = fakeSms();
+    const revision = crypto.randomUUID();
+    const challenge = crypto.randomUUID();
+    await connection.database.collection<Registration>("BidderRegistration").insertOne({
+      _id: buyer.id, revision, legalName: "Taylor", phone: "+12025550123",
+      sentAt: new Date(), challenge, providerId: "VE" + "c".repeat(32),
+    });
+
+    const edit = { action: "details", revision, legalName: "Taylor Seller" };
+    const saved = await (await post(edit)).json();
+    expect(saved).toMatchObject({ legalName: "Taylor Seller", destination: "••• 0123", challenge, verified: false });
+    expect(await (await post(edit)).json()).toEqual(saved);
+    expect((await post({ action: "send", revision: saved.revision })).status).toBe(429);
+    expect(sms).not.toHaveBeenCalled();
+
+    const checked = await post({ action: "check", challenge, code: "123456" });
+    expect(await checked.json()).toMatchObject({ verified: true, accepted: false, challenge: null, destination: "••• 0123" });
+    expect(sms).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps an existing bidder's agreement and needs one new check only for a different number", async () => {
+    const sms = fakeSms();
+    const revision = crypto.randomUUID();
+    const challenge = crypto.randomUUID();
+    const acceptedAt = new Date("2026-01-01");
+    await connection.database.collection<Registration>("BidderRegistration").insertOne({
+      _id: buyer.id, revision, legalName: "Taylor Buyer", phone: "+12025550125",
+      phoneVerifiedAt: acceptedAt, challenge, agreementVersion: biddingAgreementVersion, acceptedAt,
+    });
+
+    const same = await post({ ...details, revision, phone: "+1 (202) 555-0125", legalName: "Taylor Seller" });
+    const progress = await same.json();
+    expect(progress).toMatchObject({ destination: "••• 0125", verified: true, accepted: true });
+    const changed = await (await post({ ...details, revision: progress.revision })).json();
+    expect(changed).toMatchObject({ destination: "+12025550123", verified: false, accepted: true, challenge: null });
+    expect((await post({ action: "check", challenge, code: "123456" })).status).toBe(409);
+    expect(sms).not.toHaveBeenCalled();
+
+    const sent = await (await post({ action: "send", revision: changed.revision })).json();
+    const checked = await post({ action: "check", challenge: sent.challenge, code: "123456" });
+    expect(await checked.json()).toMatchObject({ verified: true, accepted: true });
+    expect(await repositories.bidderRegistrations.find(buyer.id)).toMatchObject({ acceptedAt });
+  });
 
   it("sends once across concurrent requests, checks the current code and records explicit agreement", async () => {
     const sms = fakeSms();

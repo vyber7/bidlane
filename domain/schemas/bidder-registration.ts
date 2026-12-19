@@ -14,9 +14,9 @@ export const registrationRequest = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("details"),
     legalName: z.string().trim().min(1, "Enter your full legal name.").max(150),
-    phone,
+    phone: phone.optional(),
     revision: z.uuid().nullable(),
-  }),
+  }).refine(details => details.revision || details.phone, { message: "Enter your mobile number." }),
   z.strictObject({ action: z.literal("send"), revision: z.uuid() }),
   z.strictObject({ action: z.literal("check"), challenge: z.uuid(), code: z.string().trim().regex(/^\d{4,10}$/, "Enter the numeric code from your text.") }),
   z.strictObject({ action: z.literal("accept"), version: z.string().max(64) }),

@@ -19,8 +19,10 @@ export function bidderRegistrationRepository(db: Db, session?: ClientSession) {
   const find = (userId: string) => records.findOne({ _id: userId }, { session });
   return {
     find,
-    async saveDetails(userId: string, revision: string | null, legalName: string, phone: string) {
+    async saveDetails(userId: string, revision: string | null, legalName: string, newPhone?: string) {
       const previous = await find(userId);
+      const phone = newPhone ?? previous?.phone;
+      if (!phone) return null;
       if (previous?.phone === phone && previous.legalName === legalName) return previous;
       if ((previous?.revision ?? null) !== revision) return null;
       const details = { legalName, phone, revision: randomUUID() };

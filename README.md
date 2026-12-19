@@ -634,6 +634,14 @@ Choose **Register to Bid** on an Upcoming or Open Listing or in **Account → Pr
 
 The authenticated `POST /api/account/bidder-registration` handles private details, SMS sends and checks, and agreement acceptance. Twilio Verify checks phone access. The name is self-reported and no identity or funds check takes place. The registration stays out of public and Handoff data. A registered buyer can bid during an SMS outage. See [abuse controls](docs/abuse-controls.md) for limits.
 
+### Shared contact details and recovery
+
+**Account → Profile → Private Contact Details** uses the same authenticated endpoint and native `BidderRegistration` record for buyers and sellers. Confirming a phone never accepts an agreement. A name correction can leave the masked number blank to keep it. Changing the normalized number clears verification and the pending code in one write. A single new check covers both roles. The agreements and SMS limits carry over.
+
+For an existing #190 installation, keep the collection, account IDs, quota records, secrets and Verify service in place. No copying or backfill is needed. Rehearse on an isolated backup with simulated SMS. Check that a registered bidder still qualifies, a pending code resumes with a masked destination and an account without a record starts with its verified email only. Compare eligibility and counts without exporting names, numbers or challenge identifiers.
+
+If an update times out, refresh Profile to read the saved state. After a failed resend, try the previous code if still valid. Wait for the cooldown before explicitly requesting another text. For a rollback, keep the records and quotas intact and follow the coordinated writer change below. If progress appears missing, check the database and Verify service configuration before asking users to repeat verification.
+
 ### Bidder registration rollout
 
 1. Configure the server-only `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_VERIFY_SERVICE_SID` for an SMS-enabled [Verify service](https://www.twilio.com/docs/verify/api/verification). Retain the existing email and quota secrets. Keep provider bodies, numbers and codes out of request logging. Missing SMS configuration prevents new phone checks.

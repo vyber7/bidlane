@@ -1,0 +1,176 @@
+"use client";
+
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { FiCheck } from "react-icons/fi";
+import { api, getApiErrorMessage } from "@/app/hooks/api-client";
+import { biddingAgreementVersion, type RegistrationProgress } from "@/domain/auction/bidder-registration";
+import type { RegistrationRequest } from "@/domain/schemas/bidder-registration";
+
+const primary = "rounded-lg bg-slate-950 px-4 py-3 font-bold text-white hover:bg-slate-800 disabled:opacity-50 focus-visible:outline-offset-4";
+const secondary = "py-2 font-semibold underline underline-offset-4 disabled:opacity-50";
+const field = "mt-1 block w-full rounded-lg border-slate-300 px-3 py-2 text-base font-normal focus:border-amber-500 focus:ring-amber-500";
+
+function subscribeToStorage(refresh: () => void) {
+  window.addEventListener("storage", refresh);
+  return () => window.removeEventListener("storage", refresh);
+}
+
+// Email verification can return to Profile in another tab without the query.
+// Store only a Listing ID and never navigate to an arbitrary saved URL.
+function useListingReturn(userId: string, listingId?: string) {
+  const key = "bidder-registration:" + userId;
+  useEffect(() => {
+    if (!listingId) return;
+    try { localStorage.setItem(key, listingId); } catch { /* The query still works without storage. */ }
+  }, [key, listingId]);
+  const saved = useSyncExternalStore(subscribeToStorage, () => {
+    try { return localStorage.getItem(key); } catch { return null; }
+  }, () => null);
+  const id = listingId ?? saved;
+  return {
+    href: id && /^[a-f0-9]{24}$/i.test(id) ? `/listing/${id}#bids` : null,
+    clear() {
+      try { if (localStorage.getItem(key) === id) localStorage.removeItem(key); } catch { /* Storage disabled. */ }
+    },
+  };
+}
+
+export default function AccountRegistration({ emailVerified, initial, listingId, userId }: {
+  userId: string;
+  emailVerified: boolean;
+  initial: RegistrationProgress;
+  listingId?: string;
+}) {
+  const origin = useListingReturn(userId, listingId);
+  const [progress, setProgress] = useState(initial);
+  const [editing, setEditing] = useState(!initial.revision);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const heading = useRef<HTMLHeadingElement>(null);
+  const { destination, revision, verified, accepted, challenge, legalName } = progress;
+  const masked = !!challenge || verified;
+  const steps = [
+    ["Email", emailVerified], ["Legal name", !!legalName.trim()], ["Phone", verified],
+  ] as const;
+  const contactComplete = steps.every(([, done]) => done);
+  const complete = contactComplete && accepted;
+
+  async function update(request: RegistrationRequest) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const { data } = await api.post<RegistrationProgress>("/api/account/bidder-registration", request);
+      setProgress(data);
+      setEditing(false);
+      setMessage({
+        details: "Details saved.", send: "Code sent. You can request another in one minute.",
+        check: "Phone verified for buying and selling.", accept: "Bidder registration complete.",
+      }[request.action]);
+      heading.current?.focus();
+    } catch (cause) {
+      setError(getApiErrorMessage(cause, "Refresh this page to check your progress before trying again."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div id="register-to-bid" className="scroll-mt-24 space-y-5 text-sm text-slate-950">
+      <section aria-labelledby="registration-heading" className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+        <div>
+          <h2 id="registration-heading" ref={heading} tabIndex={-1} className="text-lg font-bold focus:outline-none">
+            Private Contact Details
+          </h2>
+          <p className="mt-1 leading-6 text-slate-600">Use the same details for buying and selling. We check access to your email and phone. Your name is self-reported. These checks do not establish identity or vehicle ownership.</p>
+        </div>
+        <ol className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          {steps.map(([label, done], index) => (
+            <li key={label} className="flex items-center gap-2 font-semibold">
+              <span className={`grid size-6 shrink-0 place-items-center rounded-full text-xs ${done ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-600"}`}>
+                {done ? <><FiCheck aria-hidden /><span className="sr-only">Complete</span></> : index + 1}
+              </span>{label}
+            </li>
+          ))}
+        </ol>
+        {!emailVerified ? (
+          <p><a className={secondary} href="#verify-email">Verify your email</a> above, then refresh this page to continue.</p>
+        ) : editing ? (
+          <form method="post" className="space-y-3" onSubmit={event => {
+            event.preventDefault();
+            const data = new FormData(event.currentTarget);
+            void update({ action: "details", legalName: String(data.get("legalName")), phone: String(data.get("phone")).trim() || undefined, revision });
+          }}>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="font-semibold">Full legal name
+                <input className={field} name="legalName" autoComplete="name" defaultValue={legalName} maxLength={150} required />
+              </label>
+              <label className="font-semibold">Mobile number
+                <input className={field} type="tel" name="phone" defaultValue={destination.startsWith("+") ? destination : ""} autoComplete="tel" maxLength={40} required={!masked} placeholder={masked ? destination : "+1 202 555 0123"} aria-describedby="phone-help" />
+              </label>
+            </div>
+            <p id="phone-help" className="text-slate-600">Include + and your country code. Your public name stays the same.
+              {masked && ` Leave blank to keep ${destination}.`}
+              {revision && " Changing your number pauses new bids and listing submissions until you verify the new number. Your agreements stay in place."}</p>
+            <div className="flex gap-4">
+              <button className={primary} disabled={busy}>Save Details</button>
+              {revision && <button className={secondary} type="button" disabled={busy} onClick={() => { setEditing(false); setError(""); }}>Cancel</button>}
+            </div>
+          </form>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-x-4 border-t border-slate-100 pt-3">
+              <span className="min-w-0 break-words">{legalName} · {destination}</span>
+              <button type="button" className={secondary} disabled={busy} onClick={() => { setEditing(true); setError(""); setMessage(""); }}>Edit Details</button>
+            </div>
+            {!verified && revision ? (
+              <div className="space-y-3">
+                <p>Check the number above before requesting a verification text from BidLane through Twilio. Message and data rates may apply.</p>
+                {challenge && <form method="post" key={challenge} className="flex flex-wrap items-end gap-3" onSubmit={event => {
+                  event.preventDefault();
+                  void update({ action: "check", challenge, code: String(new FormData(event.currentTarget).get("code")) });
+                }}>
+                  <label className="font-semibold">SMS code
+                    <input className={field} name="code" autoComplete="one-time-code" inputMode="numeric" maxLength={10} required />
+                  </label>
+                  <button className={primary} disabled={busy}>Verify Phone</button>
+                </form>}
+                <button className={challenge ? secondary : primary} type="button" disabled={busy}
+                  onClick={() => void update({ action: "send", revision })}>{challenge ? "Resend Code" : "Send Code"}</button>
+              </div>
+            ) : null}
+          </>
+        )}
+      </section>
+      <section aria-labelledby="bidder-heading" className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+        <h2 id="bidder-heading" className="text-lg font-bold">{complete ? "Bidder Registration Complete" : "Register to Bid"}</h2>
+        <p className="leading-6 text-slate-600">Register once for all auctions. No card or fee required. We do not check available funds.</p>
+        {!contactComplete ? (
+          <p>Complete your private contact details above before bidding.</p>
+        ) : !accepted && !editing ? (
+          <form method="post" className="space-y-3 rounded-lg bg-slate-50 p-4" onSubmit={event => {
+            event.preventDefault();
+            void update({ action: "accept", version: biddingAgreementVersion });
+          }}>
+            <h3 className="font-bold">Bidding Agreement</h3>
+            <p className="leading-6">I will review each listing before bidding. I understand that I cannot cancel an accepted bid myself. If I win and any reserve is met, I commit to buying the vehicle for my bid amount and arranging payment, paperwork and pickup directly with the seller.</p>
+            <label className="flex items-center gap-2 font-semibold">
+              <input type="checkbox" required className="rounded text-slate-950 focus:ring-amber-500" />
+              I accept the bidding agreement
+            </label>
+            <button className={primary} disabled={busy}>Complete Registration</button>
+          </form>
+        ) : null}
+        {complete && origin.href && (
+          <a className="inline-block rounded-lg bg-amber-400 px-5 py-3 font-bold hover:bg-amber-300" href={origin.href} onClick={origin.clear}>Return to Listing</a>
+        )}
+      </section>
+      <p role="status" className={busy || message ? "font-medium text-emerald-800" : "sr-only"}>{busy ? "Please wait…" : message}</p>
+      {error && <div role="alert" className="font-medium text-rose-700">
+        {error} <button type="button" className={secondary} onClick={() => window.location.reload()}>Refresh Progress</button>
+      </div>}
+    </div>
+  );
+}

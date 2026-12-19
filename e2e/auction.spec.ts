@@ -10,19 +10,21 @@ const vehicle = /2021 Porsche Cayman/i;
 
 async function startRegistration(page: Page, phone: string) {
   await page.getByRole("link", { name: "Register to Bid" }).click();
-  await page.getByRole("textbox", { name: "Full legal name" }).fill("Private Buyer");
+  const contact = page.getByRole("region", { name: "Private Contact Details" });
+  await contact.getByRole("textbox", { name: "Full legal name" }).fill("Private Buyer");
   await page.getByRole("textbox", { name: "Mobile number" }).fill(phone);
   await page.getByRole("button", { name: "Save Details" }).click();
-  await expect(page.getByRole("region", { name: "Register to Bid" }).getByText(phone, { exact: false })).toBeVisible();
+  await expect(contact.getByText(phone, { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "Send Code" }).click();
   await expect(page.getByRole("textbox", { name: "SMS code" })).toBeVisible();
   await page.goto("/account/profile");
-  await expect(page.getByRole("region", { name: "Register to Bid" }).getByText("••• " + phone.slice(-4))).toBeVisible();
+  await expect(contact.getByText("••• " + phone.slice(-4))).toBeVisible();
 }
 
 async function finishRegistration(page: Page, listing: string) {
   await page.getByRole("textbox", { name: "SMS code" }).fill("123456");
   await page.getByRole("button", { name: "Verify Phone" }).click();
+  await expect(page.getByText("Phone verified for buying and selling.")).toBeVisible();
   await page.getByRole("checkbox", { name: "I accept the bidding agreement" }).check();
   await page.getByRole("button", { name: "Complete Registration" }).click();
   await page.getByRole("link", { name: "Return to Listing" }).click();
@@ -167,7 +169,13 @@ test("seller submission through auction close and buyer/seller handoff", async (
       await expect(firstPage.getByText(/Opens in /).filter({ visible: true })).toBeVisible();
       await expect(firstPage.getByLabel("Your Bid", { exact: true })).toHaveCount(0);
       await startRegistration(firstPage, "+12025550123");
+      await firstPage.getByRole("button", { name: "Edit Details" }).click();
+      await expect(firstPage.getByRole("textbox", { name: "Mobile number" })).toHaveAccessibleDescription(/pauses new bids and listing submissions/i);
+      await firstPage.getByRole("textbox", { name: "Full legal name" }).fill("Private Bidder");
+      await firstPage.getByRole("button", { name: "Save Details" }).click();
+      await expect(firstPage.getByText(/Private Bidder · ••• 0123/)).toBeVisible();
       await finishRegistration(firstPage, listingPath);
+      await expect(firstPage.getByText("Private Bidder")).toHaveCount(0);
       await expect(firstPage.getByLabel("Your Bid", { exact: true })).toHaveCount(0);
       await sellerPage.getByRole("button", { name: "Cancel Schedule" }).click();
       await sellerPage.getByRole("button", { name: "Confirm Cancellation" }).click();
