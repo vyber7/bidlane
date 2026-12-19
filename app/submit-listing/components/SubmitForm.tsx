@@ -23,8 +23,8 @@ import { initialListingDetails, type DraftPayload, type ListingDraftDTO } from "
 import VehicleHistory from "@/app/components/VehicleHistory";
 import useListingMedia from "@/app/hooks/useListingMedia";
 import UndoNotice from "@/app/components/UndoNotice";
-import type { ContactStep } from "@/domain/account/marketplace-registration";
 import { draftQuery } from "@/domain/listing/draft-location";
+import SellerReadinessNotice, { allSellerSteps, sellerReadiness, type SellerStep } from "./SellerReadiness";
 
 const arrow = (glyph: "←" | "→") => <span aria-hidden="true">{glyph}</span>;
 
@@ -32,13 +32,6 @@ const arrow = (glyph: "←" | "→") => <span aria-hidden="true">{glyph}</span>;
 const inputFields = vehicleFields.filter((field) => field.input === "text" || field.input === "number");
 const description = vehicleField("description");
 
-type SellerStep = ContactStep | "seller-agreement";
-const allSellerSteps: readonly SellerStep[] = ["legal-name", "phone", "seller-agreement"];
-const stepGuidance: Record<SellerStep, string> = {
-  "legal-name": "provide your full legal name privately",
-  phone: "confirm your mobile number by SMS",
-  "seller-agreement": "accept the seller agreement",
-};
 const focusRing = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950";
 const primary = `rounded-lg bg-slate-900 px-5 py-3 text-sm font-semibold text-white hover:bg-slate-700 ${focusRing} disabled:cursor-not-allowed disabled:opacity-50`;
 const secondary = `rounded-lg border border-slate-300 px-4 py-3 text-sm font-semibold hover:bg-slate-50 ${focusRing} disabled:opacity-50`;
@@ -90,11 +83,7 @@ export default function SubmitForm({ initialDraft, emailVerified = false, missin
   useEffect(() => { heading.current?.focus(); }, [step]);
   const changeStep = (next: number) => { setError(""); setStep(next); };
 
-  const remaining = [
-    ...(!emailVerified ? ["verify your email"] : []),
-    ...missingSteps.map((step) => stepGuidance[step]),
-  ];
-  const blocked = restricted || !emailVerified || (registrationRequired && remaining.length > 0);
+  const { remaining, blocked } = sellerReadiness({ emailVerified, missingSteps, registrationRequired, restricted });
 
   async function submitListing() {
     if ((!draft.submissionUncertain && blocked) || submitting.current || media.uploading) return;
@@ -148,13 +137,9 @@ export default function SubmitForm({ initialDraft, emailVerified = false, missin
         {steps.map(({ label }, index) => <li key={label} aria-current={step === index ? "step" : undefined} className={`border-t-4 pt-3 text-xs sm:text-sm ${step === index ? "border-amber-500 font-bold text-slate-900" : "border-slate-200 text-slate-500"}`}><span className="block text-xs">Step {index + 1}</span>{label}</li>)}
       </ol>
       <h2 ref={heading} tabIndex={-1} className="mb-2 text-xl font-bold outline-none">{steps[step].title}</h2>
-      {remaining.length > 0 && <div className="my-4 flex flex-wrap items-center gap-3 rounded-xl bg-amber-50 p-4">
-        <p className="min-w-48 flex-1 text-sm leading-6 text-slate-700">
-          {registrationRequired ? "Before submitting" : "To register to sell"}, {new Intl.ListFormat("en").format(remaining)}.{" "}
-          {restricted ? "Registration cannot lift a selling restriction." : "You can keep working privately or save and return here after registration."}
-        </p>
+      <SellerReadinessNotice remaining={remaining} registrationRequired={registrationRequired} restricted={restricted}>
         <button type="button" disabled={saveDisabled} {...waitForUpload} onClick={() => void saveDraft("registration")} className={secondary}>Register to Sell</button>
-      </div>}
+      </SellerReadinessNotice>
       <p className="mb-6 text-sm leading-6 text-slate-500">{step === 0 ? "Tell buyers about your vehicle. All details are required except the VIN and reserve price. You can edit everything before submitting." : step === 1 ? "Help buyers understand what they’re bidding on. Share what you know and be explicit about anything unknown." : step === 2 ? `Add up to ${MAX_LISTING_PHOTOS} photos. The first photo will be your cover image.` : "Review your listing below. Submit when everything looks right."}</p>
       {error && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       <form hidden={step > 1} noValidate onSubmit={async (event) => {
