@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isDuplicateKey } from "./transaction-errors";
 import { ObjectId, type ClientSession, type Db } from "mongodb";
-import { registeredBidder, registeredSeller, smsCooldownSeconds, type MarketplaceRegistration } from "@/domain/account/marketplace-registration";
+import { agreements, registeredAs, smsCooldownSeconds, type MarketplaceRegistration, type RegistrationRole } from "@/domain/account/marketplace-registration";
 
 export type Registration = MarketplaceRegistration & {
   _id: string;
@@ -71,21 +71,21 @@ export function marketplaceRegistrationRepository(db: Db, session?: ClientSessio
         { $set: { phoneVerifiedAt: new Date() }, $unset: { providerId: "" } }, { session, returnDocument: "after" },
       );
     },
-    async accept(userId: string, role: "bidder" | "seller", version: string) {
-      const versionKey = role === "seller" ? "sellerAgreementVersion" : "agreementVersion";
-      const timeKey = role === "seller" ? "sellerAcceptedAt" : "acceptedAt";
+    /** Accepts the role's current agreement, keeping the original time when repeated. */
+    async accept(userId: string, role: RegistrationRole) {
+      const { version, versionField, acceptedField } = agreements[role];
       const contact = { _id: userId, legalName: /\S/, phone: /\S/, phoneVerifiedAt: { $type: "date" as const } };
       const updated = await records.findOneAndUpdate(
-        { ...contact, $or: [{ [versionKey]: { $ne: version } }, { [timeKey]: null }] },
-        { $set: { [versionKey]: version, [timeKey]: new Date() } }, { session, returnDocument: "after" },
+        { ...contact, $or: [{ [versionField]: { $ne: version } }, { [acceptedField]: null }] },
+        { $set: { [versionField]: version, [acceptedField]: new Date() } }, { session, returnDocument: "after" },
       );
-      return updated ?? records.findOne({ ...contact, [versionKey]: version }, { session });
+      return updated ?? records.findOne({ ...contact, [versionField]: version }, { session });
     },
     async allowBid(userId: string) {
-      return registeredBidder(await lock(userId));
+      return registeredAs(await lock(userId), "bidder");
     },
     async allowSubmission(userId: string) {
-      return registeredSeller(await lock(userId));
+      return registeredAs(await lock(userId), "seller");
     },
   };
 }

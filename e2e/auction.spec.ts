@@ -7,7 +7,7 @@ import type { AcceptedBidResponse } from "../domain/types/auction-events";
 import { completeSellerRegistration, password, photo, pixel, requestCode, signIn, verifyPhone, withEmptyDatabase } from "./support";
 
 const vehicle = /2021 Porsche Cayman/i;
-const privateRegistration = /Private Seller|Private Buyer|Private Bidder|1202555012[3-9]|sellerAcceptedAt|sellerAgreementVersion|phoneVerifiedAt/;
+const privateRegistration = /Private Seller|Private Buyer|Private Bidder|1202555012[3-9]|(bidder|seller)AcceptedAt|(bidder|seller)AgreementVersion|phoneVerifiedAt/;
 
 async function startRegistration(page: Page, phone: string) {
   await page.getByRole("link", { name: "Register to Bid" }).click();
@@ -48,7 +48,7 @@ test("advance seller registration leaves bidding optional and shares the verifie
     expect(profile.ok()).toBe(true);
     const html = await profile.text();
     expect(html).toContain("Public Display Name");
-    expect(html).not.toMatch(/Private Seller|12025550128|sellerAcceptedAt|sellerAgreementVersion/);
+    expect(html).not.toMatch(/Private Seller|12025550128|(bidder|seller)AcceptedAt|(bidder|seller)AgreementVersion/);
     for (const collection of ["Listing", "ListingDraft", "Notification"])
       expect(await database.collection(collection).countDocuments()).toBe(0);
   });

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { FiCheck } from "react-icons/fi";
 import { api, getApiErrorMessage } from "@/app/hooks/api-client";
-import { biddingAgreementVersion, sellerAgreementVersion, type RegistrationProgress } from "@/domain/account/marketplace-registration";
+import { agreements, type RegistrationProgress } from "@/domain/account/marketplace-registration";
 import type { RegistrationRequest } from "@/domain/schemas/marketplace-registration";
 
 const primary = "rounded-lg bg-slate-950 px-4 py-3 font-bold text-white hover:bg-slate-800 disabled:opacity-50 focus-visible:outline-offset-4";
@@ -54,14 +54,14 @@ export default function AccountRegistration({ emailVerified, initial, listingId,
   useEffect(() => {
     if (error) alert.current?.focus();
   }, [error]);
-  const { destination, revision, verified, accepted, sellerAccepted, challenge, legalName } = progress;
+  const { destination, revision, verified, accepted, challenge, legalName } = progress;
   const masked = !!challenge || verified;
   const steps = [
     ["Email", emailVerified], ["Legal name", !!legalName.trim()], ["Phone", verified],
   ] as const;
   const contactComplete = steps.every(([, done]) => done);
-  const bidderComplete = contactComplete && accepted;
-  const sellerComplete = contactComplete && sellerAccepted;
+  const bidderComplete = contactComplete && accepted.bidder;
+  const sellerComplete = contactComplete && accepted.seller;
 
   async function update(request: RegistrationRequest) {
     if (busy) return;
@@ -74,10 +74,10 @@ export default function AccountRegistration({ emailVerified, initial, listingId,
       setEditing(false);
       setMessage({
         details: "Details saved.", send: "Code sent. You can request another in one minute.",
-        check: "Phone verified for buying and selling.", accept: "Bidder registration complete.",
+        check: "Phone verified for buying and selling.", "accept-bidder": "Bidder registration complete.",
         "accept-seller": "Seller registration complete.",
       }[request.action]);
-      const target = request.action === "accept-seller" ? sellerHeading : request.action === "accept" ? bidderHeading : heading;
+      const target = request.action === "accept-seller" ? sellerHeading : request.action === "accept-bidder" ? bidderHeading : heading;
       target.current?.focus();
     } catch (cause) {
       setError(getApiErrorMessage(cause, "Refresh this page to check your progress before trying again."));
@@ -158,12 +158,12 @@ export default function AccountRegistration({ emailVerified, initial, listingId,
         <p className="leading-6 text-slate-600">Register once for all auctions. No card or fee required. We do not check available funds.</p>
         {!contactComplete ? (
           <p>Complete your <a className={secondary} href="#registration-heading">private contact details</a> before bidding.</p>
-        ) : !accepted && !editing ? (
+        ) : !accepted.bidder && !editing ? (
           <form method="post" className="space-y-3 rounded-lg bg-slate-50 p-4" onSubmit={event => {
             event.preventDefault();
-            void update({ action: "accept", version: biddingAgreementVersion });
+            void update({ action: "accept-bidder", version: agreements.bidder.version });
           }}>
-            <h3 className="font-bold">Bidding Agreement · Version {biddingAgreementVersion}</h3>
+            <h3 className="font-bold">Bidding Agreement · Version {agreements.bidder.version}</h3>
             <p className="leading-6">I will review each listing before bidding. I understand that I cannot cancel an accepted bid myself. If I win and any reserve is met, I commit to buying the vehicle for my bid amount and arranging payment, paperwork and pickup directly with the seller.</p>
             <label className="flex items-center gap-2 font-semibold">
               <input type="checkbox" required className="rounded text-slate-950 focus:ring-amber-500" />
@@ -172,7 +172,7 @@ export default function AccountRegistration({ emailVerified, initial, listingId,
             <button className={primary} disabled={busy}>Complete Registration</button>
           </form>
         ) : null}
-        {accepted && <p className="font-semibold text-emerald-800">Bidding agreement accepted · Version {biddingAgreementVersion}</p>}
+        {accepted.bidder && <p className="font-semibold text-emerald-800">Bidding agreement accepted · Version {agreements.bidder.version}</p>}
         {bidderComplete && origin.href && (
           <a className="inline-block rounded-lg bg-amber-400 px-5 py-3 font-bold hover:bg-amber-300" href={origin.href} onClick={origin.clear}>Return to Listing</a>
         )}
@@ -183,14 +183,14 @@ export default function AccountRegistration({ emailVerified, initial, listingId,
         </h2>
         <p className="leading-6 text-slate-600">Register once for all your vehicles. You can save a private draft first. You decide when to submit each listing for review.</p>
         {!contactComplete && <p>Complete your <a className={secondary} href="#registration-heading">private contact details</a> before selling.</p>}
-        {sellerAccepted ? (
-          <p className="font-semibold text-emerald-800">Seller agreement accepted · Version {sellerAgreementVersion}</p>
+        {accepted.seller ? (
+          <p className="font-semibold text-emerald-800">Seller agreement accepted · Version {agreements.seller.version}</p>
         ) : (
           <form method="post" className="space-y-3 rounded-lg bg-slate-50 p-4" onSubmit={event => {
             event.preventDefault();
-            void update({ action: "accept-seller", version: sellerAgreementVersion });
+            void update({ action: "accept-seller", version: agreements.seller.version });
           }}>
-            <h3 className="font-bold">Seller Agreement · Version {sellerAgreementVersion}</h3>
+            <h3 className="font-bold">Seller Agreement · Version {agreements.seller.version}</h3>
             <ul className="list-disc space-y-2 pl-5 leading-6">
               <li>I have legal authority to sell each vehicle I list. I will describe it accurately and use recent photos I have the right to share.</li>
               <li>I will disclose known defects, title or lien issues, accident history, modifications and other material facts.</li>

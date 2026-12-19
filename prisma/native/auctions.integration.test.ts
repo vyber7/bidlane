@@ -1,4 +1,4 @@
-import { biddingAgreementVersion } from "../../domain/account/marketplace-registration";
+import { agreements } from "../../domain/account/marketplace-registration";
 import { POST as countdown } from "@/app/api/auction-open/route";
 import { decideSanction } from "@/server/listing/sanctions";
 import { setSavedSearch } from "@/server/engagement/saved-searches";
@@ -134,7 +134,7 @@ describe.skipIf(!url)(
         [buyer, other].map(({ id }) => ({
           revision: crypto.randomUUID(),
           _id: id, legalName: "Private Buyer", phone: "+12025550123", phoneVerifiedAt: now,
-          agreementVersion: biddingAgreementVersion, acceptedAt: now,
+          bidderAgreementVersion: agreements.bidder.version, bidderAcceptedAt: now,
         })),
       );
     });
@@ -509,12 +509,12 @@ describe.skipIf(!url)(
       const listing = await seed();
       const result = await bid(buyer, listing.id);
       expect(result).toMatchObject({ ok: true, replayed: false });
-      expect(JSON.stringify([result, state.trigger.mock.calls])).not.toMatch(/Private Buyer|1202555012|sellerAgreementVersion|sellerAcceptedAt/);
+      expect(JSON.stringify([result, state.trigger.mock.calls])).not.toMatch(/Private Buyer|1202555012|(bidder|seller)AgreementVersion|(bidder|seller)AcceptedAt/);
     });
 
     it("requires renewed acceptance for the current agreement and enforces the preview cutover", async () => {
       const listing = await seed();
-      await connection.database.collection("MarketplaceRegistration").updateMany({}, { $set: { agreementVersion: "old" } });
+      await connection.database.collection("MarketplaceRegistration").updateMany({}, { $set: { bidderAgreementVersion: "old" } });
       expect(await bid(buyer, listing.id)).toMatchObject({ reason: "registration-required" });
       vi.stubEnv("BIDDER_REGISTRATION_MODE", "preview");
       expect(await bid(buyer, listing.id)).toMatchObject({ ok: true });

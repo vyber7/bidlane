@@ -1,6 +1,16 @@
 export const smsCooldownSeconds = 60;
-export const biddingAgreementVersion = "1";
-export const sellerAgreementVersion = "1";
+
+/** The two sides of a Marketplace registration. */
+export type RegistrationRole = "bidder" | "seller";
+
+/**
+ * Each role's agreement: the version Profile displays and accepts, and the
+ * fields that record its acceptance. The one place a role's fields are named.
+ */
+export const agreements = {
+  bidder: { version: "1", versionField: "bidderAgreementVersion", acceptedField: "bidderAcceptedAt" },
+  seller: { version: "1", versionField: "sellerAgreementVersion", acceptedField: "sellerAcceptedAt" },
+} as const satisfies Record<RegistrationRole, { version: string; versionField: string; acceptedField: string }>;
 
 /**
  * An account's one private registration record, shared by buying and selling:
@@ -13,18 +23,15 @@ export type MarketplaceRegistration = {
   legalName?: string;
   phone?: string;
   phoneVerifiedAt?: Date | null;
-  agreementVersion?: string;
-  acceptedAt?: Date;
+  bidderAgreementVersion?: string;
+  bidderAcceptedAt?: Date;
   sellerAgreementVersion?: string;
   sellerAcceptedAt?: Date;
 };
 
-export function acceptedAgreement(record: MarketplaceRegistration | null) {
-  return !!record?.acceptedAt && record.agreementVersion === biddingAgreementVersion;
-}
-
-export function acceptedSellerAgreement(record: MarketplaceRegistration | null) {
-  return !!record?.sellerAcceptedAt && record.sellerAgreementVersion === sellerAgreementVersion;
+export function acceptedAgreement(record: MarketplaceRegistration | null, role: RegistrationRole) {
+  const { version, versionField, acceptedField } = agreements[role];
+  return !!record?.[acceptedField] && record[versionField] === version;
 }
 
 // Both actions separately check the account's verified email and role-specific restrictions.
@@ -32,12 +39,9 @@ function hasVerifiedContact(record: MarketplaceRegistration | null) {
   return !!(record?.legalName?.trim() && record.phone?.trim() && record.phoneVerifiedAt);
 }
 
-export function registeredBidder(record: MarketplaceRegistration | null) {
-  return hasVerifiedContact(record) && acceptedAgreement(record);
-}
-
-export function registeredSeller(record: MarketplaceRegistration | null) {
-  return hasVerifiedContact(record) && acceptedSellerAgreement(record);
+/** Whether the account's Bidder or Seller registration is complete. */
+export function registeredAs(record: MarketplaceRegistration | null, role: RegistrationRole) {
+  return hasVerifiedContact(record) && acceptedAgreement(record, role);
 }
 
 export type RegistrationProgress = {
@@ -45,7 +49,6 @@ export type RegistrationProgress = {
   destination: string;
   revision: string | null;
   verified: boolean;
-  accepted: boolean;
-  sellerAccepted: boolean;
+  accepted: Record<RegistrationRole, boolean>;
   challenge: string | null;
 };

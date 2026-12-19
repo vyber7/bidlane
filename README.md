@@ -642,7 +642,7 @@ The editor shows the outstanding steps through preview. **Register to Sell** wai
 
 The seller agreement covers authority to sell, accurate descriptions and disclosures, availability, fair bidding and completion of the sale when the winning bid meets any Reserve. The seller reports their own name, authority and vehicle details. Contact checks cannot establish identity or ownership. Registration alone never submits or approves a Listing, grants bidding rights or lifts an Account sanction.
 
-The authenticated registration endpoint accepts `accept-seller` for selling and preserves `accept` for bidding. Each request names the version displayed in Profile. The server records the version and acceptance time independently in `sellerAgreementVersion` and `sellerAcceptedAt` for selling and `agreementVersion` and `acceptedAt` for bidding. Repeating acceptance keeps the original time. A stale version returns 409. Refresh Profile and read the updated agreement. Never infer acceptance from an existing Listing or from the other agreement.
+The authenticated registration endpoint accepts `accept-bidder` for bidding and `accept-seller` for selling. Each request names the version displayed in Profile. The server records the version and acceptance time independently in `bidderAgreementVersion` and `bidderAcceptedAt` for bidding and `sellerAgreementVersion` and `sellerAcceptedAt` for selling. Its progress reports `accepted.bidder` and `accepted.seller`. Repeating acceptance keeps the original time. A stale version returns 409. Refresh Profile and read the updated agreement. Never infer acceptance from an existing Listing or from the other agreement.
 
 ### Shared contact details and recovery
 

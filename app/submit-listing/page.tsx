@@ -55,7 +55,7 @@ async function SubmitVehicle({ searchParams }: { searchParams: Promise<{ draft?:
           mediaSkipped={!!relistedFromId && mediaSkipped === "1"}
           emailVerified={Boolean(currentUser.emailVerified)}
           registrationRequired={sellerRegistrationRequired()}
-          contact={{ hasLegalName: !!progress.legalName.trim(), phoneVerified: progress.verified, sellerAccepted: progress.sellerAccepted }} />
+          contact={{ hasLegalName: !!progress.legalName.trim(), phoneVerified: progress.verified, sellerAccepted: progress.accepted.seller }} />
       </div>
       <AuctionSidebar variant="sold" auctions={soldAuctions} />
     </div>

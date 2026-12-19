@@ -1,4 +1,4 @@
-import { biddingAgreementVersion, sellerAgreementVersion } from "../../domain/account/marketplace-registration";
+import { agreements } from "../../domain/account/marketplace-registration";
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
   afterAll,
@@ -82,10 +82,10 @@ describe.skipIf(!url)("marketplace registration through authenticated requests",
     expect((await post({ ...details, phone: "+442079460123" })).status).toBe(400);
     expect((await post({ ...details, legalName: "  " })).status).toBe(400);
     const saved = await (await post(details)).json();
-    expect(saved).toMatchObject({ legalName: "Taylor Buyer", destination: "+12025550123", verified: false, accepted: false });
+    expect(saved).toMatchObject({ legalName: "Taylor Buyer", destination: "+12025550123", verified: false, accepted: { bidder: false } });
     expect(await (await post(details)).json()).toEqual(saved);
-    expect((await post({ action: "accept", version: "obsolete" })).status).toBe(409);
-    expect((await post({ action: "accept", version: biddingAgreementVersion })).status).toBe(409);
+    expect((await post({ action: "accept-bidder", version: "obsolete" })).status).toBe(409);
+    expect((await post({ action: "accept-bidder", version: agreements.bidder.version })).status).toBe(409);
   });
 
   function fakeSms() {
@@ -104,29 +104,29 @@ describe.skipIf(!url)("marketplace registration through authenticated requests",
 
   it("registers to sell first and can later register to bid without another text", async () => {
     const sms = fakeSms();
-    const sell = { action: "accept-seller", version: sellerAgreementVersion };
+    const sell = { action: "accept-seller", version: agreements.seller.version };
     expect((await post(sell, null)).status).toBe(401);
     expect((await post(sell)).status).toBe(409);
     const saved = await (await post(details)).json();
     expect((await post(sell)).status).toBe(409);
     const sent = await (await post({ action: "send", revision: saved.revision })).json();
     const checked = await post({ action: "check", challenge: sent.challenge, code: "123456" });
-    expect(await checked.json()).toMatchObject({ verified: true, accepted: false, sellerAccepted: false });
+    expect(await checked.json()).toMatchObject({ verified: true, accepted: { bidder: false, seller: false } });
     expect((await post({ ...sell, version: "outdated" })).status).toBe(409);
     expect((await post({ ...sell, sellerAcceptedAt: "2026-01-01" })).status).toBe(400);
     const before = Date.now();
-    expect(await (await post(sell)).json()).toMatchObject({ accepted: false, sellerAccepted: true });
+    expect(await (await post(sell)).json()).toMatchObject({ accepted: { bidder: false, seller: true } });
     const seller = await repositories.marketplaceRegistrations.find(buyer.id);
     expect(seller).toMatchObject({ sellerAgreementVersion: sell.version, sellerAcceptedAt: expect.any(Date) });
     expect(seller!.sellerAcceptedAt!.getTime()).toBeGreaterThanOrEqual(before);
-    expect(seller!.acceptedAt).toBeUndefined();
+    expect(seller!.bidderAcceptedAt).toBeUndefined();
     const other = await repositories.users.create({ email: "other@example.test", emailVerified: new Date() });
     expect((await post(sell, other)).status).toBe(409);
-    const bid = { action: "accept", version: biddingAgreementVersion };
-    expect(await (await post(bid)).json()).toMatchObject({ accepted: true, sellerAccepted: true });
-    expect(await (await post(sell)).json()).toMatchObject({ accepted: true, sellerAccepted: true });
+    const bid = { action: "accept-bidder", version: agreements.bidder.version };
+    expect(await (await post(bid)).json()).toMatchObject({ accepted: { bidder: true, seller: true } });
+    expect(await (await post(sell)).json()).toMatchObject({ accepted: { bidder: true, seller: true } });
     expect(await repositories.marketplaceRegistrations.find(buyer.id)).toMatchObject({
-      sellerAcceptedAt: seller!.sellerAcceptedAt, acceptedAt: expect.any(Date), agreementVersion: bid.version,
+      sellerAcceptedAt: seller!.sellerAcceptedAt, bidderAcceptedAt: expect.any(Date), bidderAgreementVersion: bid.version,
     });
     expect(sms).toHaveBeenCalledTimes(2);
   });
@@ -138,26 +138,26 @@ describe.skipIf(!url)("marketplace registration through authenticated requests",
     const registrations = connection.database.collection<Registration>("MarketplaceRegistration");
     await registrations.insertOne({
       _id: buyer.id, revision, legalName: "Taylor Buyer", phone: "+12025550123", phoneVerifiedAt: original,
-      agreementVersion: biddingAgreementVersion, acceptedAt: original,
+      bidderAgreementVersion: agreements.bidder.version, bidderAcceptedAt: original,
       sellerAgreementVersion: "outdated", sellerAcceptedAt: original,
     });
     const resume = () => post({ ...details, revision }).then(response => response.json());
-    expect(await resume()).toMatchObject({ accepted: true, sellerAccepted: false, verified: true });
-    const sell = { action: "accept-seller", version: sellerAgreementVersion };
+    expect(await resume()).toMatchObject({ accepted: { bidder: true, seller: false }, verified: true });
+    const sell = { action: "accept-seller", version: agreements.seller.version };
     expect((await post({ ...sell, version: "outdated" })).status).toBe(409);
-    expect(await (await post(sell)).json()).toMatchObject({ accepted: true, sellerAccepted: true });
+    expect(await (await post(sell)).json()).toMatchObject({ accepted: { bidder: true, seller: true } });
     const updated = await registrations.findOne({ _id: buyer.id });
-    expect(updated!.acceptedAt).toEqual(original);
+    expect(updated!.bidderAcceptedAt).toEqual(original);
     expect(updated!.sellerAcceptedAt!.getTime()).toBeGreaterThan(+original);
 
-    await registrations.updateOne({ _id: buyer.id }, { $set: { agreementVersion: "outdated" } });
-    expect(await resume()).toMatchObject({ accepted: false, sellerAccepted: true, verified: true });
-    expect((await post({ action: "accept", version: "outdated" })).status).toBe(409);
-    const bid = await post({ action: "accept", version: biddingAgreementVersion });
-    expect(await bid.json()).toMatchObject({ accepted: true, sellerAccepted: true });
+    await registrations.updateOne({ _id: buyer.id }, { $set: { bidderAgreementVersion: "outdated" } });
+    expect(await resume()).toMatchObject({ accepted: { bidder: false, seller: true }, verified: true });
+    expect((await post({ action: "accept-bidder", version: "outdated" })).status).toBe(409);
+    const bid = await post({ action: "accept-bidder", version: agreements.bidder.version });
+    expect(await bid.json()).toMatchObject({ accepted: { bidder: true, seller: true } });
     const renewed = await registrations.findOne({ _id: buyer.id });
     expect(renewed!.sellerAcceptedAt).toEqual(updated!.sellerAcceptedAt);
-    expect(renewed!.acceptedAt!.getTime()).toBeGreaterThan(+original);
+    expect(renewed!.bidderAcceptedAt!.getTime()).toBeGreaterThan(+original);
     expect(sms).not.toHaveBeenCalled();
   });
 
@@ -178,7 +178,7 @@ describe.skipIf(!url)("marketplace registration through authenticated requests",
     expect(sms).not.toHaveBeenCalled();
 
     const checked = await post({ action: "check", challenge, code: "123456" });
-    expect(await checked.json()).toMatchObject({ verified: true, accepted: false, challenge: null, destination: "••• 0123" });
+    expect(await checked.json()).toMatchObject({ verified: true, accepted: { bidder: false }, challenge: null, destination: "••• 0123" });
     expect(sms).toHaveBeenCalledTimes(1);
   });
 
@@ -186,25 +186,25 @@ describe.skipIf(!url)("marketplace registration through authenticated requests",
     const sms = fakeSms();
     const revision = crypto.randomUUID();
     const challenge = crypto.randomUUID();
-    const acceptedAt = new Date("2026-01-01");
+    const acceptedOn = new Date("2026-01-01");
     await connection.database.collection<Registration>("MarketplaceRegistration").insertOne({
       _id: buyer.id, revision, legalName: "Taylor Buyer", phone: "+12025550125",
-      phoneVerifiedAt: acceptedAt, challenge, agreementVersion: biddingAgreementVersion, acceptedAt,
-      sellerAgreementVersion, sellerAcceptedAt: acceptedAt,
+      phoneVerifiedAt: acceptedOn, challenge, bidderAgreementVersion: agreements.bidder.version, bidderAcceptedAt: acceptedOn,
+      sellerAgreementVersion: agreements.seller.version, sellerAcceptedAt: acceptedOn,
     });
 
     const same = await post({ ...details, revision, phone: "+1 (202) 555-0125", legalName: "Taylor Seller" });
     const progress = await same.json();
-    expect(progress).toMatchObject({ destination: "••• 0125", verified: true, accepted: true });
+    expect(progress).toMatchObject({ destination: "••• 0125", verified: true, accepted: { bidder: true } });
     const changed = await (await post({ ...details, revision: progress.revision })).json();
-    expect(changed).toMatchObject({ destination: "+12025550123", verified: false, accepted: true, sellerAccepted: true, challenge: null });
+    expect(changed).toMatchObject({ destination: "+12025550123", verified: false, accepted: { bidder: true, seller: true }, challenge: null });
     expect((await post({ action: "check", challenge, code: "123456" })).status).toBe(409);
     expect(sms).not.toHaveBeenCalled();
 
     const sent = await (await post({ action: "send", revision: changed.revision })).json();
     const checked = await post({ action: "check", challenge: sent.challenge, code: "123456" });
-    expect(await checked.json()).toMatchObject({ verified: true, accepted: true, sellerAccepted: true });
-    expect(await repositories.marketplaceRegistrations.find(buyer.id)).toMatchObject({ acceptedAt, sellerAcceptedAt: acceptedAt });
+    expect(await checked.json()).toMatchObject({ verified: true, accepted: { bidder: true, seller: true } });
+    expect(await repositories.marketplaceRegistrations.find(buyer.id)).toMatchObject({ bidderAcceptedAt: acceptedOn, sellerAcceptedAt: acceptedOn });
   });
 
   it("sends once across concurrent requests, checks the current code and records explicit agreement", async () => {
@@ -221,12 +221,12 @@ describe.skipIf(!url)("marketplace registration through authenticated requests",
     expect((await post({ ...check, code: "111111" })).status).toBe(400);
     const other = await repositories.users.create({ email: "other@example.test", emailVerified: new Date() });
     expect((await post(check, other)).status).toBe(409);
-    expect(await (await post(check)).json()).toMatchObject({ verified: true, accepted: false });
+    expect(await (await post(check)).json()).toMatchObject({ verified: true, accepted: { bidder: false } });
     expect(await (await post(check)).json()).toMatchObject({ verified: true });
-    expect((await post({ action: "accept", version: "old" })).status).toBe(409);
-    const accept = { action: "accept", version: biddingAgreementVersion };
-    expect(await (await post(accept)).json()).toMatchObject({ verified: true, accepted: true });
-    expect(await (await post(accept)).json()).toMatchObject({ accepted: true });
+    expect((await post({ action: "accept-bidder", version: "old" })).status).toBe(409);
+    const accept = { action: "accept-bidder", version: agreements.bidder.version };
+    expect(await (await post(accept)).json()).toMatchObject({ verified: true, accepted: { bidder: true } });
+    expect(await (await post(accept)).json()).toMatchObject({ accepted: { bidder: true } });
   });
 
   it("ignores approval arriving after a change of number and refuses an older details form", async () => {
@@ -244,7 +244,7 @@ describe.skipIf(!url)("marketplace registration through authenticated requests",
     response.resolve(Response.json({ sid: "VE" + "c".repeat(32), to: "+12025550123", status: "approved" }));
     expect((await check).status).toBe(409);
     expect((await post(details)).status).toBe(409);
-    expect((await post({ action: "accept", version: biddingAgreementVersion })).status).toBe(409);
+    expect((await post({ action: "accept-bidder", version: agreements.bidder.version })).status).toBe(409);
   });
 
   it("recovers after an SMS outage and refuses expired or mismatched provider checks", async () => {
@@ -265,7 +265,7 @@ describe.skipIf(!url)("marketplace registration through authenticated requests",
       expect((await post(check)).status).toBe(410);
       sms.mockResolvedValueOnce(Response.json({ status: "approved", sid: "VE" + "c".repeat(32), to: "+12025550129" }));
       expect((await post({ ...check, code: "123456" })).status).toBe(503);
-      expect((await post({ action: "accept", version: biddingAgreementVersion })).status).toBe(409);
+      expect((await post({ action: "accept-bidder", version: agreements.bidder.version })).status).toBe(409);
     } finally {
       vi.useRealTimers();
     }

@@ -1,4 +1,4 @@
-import { sellerAgreementVersion } from "@/domain/account/marketplace-registration";
+import { agreements } from "@/domain/account/marketplace-registration";
 import type { Registration } from "./marketplace-registration";
 import { decideSanction } from "@/server/listing/sanctions";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -172,7 +172,7 @@ describe.skipIf(!url)(
       });
       await registrations().insertOne({
         _id: seller.id, revision: randomUUID(), legalName: "Private Seller", phone: "+12025550127",
-        phoneVerifiedAt: new Date(), sellerAgreementVersion, sellerAcceptedAt: new Date(),
+        phoneVerifiedAt: new Date(), sellerAgreementVersion: agreements.seller.version, sellerAcceptedAt: new Date(),
       });
       other = await repositories.users.create({
         email: "other@example.com",
@@ -456,7 +456,7 @@ describe.skipIf(!url)(
       expect(await submitDraft(seller, draftId, 2)).toMatchObject({ reason: "registration-required" });
       expect(await listings.countDocuments()).toBe(1);
       expect(await listings.findOne(original)).toEqual(before);
-      await repositories.marketplaceRegistrations.accept(seller.id, "seller", sellerAgreementVersion);
+      await repositories.marketplaceRegistrations.accept(seller.id, "seller");
       const submission = await submitDraft(seller, draftId, 2);
       if (!submission.ok) throw new Error(submission.reason);
       const newId = submission.listingId;
@@ -890,7 +890,7 @@ describe.skipIf(!url)(
       { phoneVerifiedAt: null },
       { sellerAgreementVersion: "old" },
     ])("refuses Submission despite bidding agreement acceptance with incomplete seller requirements %j", async change => {
-      await registrations().updateOne({ _id: seller.id }, { $set: { ...change, agreementVersion: "1", acceptedAt: new Date() } });
+      await registrations().updateOne({ _id: seller.id }, { $set: { ...change, bidderAgreementVersion: agreements.bidder.version, bidderAcceptedAt: new Date() } });
       const draft = await savedDraft();
       expect(await submitDraft(seller, draft.id, 1)).toMatchObject({ reason: "registration-required" });
       expect((await reviewQueue()).listings).toHaveLength(0);
@@ -930,7 +930,7 @@ describe.skipIf(!url)(
       expect((await correct(seller, id, 0, { miles: 1200 })).status).toBe(200);
       expect((await decide(id, 1)).status).toBe(200);
       expect((await openAuction(id)).status).toBe(201);
-      await repositories.marketplaceRegistrations.accept(seller.id, "seller", sellerAgreementVersion);
+      await repositories.marketplaceRegistrations.accept(seller.id, "seller");
       vi.stubEnv("TWILIO_AUTH_TOKEN", "");
       const fresh = await submitted(saved.id);
       expect((await reviewQueue()).listings.map(item => item.id)).toEqual([fresh]);

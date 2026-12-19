@@ -1,8 +1,5 @@
-import {
-  acceptedAgreement, acceptedSellerAgreement, biddingAgreementVersion,
-  sellerAgreementVersion, smsCooldownSeconds, type RegistrationProgress,
-} from "@/domain/account/marketplace-registration";
-import type { RegistrationRequest } from "@/domain/schemas/marketplace-registration";
+import { acceptedAgreement, agreements, smsCooldownSeconds, type RegistrationProgress } from "@/domain/account/marketplace-registration";
+import { acceptedRole, type RegistrationRequest } from "@/domain/schemas/marketplace-registration";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
 
 import { randomUUID } from "node:crypto";
@@ -18,8 +15,7 @@ export function registrationProgress(record: Registration | null): RegistrationP
       ? "••• " + record.phone.slice(-4)
       : record?.phone ?? "",
     verified: !!(record?.phone?.trim() && record.phoneVerifiedAt),
-    accepted: acceptedAgreement(record),
-    sellerAccepted: acceptedSellerAgreement(record),
+    accepted: { bidder: acceptedAgreement(record, "bidder"), seller: acceptedAgreement(record, "seller") },
     challenge: record?.providerId ? record.challenge ?? null : null,
   };
 }
@@ -38,11 +34,10 @@ export async function updateRegistration(userId: string, request: RegistrationRe
   const records = getNativeRepositories().marketplaceRegistrations;
   if (request.action === "details")
     return result(await records.saveDetails(userId, request.revision, request.legalName, request.phone));
-  if (request.action === "accept" || request.action === "accept-seller") {
-    const seller = request.action === "accept-seller";
-    const current = seller ? sellerAgreementVersion : biddingAgreementVersion;
-    if (request.version !== current) return { ok: false, reason: "agreement-changed" };
-    return result(await records.accept(userId, seller ? "seller" : "bidder", current));
+  if (request.action === "accept-bidder" || request.action === "accept-seller") {
+    const role = acceptedRole[request.action];
+    if (request.version !== agreements[role].version) return { ok: false, reason: "agreement-changed" };
+    return result(await records.accept(userId, role));
   }
 
   const record = await records.find(userId);

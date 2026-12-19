@@ -1,5 +1,6 @@
 import { parsePhoneNumberFromString } from "libphonenumber-js/max";
 import { z } from "./zod";
+import type { RegistrationRole } from "@/domain/account/marketplace-registration";
 
 const phone = z.string().trim().max(40).transform((input, context) => {
   const number = parsePhoneNumberFromString(input, { extract: false });
@@ -19,7 +20,10 @@ export const registrationRequest = z.discriminatedUnion("action", [
   }).refine(details => details.revision || details.phone, { message: "Enter your mobile number." }),
   z.strictObject({ action: z.literal("send"), revision: z.uuid() }),
   z.strictObject({ action: z.literal("check"), challenge: z.uuid(), code: z.string().trim().regex(/^\d{4,10}$/, "Enter the numeric code from your text.") }),
-  z.strictObject({ action: z.literal("accept"), version: z.string().max(64) }),
+  z.strictObject({ action: z.literal("accept-bidder"), version: z.string().max(64) }),
   z.strictObject({ action: z.literal("accept-seller"), version: z.string().max(64) }),
 ]);
 export type RegistrationRequest = z.output<typeof registrationRequest>;
+
+/** The role whose agreement each acceptance action accepts. */
+export const acceptedRole = { "accept-bidder": "bidder", "accept-seller": "seller" } as const satisfies Record<string, RegistrationRole>;
