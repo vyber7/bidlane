@@ -61,5 +61,18 @@ test("seller resumes private work after a lost save response and email verificat
     await verification.getByRole("button", { name: "Register to Sell" }).click();
     await expect(verification.getByRole("button", { name: "Reload Saved Draft" })).toBeVisible();
     await expect(verification.getByLabel("Make", { exact: true })).toHaveValue("Peugeot");
+
+    // Leaving Profile another way keeps the saved return only while the Draft stays open.
+    const savedReturn = () => page.evaluate(key => localStorage.getItem(key), `seller-registration:${seller.id}`);
+    await page.goto(`/account/profile?draft=${id}`);
+    await expect.poll(savedReturn).toBe(id);
+    await page.goto("/account/listings");
+    await page.getByRole("button", { name: /^Delete Draft\b.*Renault/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete Draft", exact: true }).click();
+    await expect(page.getByText(/No saved drafts yet/)).toBeVisible();
+    await page.goto("/account/profile");
+    await expect(page.getByRole("heading", { name: "Register to Sell" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Return to Draft" })).toHaveCount(0);
+    await expect.poll(savedReturn).toBeNull();
   });
 });
