@@ -4,7 +4,7 @@ import bcrypt from "bcrypt";
 import { ObjectId } from "mongodb";
 import { listingSchema } from "../domain/schemas/listing";
 import { createNativeRepositories } from "../prisma/native/repositories";
-import { password, photo, signIn, withEmptyDatabase } from "./support";
+import { completeSellerRegistration, password, photo, requestCode, signIn, verifyPhone, withEmptyDatabase } from "./support";
 
 const cron = { Authorization: "Bearer browser-test-cron-secret" };
 const vehicle = "2021 Porsche Cayman";
@@ -270,6 +270,17 @@ test("an independent administrator declares a Failed handoff after a completed c
       await sellerPage.getByRole("button", { name: /continue to photos/i }).click();
       await expect(sellerPage.getByText(/1 \/ 20 photos/)).toBeVisible();
       await sellerPage.getByRole("button", { name: /preview listing/i }).click();
+      const draftUrl = sellerPage.url();
+      await sellerPage.getByRole("button", { name: "Register to Sell" }).click();
+      await requestCode(sellerPage, "+12025550129", "Private Seller");
+      await verifyPhone(sellerPage);
+      await completeSellerRegistration(sellerPage);
+      await sellerPage.getByRole("link", { name: "Return to Draft" }).click();
+      await expect(sellerPage).toHaveURL(draftUrl);
+      await expect(sellerPage.getByRole("heading", { name: "Relist Your Vehicle" })).toBeVisible();
+      await expect(sellerPage.getByRole("link", { name: "original auction" })).toHaveAttribute("href", `/listing/${id}`);
+      await expect(sellerPage.getByText("Listing preview · Not submitted")).toBeVisible();
+      await expect(sellerPage.getByText("Photos (1)")).toBeVisible();
       await sellerPage.getByRole("button", { name: "Submit Listing", exact: true }).click();
       await expect(sellerPage).toHaveURL(/\/listing\/[a-f0-9]{24}$/);
       const successor = new URL(sellerPage.url()).pathname.split("/").pop()!;

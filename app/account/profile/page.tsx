@@ -1,5 +1,6 @@
 import { bidderProgress } from "@/server/queries/bidder-registration";
 import AccountRegistration from "@/app/account/components/AccountRegistration";
+import DraftReturn from "@/app/account/components/DraftReturn";
 import { currentRestrictions } from "@/server/queries/sanctions";
 import RestrictionNotice from "@/app/components/RestrictionNotice";
 import type { Metadata } from "next";
@@ -8,11 +9,15 @@ import EmailVerification from "@/app/account/components/EmailVerification";
 import ProfileEditor from "@/app/account/components/ProfileEditor";
 import { getAccountUser } from "@/server/queries/current-user";
 
-const Profile = async ({ searchParams }: { searchParams: Promise<{ listing?: string | string[] }> }) => {
+const Profile = async ({ searchParams }: { searchParams: Promise<{
+  listing?: string | string[];
+  draft?: string | string[];
+  mediaSkipped?: string | string[];
+}> }) => {
   const currentUser = await getAccountUser();
   if (!currentUser) return null;
 
-  const [restrictions, registration, { listing }] = await Promise.all([
+  const [restrictions, registration, { listing, draft, mediaSkipped }] = await Promise.all([
     currentRestrictions(currentUser.id), bidderProgress(currentUser.id), searchParams,
   ]);
   const listingId = typeof listing === "string" && /^[a-f0-9]{24}$/i.test(listing) ? listing : undefined;
@@ -24,6 +29,7 @@ const Profile = async ({ searchParams }: { searchParams: Promise<{ listing?: str
       </section>
       <EmailVerification verified={Boolean(currentUser.emailVerified)} />
       <AccountRegistration userId={currentUser.id} key={currentUser.id} initial={registration} emailVerified={!!currentUser.emailVerified} listingId={listingId} />
+      <DraftReturn userId={currentUser.id} draft={draft} mediaSkipped={mediaSkipped === "1"} />
       <Link
         href={`/sellers/${currentUser.id}`}
         className="inline-block rounded-sm text-sm font-bold underline underline-offset-2 hover:text-slate-700 hover:decoration-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"

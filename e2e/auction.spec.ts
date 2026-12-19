@@ -4,41 +4,13 @@ import { ObjectId } from "mongodb";
 import { listingSchema } from "../domain/schemas/listing";
 import { createNativeRepositories } from "../prisma/native/repositories";
 import type { AcceptedBidResponse } from "../domain/types/auction-events";
-import { password, photo, pixel, signIn, withEmptyDatabase } from "./support";
+import { completeSellerRegistration, password, photo, pixel, requestCode, signIn, verifyPhone, withEmptyDatabase } from "./support";
 
 const vehicle = /2021 Porsche Cayman/i;
 
 async function startRegistration(page: Page, phone: string) {
   await page.getByRole("link", { name: "Register to Bid" }).click();
   await requestCode(page, phone, "Private Buyer");
-}
-
-async function requestCode(page: Page, phone: string, legalName: string) {
-  const contact = page.getByRole("region", { name: "Private Contact Details" });
-  await contact.getByRole("textbox", { name: "Full legal name" }).fill(legalName);
-  await page.getByRole("textbox", { name: "Mobile number" }).fill(phone);
-  await page.getByRole("button", { name: "Save Details" }).click();
-  await expect(contact.getByText(phone, { exact: false })).toBeVisible();
-  await page.getByRole("button", { name: "Send Code" }).click();
-  await expect(page.getByRole("textbox", { name: "SMS code" })).toBeVisible();
-  await page.goto("/account/profile");
-  await expect(contact.getByText("••• " + phone.slice(-4))).toBeVisible();
-}
-
-async function verifyPhone(page: Page) {
-  await page.getByRole("textbox", { name: "SMS code" }).fill("123456");
-  await page.getByRole("button", { name: "Verify Phone" }).click();
-  await expect(page.getByText("Phone verified for buying and selling.")).toBeVisible();
-}
-
-async function completeSellerRegistration(page: Page) {
-  const seller = page.getByRole("region", { name: "Register to Sell" });
-  await expect(seller.getByRole("heading", { name: /Seller Agreement.*version/i })).toBeVisible();
-  const checkbox = seller.getByRole("checkbox", { name: "I accept the seller agreement" });
-  await expect(checkbox).not.toBeChecked();
-  await checkbox.check();
-  await seller.getByRole("button", { name: "Complete Seller Registration" }).click();
-  await expect(page.getByRole("heading", { name: "Seller Registration Complete" })).toBeVisible();
 }
 
 async function completeBidderRegistration(page: Page) {

@@ -71,7 +71,11 @@ export default function useListingDraft(payload: DraftPayload, initialDraft: Lis
       }
       return draft;
     }
-    const { conflict, message } = failure(outcome, saveFailure);
+    const failed = failure(outcome, saveFailure);
+    const { conflict } = failed;
+    const message = outcome.status === "uncertain"
+      ? "We couldn’t confirm the save. Your changes are still here. Retry with Save Draft before leaving."
+      : failed.message;
     if (mounted.current) { setStatus(conflict ? "conflict" : "error"); setMessage(message); }
     throw new Error(message);
   }, [failure]);

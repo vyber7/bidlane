@@ -6,7 +6,6 @@ import toast from "react-hot-toast";
 import { useEffect, useId, useRef, useState } from "react";
 import AuctionPhoto from "@/app/components/AuctionPhoto";
 import AuthorizedUploadButton from "@/app/components/AuthorizedUploadButton";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { listingSchema, MAX_LISTING_PHOTOS } from "@/domain/schemas/listing";
 import { MAX_UPLOAD_SIZE_LABEL } from "@/domain/uploads/upload-policy";
@@ -35,14 +34,21 @@ const focusRing = "focus-visible:outline focus-visible:outline-2 focus-visible:o
 const primary = `rounded-lg bg-slate-900 px-5 py-3 text-sm font-semibold text-white hover:bg-slate-700 ${focusRing} disabled:cursor-not-allowed disabled:opacity-50`;
 const secondary = `rounded-lg border border-slate-300 px-4 py-3 text-sm font-semibold hover:bg-slate-50 ${focusRing} disabled:opacity-50`;
 
-export default function SubmitForm({ initialDraft, emailVerified = false, restricted = false }: { restricted?: boolean; initialDraft?: ListingDraftDTO; emailVerified?: boolean }) {
+export default function SubmitForm({ initialDraft, emailVerified = false, contact, restricted = false, mediaSkipped = false }: {
+  restricted?: boolean;
+  mediaSkipped?: boolean;
+  initialDraft?: ListingDraftDTO;
+  emailVerified?: boolean;
+  contact?: { hasLegalName: boolean; phoneVerified: boolean };
+}) {
   const [step, setStep] = useState(initialDraft?.payload.step === 3 && !initialDraft.payload.images.length ? 2 : initialDraft?.payload.step ?? 0);
   const media = useListingMedia({ photos: initialDraft?.payload.images ?? [], records: initialDraft?.payload.vehicleRecords ?? [], coverMode: "first" });
   const { photos: images, records } = media;
   const [details, setDetails] = useState<ListingDetailsFormValues>(initialDraft?.payload.details ?? initialListingDetails);
   const [photoChecklist, setPhotoChecklist] = useState<DraftPayload["photoChecklist"]>(initialDraft?.payload.photoChecklist ?? []);
   const [error, setError] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
+  const [busy, setBusy] = useState<"exit" | "submit" | null>(null);
+  const isLoading = busy !== null;
   const submitting = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const router = useRouter();
@@ -59,26 +65,31 @@ export default function SubmitForm({ initialDraft, emailVerified = false, restri
   const waitForUpload = media.uploading ? { "aria-describedby": uploadReasonId } : {};
   const snapshot = (): DraftPayload => ({ ...payload, details: getValues() });
 
-  async function saveDraft(exit = false) {
-    if (media.uploading) return;
-    if (exit) setIsLoading(true);
+  async function saveDraft(exit?: "listings" | "registration") {
+    if (saveDisabled) return;
+    if (exit) setBusy("exit");
     try {
-      await draft.save(snapshot());
-      if (exit) { router.push("/account/listings"); router.refresh(); }
-    } catch { setIsLoading(false); /* The draft banner keeps the failure visible. */ }
+      const { id } = await draft.save(snapshot());
+      if (exit) {
+        const query = new URLSearchParams({ draft: id });
+        if (mediaSkipped) query.set("mediaSkipped", "1");
+        router.push(exit === "registration" ? `/account/profile?${query}#register-to-sell` : "/account/listings");
+        router.refresh();
+      }
+    } catch { setBusy(null); /* The draft banner keeps the failure visible. */ }
   }
   useEffect(() => { heading.current?.focus(); }, [step]);
   const changeStep = (next: number) => { setError(""); setStep(next); };
 
   async function submitListing() {
-    if ((restricted && !draft.submissionUncertain) || submitting.current || !emailVerified || media.uploading) return;
+    if ((!draft.submissionUncertain && (restricted || !emailVerified)) || submitting.current || media.uploading) return;
     const next = snapshot();
     if (!draft.submissionUncertain) {
       const validationError = validationMessage(listingSchema, { ...next.details, images: next.images, vehicleRecords: next.vehicleRecords });
       if (validationError !== true) { setError(validationError); return; }
     }
     submitting.current = true;
-    setIsLoading(true);
+    setBusy("submit");
     setError("");
     try {
       const listingId = await draft.submit(next);
@@ -87,11 +98,17 @@ export default function SubmitForm({ initialDraft, emailVerified = false, restri
       router.refresh();
     } catch {
       submitting.current = false;
-      setIsLoading(false);
+      setBusy(null);
     }
   }
 
   const title = listingTitle(details);
+  const remaining = [
+    ...(!emailVerified ? ["verify your email"] : []),
+    ...(!contact?.hasLegalName ? ["provide your full legal name privately"] : []),
+    ...(!contact?.phoneVerified ? ["confirm your mobile number by SMS"] : []),
+    "accept the seller agreement",
+  ];
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-8">
       <div className="mb-6 rounded-xl border border-slate-200 bg-stone-50 p-4">
@@ -99,15 +116,15 @@ export default function SubmitForm({ initialDraft, emailVerified = false, restri
           <p role="status" className="text-sm font-semibold text-slate-700">{draft.saving ? "Saving Draft…" : draft.dirty ? "Unsaved changes" : draft.status === "saved" ? "Draft saved" : "Private listing draft"}</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={saveDisabled} {...waitForUpload} onClick={() => void saveDraft()} className={secondary}>Save Draft</button>
-            <button type="button" disabled={saveDisabled} {...waitForUpload} onClick={() => void saveDraft(true)} className={secondary}>Save & Exit</button>
+            <button type="button" disabled={saveDisabled} {...waitForUpload} onClick={() => void saveDraft("listings")} className={secondary}>Save & Exit</button>
           </div>
         </div>
-        <p id={uploadReasonId} role="status" className="mt-2 text-sm font-semibold text-amber-900 empty:mt-0">{media.uploading ? "Uploading… Wait for your uploads to finish before saving or submitting." : ""}</p>
+        <p id={uploadReasonId} role="status" className="mt-2 text-sm font-semibold text-amber-900 empty:mt-0">{media.uploading ? "Uploading… Wait for your uploads to finish before saving, registering or submitting." : ""}</p>
         <p className="mt-2 text-xs leading-5 text-slate-500">Changes save automatically. Wait for “Draft saved” before leaving, or use Save & exit. Drafts aren’t listed publicly; find them in Account → Listings.</p>
         {draft.submissionUncertain && (
           <div className="mt-3">
             <p className="mb-2 text-sm text-slate-700">Retry Submission to recover the Listing for the version you already reviewed. Draft saving is paused until the outcome is known.</p>
-            <button type="button" disabled={isLoading || !emailVerified} onClick={submitListing} className={primary}>Retry Submission</button>
+            <button type="button" disabled={isLoading || media.uploading} {...waitForUpload} onClick={submitListing} className={primary}>Retry Submission</button>
           </div>
         )}
         {draft.message && <p role="alert" className="mt-3 text-sm text-rose-700">{draft.message}</p>}
@@ -119,6 +136,12 @@ export default function SubmitForm({ initialDraft, emailVerified = false, restri
         {steps.map(({ label }, index) => <li key={label} aria-current={step === index ? "step" : undefined} className={`border-t-4 pt-3 text-xs sm:text-sm ${step === index ? "border-amber-500 font-bold text-slate-900" : "border-slate-200 text-slate-500"}`}><span className="block text-xs">Step {index + 1}</span>{label}</li>)}
       </ol>
       <h2 ref={heading} tabIndex={-1} className="mb-2 text-xl font-bold outline-none">{steps[step].title}</h2>
+      <div className="my-4 flex flex-wrap items-center gap-3 rounded-xl bg-amber-50 p-4">
+        <p className="min-w-48 flex-1 text-sm leading-6 text-slate-700">
+          Before submitting, {new Intl.ListFormat("en").format(remaining)}. You can keep working privately or save and return here after registration.
+        </p>
+        <button type="button" disabled={saveDisabled} {...waitForUpload} onClick={() => void saveDraft("registration")} className={secondary}>Register to Sell</button>
+      </div>
       <p className="mb-6 text-sm leading-6 text-slate-500">{step === 0 ? "Tell buyers about your vehicle. All details are required except the VIN and reserve price. You can edit everything before submitting." : step === 1 ? "Help buyers understand what they’re bidding on. Share what you know and be explicit about anything unknown." : step === 2 ? `Add up to ${MAX_LISTING_PHOTOS} photos. The first photo will be your cover image.` : "Review your listing below. Submit when everything looks right."}</p>
       {error && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       <form hidden={step > 1} noValidate onSubmit={async (event) => {
@@ -223,8 +246,7 @@ export default function SubmitForm({ initialDraft, emailVerified = false, restri
             <div className="grid grid-cols-2 gap-3">{images.map((url, index) => <AuctionPhoto key={url} src={url} alt={`${title}, photo ${index + 1}`} sizes="(min-width: 1024px) 360px, 50vw" className="rounded-lg bg-slate-100" />)}</div>
           </div>
         </article>
-        {!emailVerified && <p className="mt-5 text-sm text-amber-900">Your draft can be saved now. <Link href="/account/profile" className="font-bold underline">Verify your email</Link> before submitting.</p>}
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-slate-500">Ready? Submit to create your listing.</p><button type="button" disabled={restricted || isLoading || media.uploading || !emailVerified || draft.submissionUncertain || draft.status === "conflict"} {...waitForUpload} onClick={submitListing} className={primary}>{isLoading ? "Submitting…" : "Submit Listing"}</button></div>
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-slate-500">Ready? Submit to create your listing.</p><button type="button" disabled={restricted || isLoading || media.uploading || !emailVerified || draft.submissionUncertain || draft.status === "conflict"} {...waitForUpload} onClick={submitListing} className={primary}>{busy === "submit" ? "Submitting…" : "Submit Listing"}</button></div>
       </>}
       </fieldset>
     </div>

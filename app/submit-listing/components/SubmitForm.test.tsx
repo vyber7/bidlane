@@ -90,9 +90,11 @@ describe("guided vehicle submission", () => {
     try {
       mocks.post.mockRejectedValueOnce(new Error("Connection lost after Submission committed"));
       mocks.post.mockResolvedValueOnce({ data: { id: "recovered-listing" } });
-      render(<SubmitForm emailVerified initialDraft={reviewedDraft} />);
+      const { rerender } = render(<SubmitForm emailVerified initialDraft={reviewedDraft} />);
       await next("Submit Listing");
       expect(screen.getByText("Unable to submit. Please try again.")).toBeDefined();
+      rerender(<SubmitForm emailVerified={false} initialDraft={reviewedDraft} />);
+      expect(screen.getByRole("button", { name: "Register to Sell" })).toHaveProperty("disabled", true);
 
       await next("Edit Details");
       fireEvent.change(screen.getByLabelText("Model", { exact: true }), { target: { value: "911 Turbo" } });
@@ -203,6 +205,47 @@ describe("guided vehicle submission", () => {
 });
 
 describe("draft resume and exit", () => {
+  it("shows only outstanding registration steps in the editor and preview", async () => {
+    const { rerender } = render(<SubmitForm />);
+    expect(screen.getByText(/verify your email.*full legal name.*SMS.*seller agreement/i)).toBeDefined();
+    rerender(<SubmitForm key="returning" emailVerified initialDraft={reviewedDraft} contact={{ hasLegalName: true, phoneVerified: true }} />);
+    expect(screen.getByText(/accept the seller agreement/i)).toBeDefined();
+    expect(screen.queryByText(/verify your email|full legal name|SMS/i)).toBeNull();
+    expect(screen.getByRole("button", { name: "Register to Sell" })).toBeDefined();
+  });
+
+  it("saves the latest incomplete details before opening seller registration", async () => {
+    render(<SubmitForm />);
+    fireEvent.change(screen.getByLabelText("Make", { exact: true }), { target: { value: "Porsche" } });
+    await next("Register to Sell");
+    const draftId = new URL(window.location.href).searchParams.get("draft");
+    expect(draftId).toMatch(/^[a-f0-9]{24}$/);
+    expect(mocks.post).toHaveBeenCalledWith("/api/listing-drafts", expect.objectContaining({
+      id: draftId, payload: expect.objectContaining({ details: expect.objectContaining({ make: "Porsche" }), step: 0 }),
+    }));
+    expect(mocks.push).toHaveBeenCalledWith(`/account/profile?draft=${draftId}#register-to-sell`);
+  });
+
+  it("stays in preview after an interrupted save and retries before leaving without submitting", async () => {
+    const interrupted = Promise.withResolvers<never>();
+    mocks.patch.mockReturnValueOnce(interrupted.promise);
+    render(<SubmitForm emailVerified initialDraft={reviewedDraft} />);
+    await next("Edit Photos");
+    await upload("Add More Photos", "rear.jpg");
+    await next("Preview Listing");
+    await next("Register to Sell");
+    expect(screen.getByRole("button", { name: "Submit Listing" })).toBeDefined();
+    expect(mocks.push).not.toHaveBeenCalled();
+    await act(async () => interrupted.reject(new Error("Connection lost")));
+    expect(screen.getByRole("alert").textContent).toMatch(/confirm.*save.*retry/i);
+    expect(screen.getByText("Photos (2)")).toBeDefined();
+    expect(mocks.push).not.toHaveBeenCalled();
+    await next("Register to Sell");
+    expect(mocks.patch.mock.calls[1]).toEqual(mocks.patch.mock.calls[0]);
+    expect(mocks.push).toHaveBeenCalledWith(`/account/profile?draft=${reviewedDraft.id}#register-to-sell`);
+    expect(mocks.post).not.toHaveBeenCalledWith("/api/new-listing", expect.anything());
+  });
+
   it("keeps draft saving available before email verification", async () => {
     render(<SubmitForm emailVerified={false} />);
     fireEvent.change(screen.getByLabelText("Make", { exact: true }), { target: { value: "Porsche" } });
@@ -417,6 +460,21 @@ describe("saving the Draft while an upload is in progress", () => {
     ...reviewedDraft,
     payload: { ...reviewedDraft.payload, step: 2, vehicleRecords: [{ label: "Receipt", url: cloudinary("receipt.pdf") }] },
   };
+
+  it("waits for uploads and carries the Relisting warning through seller registration", async () => {
+    render(<SubmitForm initialDraft={onPhotoStep} mediaSkipped />);
+    holdUploads = true;
+    await upload("Add More Photos", "new.jpg");
+    expectWaitingForUpload("Register to Sell");
+    await next("Register to Sell");
+    expect(mocks.push).not.toHaveBeenCalled();
+    await finishUpload("new.jpg");
+    await next("Register to Sell");
+    expect(mocks.patch).toHaveBeenCalledWith(`/api/listing-drafts/${onPhotoStep.id}`, expect.objectContaining({
+      payload: expect.objectContaining({ step: 2, images: [cloudinary("car.jpg"), cloudinary("new.jpg")] }),
+    }));
+    expect(mocks.push).toHaveBeenCalledWith(`/account/profile?draft=${onPhotoStep.id}&mediaSkipped=1#register-to-sell`);
+  });
 
   it("holds Save Draft and Save & Exit until the upload finishes, then saves the uploaded photo", async () => {
     render(<SubmitForm emailVerified initialDraft={onPhotoStep} />);

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ user: vi.fn(), find: vi.fn() }));
 vi.mock("@/server/platform/native-repositories", () => ({
-  getNativeRepositories: () => ({ sanctions: { current: async () => [] }, drafts: { owned: mocks.find } }),
+  getNativeRepositories: () => ({ sanctions: { current: async () => [] }, bidderRegistrations: { find: async () => null }, drafts: { owned: mocks.find } }),
   withNativeTransaction: () => { throw new Error("Unexpected native transaction in this test"); },
 }));
 vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));
