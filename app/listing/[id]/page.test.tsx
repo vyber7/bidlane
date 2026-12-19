@@ -6,7 +6,7 @@ import type { Listing } from "@/domain/types/database";
 import type { ListingPageView } from "@/server/queries/listing-page-view";
 import { vehicleFactsIn } from "@/app/test/vehicle-facts";
 
-vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({ bidderRegistrations: { find: async () => null }, sanctions: { current: mocks.restrictions } }) }));
+vi.mock("@/server/platform/native-repositories", () => ({ getNativeRepositories: () => ({ marketplaceRegistrations: { find: async () => null }, sanctions: { current: mocks.restrictions } }) }));
 const mocks = vi.hoisted(() => ({ view: vi.fn(), user: vi.fn(), restrictions: vi.fn().mockResolvedValue([]) }));
 vi.mock("@/server/queries/listing-page-view", () => ({ getListingPageView: mocks.view, findListingSnapshot: vi.fn() }));
 vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));

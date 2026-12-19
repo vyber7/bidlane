@@ -1,4 +1,4 @@
-import { hasRegistration } from "@/server/queries/bidder-registration";
+import { isRegisteredBidder } from "@/server/queries/marketplace-registration";
 import { currentRestrictions } from "@/server/queries/sanctions";
 import RestrictionNotice from "@/app/components/RestrictionNotice";
 import LocalTime from "@/app/components/LocalTime";
@@ -59,7 +59,7 @@ const Listing = async (props: Params) => {
   } = view;
   const [restrictions, registered] = await Promise.all([
     viewer ? currentRestrictions(viewer.id) : [],
-    viewer?.emailVerified && viewer.id !== listing.userId ? hasRegistration(viewer.id) : false,
+    viewer?.emailVerified && viewer.id !== listing.userId ? isRegisteredBidder(viewer.id) : false,
   ]);
   const selling = restrictions.find(item => item.scope === "selling");
   const bidding = restrictions.find(item => item.scope === "bidding");

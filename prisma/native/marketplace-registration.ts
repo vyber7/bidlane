@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { isDuplicateKey } from "./transaction-errors";
 import { ObjectId, type ClientSession, type Db } from "mongodb";
-import { registeredBidder, registeredSeller, smsCooldownSeconds, type BidderRegistration } from "@/domain/auction/bidder-registration";
+import { registeredBidder, registeredSeller, smsCooldownSeconds, type MarketplaceRegistration } from "@/domain/account/marketplace-registration";
 
-export type Registration = BidderRegistration & {
+export type Registration = MarketplaceRegistration & {
   _id: string;
   revision: string;
   registrationLock?: ObjectId;
@@ -14,8 +14,8 @@ export type Registration = BidderRegistration & {
 
 type PhoneChallenge = { userId: string; phone: string; challenge: string; providerId: string };
 
-export function bidderRegistrationRepository(db: Db, session?: ClientSession) {
-  const records = db.collection<Registration>("BidderRegistration");
+export function marketplaceRegistrationRepository(db: Db, session?: ClientSession) {
+  const records = db.collection<Registration>("MarketplaceRegistration");
   const find = (userId: string) => records.findOne({ _id: userId }, { session });
   // Write to the contact record so both actions serialize with phone changes
   // under snapshot isolation. Leave the Profile revision intact.

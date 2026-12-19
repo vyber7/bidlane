@@ -1,5 +1,5 @@
-import { sellerAgreementVersion } from "@/domain/auction/bidder-registration";
-import type { Registration } from "./bidder-registration";
+import { sellerAgreementVersion } from "@/domain/account/marketplace-registration";
+import type { Registration } from "./marketplace-registration";
 import { decideSanction } from "@/server/listing/sanctions";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
@@ -136,7 +136,7 @@ describe.skipIf(!url)(
   () => {
     let connection: DatabaseV8, repositories: NativeRepositories;
     let seller: AuthUser, other: AuthUser, admin: AuthUser;
-    const registrations = () => connection.database.collection<Registration>("BidderRegistration");
+    const registrations = () => connection.database.collection<Registration>("MarketplaceRegistration");
     beforeAll(async () => {
       const parsed = new ConnectionString(url!);
       if (
@@ -456,7 +456,7 @@ describe.skipIf(!url)(
       expect(await submitDraft(seller, draftId, 2)).toMatchObject({ reason: "registration-required" });
       expect(await listings.countDocuments()).toBe(1);
       expect(await listings.findOne(original)).toEqual(before);
-      await repositories.bidderRegistrations.accept(seller.id, "seller", sellerAgreementVersion);
+      await repositories.marketplaceRegistrations.accept(seller.id, "seller", sellerAgreementVersion);
       const submission = await submitDraft(seller, draftId, 2);
       if (!submission.ok) throw new Error(submission.reason);
       const newId = submission.listingId;
@@ -901,7 +901,7 @@ describe.skipIf(!url)(
       const session = connection.mongoClient.startSession();
       try {
         session.startTransaction();
-        const records = createNativeRepositories(connection.database, session).bidderRegistrations;
+        const records = createNativeRepositories(connection.database, session).marketplaceRegistrations;
         const current = await records.find(seller.id);
         const changed = await records.saveDetails(seller.id, current!.revision, "Private Seller", "+12025550128");
         expect(changed?.phone).toBe("+12025550128");
@@ -930,7 +930,7 @@ describe.skipIf(!url)(
       expect((await correct(seller, id, 0, { miles: 1200 })).status).toBe(200);
       expect((await decide(id, 1)).status).toBe(200);
       expect((await openAuction(id)).status).toBe(201);
-      await repositories.bidderRegistrations.accept(seller.id, "seller", sellerAgreementVersion);
+      await repositories.marketplaceRegistrations.accept(seller.id, "seller", sellerAgreementVersion);
       vi.stubEnv("TWILIO_AUTH_TOKEN", "");
       const fresh = await submitted(saved.id);
       expect((await reviewQueue()).listings.map(item => item.id)).toEqual([fresh]);

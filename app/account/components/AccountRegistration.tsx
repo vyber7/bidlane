@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { FiCheck } from "react-icons/fi";
 import { api, getApiErrorMessage } from "@/app/hooks/api-client";
-import { biddingAgreementVersion, sellerAgreementVersion, type RegistrationProgress } from "@/domain/auction/bidder-registration";
-import type { RegistrationRequest } from "@/domain/schemas/bidder-registration";
+import { biddingAgreementVersion, sellerAgreementVersion, type RegistrationProgress } from "@/domain/account/marketplace-registration";
+import type { RegistrationRequest } from "@/domain/schemas/marketplace-registration";
 
 const primary = "rounded-lg bg-slate-950 px-4 py-3 font-bold text-white hover:bg-slate-800 disabled:opacity-50 focus-visible:outline-offset-4";
 const secondary = "py-2 font-semibold underline underline-offset-4 disabled:opacity-50";
@@ -69,7 +69,7 @@ export default function AccountRegistration({ emailVerified, initial, listingId,
     setError("");
     setMessage("");
     try {
-      const { data } = await api.post<RegistrationProgress>("/api/account/bidder-registration", request);
+      const { data } = await api.post<RegistrationProgress>("/api/account/marketplace-registration", request);
       setProgress(data);
       setEditing(false);
       setMessage({

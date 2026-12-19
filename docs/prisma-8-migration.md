@@ -99,9 +99,9 @@ created them.
 Eleven collections use native string `_id` values and are intentionally
 outside the typed contract: `ContactRateLimit`, `UploadedAsset`, `UploadQuota`,
 `AbuseQuota`, `PasswordReset`, `PasswordResetQuota`, `RecoveryEmail`, `ProblemReport`,
-`AccountGate`, `AccountSanction` and `BidderRegistration`. Their
+`AccountGate`, `AccountSanction` and `MarketplaceRegistration`. Their
 IDs encode quota buckets, asset identities, recovery workflow keys,
-report numbers, account and scope pairs, random decision references or the registered bidder’s account ID. Rewriting them as ObjectIds would
+report numbers, account and scope pairs, random decision references or the registered account’s ID. Rewriting them as ObjectIds would
 break application contracts. Their application queries
 now use `prisma/native/` repositories. Sanction records use account ID strings for participants and administrators.
 Existing foreign-key fields still store ObjectIds,

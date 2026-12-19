@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/server/platform/native-repositories", () => ({
-  getNativeRepositories: () => ({ bidderRegistrations: { find: async () => null }, drafts: { list: async () => [] }, sanctions: { current: mocks.restrictions } }),
+  getNativeRepositories: () => ({ marketplaceRegistrations: { find: async () => null }, drafts: { list: async () => [] }, sanctions: { current: mocks.restrictions } }),
   withNativeTransaction: () => { throw new Error("Unexpected native transaction in this test"); },
 }));
 vi.mock("@/server/queries/current-user", () => ({ getAccountUser: mocks.getAccountUser }));

@@ -1,4 +1,4 @@
-import { bidderProgress } from "@/server/queries/bidder-registration";
+import { marketplaceRegistrationProgress } from "@/server/queries/marketplace-registration";
 import AccountRegistration from "@/app/account/components/AccountRegistration";
 import DraftReturn from "@/app/account/components/DraftReturn";
 import { currentRestrictions } from "@/server/queries/sanctions";
@@ -19,7 +19,7 @@ const Profile = async ({ searchParams }: { searchParams: Promise<{
   if (!currentUser) return null;
 
   const [restrictions, registration, drafts, { listing, draft, mediaSkipped }] = await Promise.all([
-    currentRestrictions(currentUser.id), bidderProgress(currentUser.id), getNativeRepositories().drafts.list(currentUser.id), searchParams,
+    currentRestrictions(currentUser.id), marketplaceRegistrationProgress(currentUser.id), getNativeRepositories().drafts.list(currentUser.id), searchParams,
   ]);
   const listingId = typeof listing === "string" && /^[a-f0-9]{24}$/i.test(listing) ? listing : undefined;
   return (

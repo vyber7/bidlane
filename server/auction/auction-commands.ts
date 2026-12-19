@@ -96,7 +96,7 @@ async function writeBid(
   // A bid can reach the server before either opening request. Validate it
   // against the scheduled terms first, then commit both transitions together.
   if (!await tx.sanctions.allowed(bidder.id, "bidding")) return { ok: false, reason: "restricted" };
-  if (process.env.BIDDER_REGISTRATION_MODE !== "preview" && !await tx.bidderRegistrations.allowBid(bidder.id)) {
+  if (process.env.BIDDER_REGISTRATION_MODE !== "preview" && !await tx.marketplaceRegistrations.allowBid(bidder.id)) {
     return { ok: false, reason: "registration-required" };
   }
   const due = dueOpening(listing, bidTime);

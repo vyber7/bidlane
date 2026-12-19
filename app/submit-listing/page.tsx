@@ -1,5 +1,5 @@
 import { currentRestrictions } from "@/server/queries/sanctions";
-import { bidderProgress } from "@/server/queries/bidder-registration";
+import { marketplaceRegistrationProgress } from "@/server/queries/marketplace-registration";
 import RestrictionNotice from "@/app/components/RestrictionNotice";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
 import { sellerRegistrationRequired, serializeDraft } from "@/server/listing/listing-submission";
@@ -24,7 +24,7 @@ async function SubmitVehicle({ searchParams }: { searchParams: Promise<{ draft?:
   const [soldAuctions, currentUser] = await Promise.all([getSoldAuctions(), getCurrentUser()]);
 
   if (!currentUser) redirect("/signin");
-  const [restrictions, progress] = await Promise.all([currentRestrictions(currentUser.id), bidderProgress(currentUser.id)]);
+  const [restrictions, progress] = await Promise.all([currentRestrictions(currentUser.id), marketplaceRegistrationProgress(currentUser.id)]);
   const restriction = restrictions.find(item => item.scope === "selling");
   const { draft: draftId, mediaSkipped } = await searchParams;
   let initialDraft;

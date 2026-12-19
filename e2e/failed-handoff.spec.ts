@@ -1,4 +1,4 @@
-import { biddingAgreementVersion } from "../domain/auction/bidder-registration";
+import { biddingAgreementVersion } from "../domain/account/marketplace-registration";
 import { expect, test, type Page } from "@playwright/test";
 import bcrypt from "bcrypt";
 import { ObjectId } from "mongodb";
@@ -48,7 +48,7 @@ test("an independent administrator declares a Failed handoff after a completed c
         })),
     );
     await database.collection("User").updateOne({ _id: new ObjectId(admin.id) }, { $set: { role: "ADMIN" } });
-    await database.collection<import("../prisma/native/bidder-registration").Registration>("BidderRegistration").insertOne({
+    await database.collection<import("../prisma/native/marketplace-registration").Registration>("MarketplaceRegistration").insertOne({
       _id: buyer.id, revision: crypto.randomUUID(), legalName: "Private Buyer", phone: "+12025550123",
       phoneVerifiedAt: new Date(), agreementVersion: biddingAgreementVersion, acceptedAt: new Date(),
     });

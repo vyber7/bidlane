@@ -137,7 +137,7 @@ export function submitDraft(user: { id: string; emailVerified?: Date | null }, i
     }
     if (!user.emailVerified) return { ok: false, reason: "unverified" };
     if (!await tx.sanctions.allowed(userId, "selling")) return { ok: false, reason: "restricted" };
-    if (sellerRegistrationRequired() && !await tx.bidderRegistrations.allowSubmission(userId)) return { ok: false, reason: "registration-required" };
+    if (sellerRegistrationRequired() && !await tx.marketplaceRegistrations.allowSubmission(userId)) return { ok: false, reason: "registration-required" };
     const payload = draftPayloadSchema.parse(draft.payload);
     const parsed = listingSchema.safeParse({ ...payload.details, images: payload.images, vehicleRecords: payload.vehicleRecords });
     if (!parsed.success) return { ok: false, reason: "incomplete", message: parsed.error.issues[0].message };

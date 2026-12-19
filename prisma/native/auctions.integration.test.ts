@@ -1,4 +1,4 @@
-import { biddingAgreementVersion } from "../../domain/auction/bidder-registration";
+import { biddingAgreementVersion } from "../../domain/account/marketplace-registration";
 import { POST as countdown } from "@/app/api/auction-open/route";
 import { decideSanction } from "@/server/listing/sanctions";
 import { setSavedSearch } from "@/server/engagement/saved-searches";
@@ -130,7 +130,7 @@ describe.skipIf(!url)(
         emailVerified: new Date(),
       });
       const now = new Date();
-      await connection.database.collection<import("./bidder-registration").Registration>("BidderRegistration").insertMany(
+      await connection.database.collection<import("./marketplace-registration").Registration>("MarketplaceRegistration").insertMany(
         [buyer, other].map(({ id }) => ({
           revision: crypto.randomUUID(),
           _id: id, legalName: "Private Buyer", phone: "+12025550123", phoneVerifiedAt: now,
@@ -472,7 +472,7 @@ describe.skipIf(!url)(
     );
 
     it("blocks an email-only bidder before opening a due Auction or extending a late one", async () => {
-      await connection.database.collection("BidderRegistration").deleteMany({});
+      await connection.database.collection("MarketplaceRegistration").deleteMany({});
       const now = new Date(), startsAt = new Date(+now + 60000), endsAt = new Date(+now + 120000);
       const upcoming = await seed({ status: "UPCOMING", reviewStatus: "APPROVED" });
       const live = await seed({ auctionEndsAt: endsAt });
@@ -490,8 +490,8 @@ describe.skipIf(!url)(
     it("keeps the original response after a phone change without charging quota or leaking private details", async () => {
       const listing = await seed();
       const first = accepted(await bid(buyer, listing.id));
-      const registration = await repositories.bidderRegistrations.find(buyer.id);
-      await repositories.bidderRegistrations.saveDetails(buyer.id, registration!.revision, "Private Buyer", "+12025550124");
+      const registration = await repositories.marketplaceRegistrations.find(buyer.id);
+      await repositories.marketplaceRegistrations.saveDetails(buyer.id, registration!.revision, "Private Buyer", "+12025550124");
       const quotas = () => connection.database.collection("AbuseQuota").find().sort({ _id: 1 }).toArray();
       const before = await quotas();
       expect(await bid(buyer, listing.id)).toEqual({ ok: true, replayed: true, response: first });
@@ -503,7 +503,7 @@ describe.skipIf(!url)(
 
     it("lets a registered buyer bid with outdated seller terms when Twilio is unavailable", async () => {
       vi.stubEnv("TWILIO_AUTH_TOKEN", "");
-      await connection.database.collection<import("./bidder-registration").Registration>("BidderRegistration").updateOne(
+      await connection.database.collection<import("./marketplace-registration").Registration>("MarketplaceRegistration").updateOne(
         { _id: buyer.id }, { $set: { sellerAgreementVersion: "old", sellerAcceptedAt: new Date() } },
       );
       const listing = await seed();
@@ -514,7 +514,7 @@ describe.skipIf(!url)(
 
     it("requires renewed acceptance for the current agreement and enforces the preview cutover", async () => {
       const listing = await seed();
-      await connection.database.collection("BidderRegistration").updateMany({}, { $set: { agreementVersion: "old" } });
+      await connection.database.collection("MarketplaceRegistration").updateMany({}, { $set: { agreementVersion: "old" } });
       expect(await bid(buyer, listing.id)).toMatchObject({ reason: "registration-required" });
       vi.stubEnv("BIDDER_REGISTRATION_MODE", "preview");
       expect(await bid(buyer, listing.id)).toMatchObject({ ok: true });

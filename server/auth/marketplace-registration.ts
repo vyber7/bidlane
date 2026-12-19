@@ -1,12 +1,12 @@
 import {
   acceptedAgreement, acceptedSellerAgreement, biddingAgreementVersion,
   sellerAgreementVersion, smsCooldownSeconds, type RegistrationProgress,
-} from "@/domain/auction/bidder-registration";
-import type { RegistrationRequest } from "@/domain/schemas/bidder-registration";
+} from "@/domain/account/marketplace-registration";
+import type { RegistrationRequest } from "@/domain/schemas/marketplace-registration";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
 
 import { randomUUID } from "node:crypto";
-import type { Registration } from "@/prisma/native/bidder-registration";
+import type { Registration } from "@/prisma/native/marketplace-registration";
 import { verifySms } from "./twilio-verify";
 import { checkAbuseLimit, type AbuseLimitRejection } from "@/server/quotas/abuse-limits";
 
@@ -35,7 +35,7 @@ function result(record: Registration | null): Outcome {
 }
 
 export async function updateRegistration(userId: string, request: RegistrationRequest): Promise<Outcome> {
-  const records = getNativeRepositories().bidderRegistrations;
+  const records = getNativeRepositories().marketplaceRegistrations;
   if (request.action === "details")
     return result(await records.saveDetails(userId, request.revision, request.legalName, request.phone));
   if (request.action === "accept" || request.action === "accept-seller") {

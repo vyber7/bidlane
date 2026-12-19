@@ -632,7 +632,7 @@ A selling restriction cancels scheduled starts permanently. Sellers can still sa
 
 Choose **Register to Bid** on an Upcoming or Open Listing or in **Account → Profile**. Verify your email, enter your full legal name and international mobile number, request an SMS, enter its code and accept the displayed bidding agreement. Resume from Profile after leaving or losing a response. If SMS delivery fails, choose **Refresh Progress** before requesting another text. The originating Listing ID is remembered for this account in the same browser until you follow **Return to Listing**. A phone change requires a fresh check. A new agreement version requires fresh acceptance. Registration is free and covers all Auctions. Vehicle payment stays between the buyer and seller.
 
-The authenticated `POST /api/account/bidder-registration` handles private details, SMS sends and checks, and agreement acceptance. Twilio Verify checks phone access. The name is self-reported and no identity or funds check takes place. The registration stays out of public and Handoff data. A registered buyer can bid during an SMS outage. See [abuse controls](docs/abuse-controls.md) for limits.
+The authenticated `POST /api/account/marketplace-registration` handles private details, SMS sends and checks, and agreement acceptance. Twilio Verify checks phone access. The name is self-reported and no identity or funds check takes place. The registration stays out of public and Handoff data. A registered buyer can bid during an SMS outage. See [abuse controls](docs/abuse-controls.md) for limits.
 
 ## Seller registration
 
@@ -646,7 +646,7 @@ The authenticated registration endpoint accepts `accept-seller` for selling and 
 
 ### Shared contact details and recovery
 
-**Account → Profile → Private Contact Details** uses the same authenticated endpoint and native `BidderRegistration` record for buyers and sellers. Confirming a phone never accepts an agreement. A name correction can leave the masked number blank to keep it. Changing the normalized number clears verification and the pending code in one write. A single new check covers both roles. The agreements and SMS limits carry over.
+**Account → Profile → Private Contact Details** uses the same authenticated endpoint and native `MarketplaceRegistration` record for buyers and sellers. Confirming a phone never accepts an agreement. A name correction can leave the masked number blank to keep it. Changing the normalized number clears verification and the pending code in one write. A single new check covers both roles. The agreements and SMS limits carry over.
 
 For an existing #190 installation, keep the collection, account IDs, quota records, secrets and Verify service in place. No copying or backfill is needed. Rehearse on an isolated backup with simulated SMS. Check that a registered bidder still qualifies, a pending code resumes with a masked destination and an account without a record starts with its verified email only. Compare eligibility and counts without exporting names, numbers or challenge identifiers.
 
@@ -661,7 +661,7 @@ If an update times out, refresh Profile to read the saved state. After a failed 
 ## Bidder registration rollout
 
 1. Configure the server-only `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_VERIFY_SERVICE_SID` for an SMS-enabled [Verify service](https://www.twilio.com/docs/verify/api/verification). Retain the existing email and quota secrets. Keep provider bodies, numbers and codes out of request logging. Missing SMS configuration prevents new phone checks.
-2. Back up the replica set, rehearse adoption on a copy and run `npm run db:audit`. The native `BidderRegistration` collection uses the string account ID as its unique primary key. It is created on first save and needs no secondary index or backfill. Keep existing users’ verified email credit. A missing record means incomplete registration.
+2. Back up the replica set, rehearse adoption on a copy and run `npm run db:audit`. The native `MarketplaceRegistration` collection uses the string account ID as its unique primary key. It is created on first save and needs no secondary index or backfill. Keep existing users’ verified email credit. A missing record means incomplete registration.
 3. Deploy with `BIDDER_REGISTRATION_MODE=preview` on every instance to offer registration before requiring it. Announce the cutover and check SMS delivery with a consenting test account. Automated tests simulate Twilio.
 4. To enforce, pause new bid requests at ingress, drain old writers, remove the preview override on every instance and deploy them together. **Enforcement is the default.** Verify an email-only account receives a registration refusal, a registered account can bid and a matching accepted retry replays its original response. Reopen bidding. Use the same coordinated change for a rollback to preview or a new agreement version. Keep the private records intact.
 

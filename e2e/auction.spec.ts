@@ -150,8 +150,8 @@ test("seller submission through auction close and buyer/seller handoff", async (
         const response = await route.fetch();
         expect(response.status()).toBe(201);
         committed = (await response.json()).id;
-        const record = await repositories.bidderRegistrations.find(seller.id);
-        const changed = await repositories.bidderRegistrations.saveDetails(seller.id, record!.revision, "Private Seller", "+12025550128");
+        const record = await repositories.marketplaceRegistrations.find(seller.id);
+        const changed = await repositories.marketplaceRegistrations.saveDetails(seller.id, record!.revision, "Private Seller", "+12025550128");
         expect(changed?.phone).toBe("+12025550128");
         await route.abort();
       }, { times: 1 });
@@ -317,8 +317,8 @@ test("seller submission through auction close and buyer/seller handoff", async (
         if (keys.length === 1) {
           if (response.ok()) committed = await response.json();
           // A phone change in another tab must leave the retry action available.
-          const record = await repositories.bidderRegistrations.find(first.id);
-          await repositories.bidderRegistrations.saveDetails(first.id, record!.revision, "Private Buyer", "+12025550126");
+          const record = await repositories.marketplaceRegistrations.find(first.id);
+          await repositories.marketplaceRegistrations.saveDetails(first.id, record!.revision, "Private Buyer", "+12025550126");
           await route.abort();
         } else {
           if (response.ok()) replay = await response.json();

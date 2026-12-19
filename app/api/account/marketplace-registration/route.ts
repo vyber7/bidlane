@@ -1,6 +1,6 @@
 import { route } from "@/app/api/route-adapter";
-import { registrationRequest } from "@/domain/schemas/bidder-registration";
-import { updateRegistration } from "@/server/auth/bidder-registration";
+import { registrationRequest } from "@/domain/schemas/marketplace-registration";
+import { updateRegistration } from "@/server/auth/marketplace-registration";
 
 export const POST = route({
   signIn: "verified",
@@ -16,5 +16,5 @@ export const POST = route({
     "agreement-changed": [409, "The agreement changed. Refresh to read and accept the new version."],
   },
   respond: ({ progress }) => Response.json(progress, { headers: { "Cache-Control": "no-store" } }),
-  failure: { event: "bidder_registration.failed", message: "Couldn’t update registration. Refresh to check your progress.", private: true },
+  failure: { event: "marketplace_registration.failed", message: "Couldn’t update registration. Refresh to check your progress.", private: true },
 });

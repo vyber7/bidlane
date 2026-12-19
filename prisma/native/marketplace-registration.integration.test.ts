@@ -1,4 +1,4 @@
-import { biddingAgreementVersion, sellerAgreementVersion } from "../../domain/auction/bidder-registration";
+import { biddingAgreementVersion, sellerAgreementVersion } from "../../domain/account/marketplace-registration";
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
   afterAll,
@@ -17,7 +17,7 @@ import {
   type NativeRepositories,
 } from "./repositories";
 import { ensureNativeIndexes } from "./indexes.mjs";
-import type { Registration } from "./bidder-registration";
+import type { Registration } from "./marketplace-registration";
 import type { AuthUser } from "./auth";
 
 const state = vi.hoisted(() => ({
@@ -35,10 +35,10 @@ vi.mock("@/server/queries/getSession", () => ({
   getSession: async () => sessions.getStore() ?? null,
 }));
 vi.mock("@/server/platform/logger", () => ({ logger: { warn: vi.fn(), error: vi.fn() } }));
-import { POST as register } from "@/app/api/account/bidder-registration/route";
+import { POST as register } from "@/app/api/account/marketplace-registration/route";
 
 const url = process.env.NATIVE_TEST_DATABASE_URL;
-describe.skipIf(!url)("bidder registration through authenticated requests", () => {
+describe.skipIf(!url)("marketplace registration through authenticated requests", () => {
   let connection: DatabaseV8, repositories: NativeRepositories, buyer: AuthUser;
   beforeAll(async () => {
     const parsed = new ConnectionString(url!);
@@ -69,7 +69,7 @@ describe.skipIf(!url)("bidder registration through authenticated requests", () =
   });
 
   const post = (body: unknown, user: AuthUser | null = buyer) =>
-    sessions.run(user ? { user: { email: user.email! } } : null, () => register(new Request("http://localhost/api/account/bidder-registration", {
+    sessions.run(user ? { user: { email: user.email! } } : null, () => register(new Request("http://localhost/api/account/marketplace-registration", {
       method: "POST", body: JSON.stringify(body),
     })));
   const details = { action: "details", legalName: "  Taylor Buyer ", phone: "+1 (202) 555-0123", revision: null };
@@ -116,7 +116,7 @@ describe.skipIf(!url)("bidder registration through authenticated requests", () =
     expect((await post({ ...sell, sellerAcceptedAt: "2026-01-01" })).status).toBe(400);
     const before = Date.now();
     expect(await (await post(sell)).json()).toMatchObject({ accepted: false, sellerAccepted: true });
-    const seller = await repositories.bidderRegistrations.find(buyer.id);
+    const seller = await repositories.marketplaceRegistrations.find(buyer.id);
     expect(seller).toMatchObject({ sellerAgreementVersion: sell.version, sellerAcceptedAt: expect.any(Date) });
     expect(seller!.sellerAcceptedAt!.getTime()).toBeGreaterThanOrEqual(before);
     expect(seller!.acceptedAt).toBeUndefined();
@@ -125,7 +125,7 @@ describe.skipIf(!url)("bidder registration through authenticated requests", () =
     const bid = { action: "accept", version: biddingAgreementVersion };
     expect(await (await post(bid)).json()).toMatchObject({ accepted: true, sellerAccepted: true });
     expect(await (await post(sell)).json()).toMatchObject({ accepted: true, sellerAccepted: true });
-    expect(await repositories.bidderRegistrations.find(buyer.id)).toMatchObject({
+    expect(await repositories.marketplaceRegistrations.find(buyer.id)).toMatchObject({
       sellerAcceptedAt: seller!.sellerAcceptedAt, acceptedAt: expect.any(Date), agreementVersion: bid.version,
     });
     expect(sms).toHaveBeenCalledTimes(2);
@@ -135,7 +135,7 @@ describe.skipIf(!url)("bidder registration through authenticated requests", () =
     const sms = fakeSms();
     const revision = crypto.randomUUID();
     const original = new Date("2026-01-01");
-    const registrations = connection.database.collection<Registration>("BidderRegistration");
+    const registrations = connection.database.collection<Registration>("MarketplaceRegistration");
     await registrations.insertOne({
       _id: buyer.id, revision, legalName: "Taylor Buyer", phone: "+12025550123", phoneVerifiedAt: original,
       agreementVersion: biddingAgreementVersion, acceptedAt: original,
@@ -165,7 +165,7 @@ describe.skipIf(!url)("bidder registration through authenticated requests", () =
     const sms = fakeSms();
     const revision = crypto.randomUUID();
     const challenge = crypto.randomUUID();
-    await connection.database.collection<Registration>("BidderRegistration").insertOne({
+    await connection.database.collection<Registration>("MarketplaceRegistration").insertOne({
       _id: buyer.id, revision, legalName: "Taylor", phone: "+12025550123",
       sentAt: new Date(), challenge, providerId: "VE" + "c".repeat(32),
     });
@@ -187,7 +187,7 @@ describe.skipIf(!url)("bidder registration through authenticated requests", () =
     const revision = crypto.randomUUID();
     const challenge = crypto.randomUUID();
     const acceptedAt = new Date("2026-01-01");
-    await connection.database.collection<Registration>("BidderRegistration").insertOne({
+    await connection.database.collection<Registration>("MarketplaceRegistration").insertOne({
       _id: buyer.id, revision, legalName: "Taylor Buyer", phone: "+12025550125",
       phoneVerifiedAt: acceptedAt, challenge, agreementVersion: biddingAgreementVersion, acceptedAt,
       sellerAgreementVersion, sellerAcceptedAt: acceptedAt,
@@ -204,7 +204,7 @@ describe.skipIf(!url)("bidder registration through authenticated requests", () =
     const sent = await (await post({ action: "send", revision: changed.revision })).json();
     const checked = await post({ action: "check", challenge: sent.challenge, code: "123456" });
     expect(await checked.json()).toMatchObject({ verified: true, accepted: true, sellerAccepted: true });
-    expect(await repositories.bidderRegistrations.find(buyer.id)).toMatchObject({ acceptedAt, sellerAcceptedAt: acceptedAt });
+    expect(await repositories.marketplaceRegistrations.find(buyer.id)).toMatchObject({ acceptedAt, sellerAcceptedAt: acceptedAt });
   });
 
   it("sends once across concurrent requests, checks the current code and records explicit agreement", async () => {

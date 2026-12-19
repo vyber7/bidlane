@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { RateLimited } from "@/server/quotas/quota-admission";
-import { smsCooldownSeconds } from "@/domain/auction/bidder-registration";
+import { smsCooldownSeconds } from "@/domain/account/marketplace-registration";
 
 type Result = RateLimited | { ok: true; sid: string } | { ok: false; reason: "invalid-code" | "expired" | "sms-unavailable" };
 

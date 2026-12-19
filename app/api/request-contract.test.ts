@@ -51,7 +51,7 @@ const endpoints: Record<string, Endpoint> = {
   "PATCH account/saved-searches": { ...write("user", { search: { query: "911", noReserve: false }, saved: true }), private: true },
   "PATCH account/notification-preferences": write("user", { outbidEmailsEnabled: true }),
   "PATCH account/profile": write("user", { name: "Driver", image: "" }),
-  "POST account/bidder-registration": { ...write("verified", { action: "details", legalName: "Driver", phone: "+12025550123", revision: null }), private: true },
+  "POST account/marketplace-registration": { ...write("verified", { action: "details", legalName: "Driver", phone: "+12025550123", revision: null }), private: true },
   "POST account/verify-email": { ...read("user"), private: true },
   "PATCH admin/listings/[id]/featured": write("admin", { isFeatured: true }),
   "POST admin/listings/[id]/review": write("admin", { revision: 1, decision: "APPROVED" }),

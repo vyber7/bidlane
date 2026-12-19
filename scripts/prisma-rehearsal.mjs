@@ -32,7 +32,7 @@ export async function seedRehearsal(database) {
   for (const name of nativeCollections) {
     const document = name === "UploadedAsset" ? { _id: "fixture:asset", userId: ids.User, kind: "PHOTO", listingId: null, url: "https://example.test/fixture.jpg", bytes: Long.ONE, format: "jpg", createdAt: now }
       : name === "AccountGate" ? { _id: `${ids.User}:selling`, write: new ObjectId() }
-      : name === "BidderRegistration" ? { _id: String(ids.User), legalName: "Fixture Buyer" }
+      : name === "MarketplaceRegistration" ? { _id: String(ids.User), legalName: "Fixture Buyer" }
       : name === "AccountSanction" ? { _id: "fixture:sanction", target: String(ids.User), scope: "bidding", at: now, end: now, participants: [String(ids.User)] }
       : name === "ProblemReport" ? { _id: `${ids.Listing}:${ids.User}:1`, number: Long.ONE, listingId: ids.Listing, reporterId: ids.User, counterpartyId: new ObjectId(), vehicle: "Fixture", role: "buyer", category: "pickup", description: "Late pickup", createdAt: now, status: "open", history: [] }
       : name === "PasswordReset" ? { _id: "fixture:reset", email: "fixture@example.test", nonce: "nonce", tokenHash: "fixture-reset-hash", requestedAt: now, expiresAt: now, userId: ids.User, sessionVersion: "session", usedAt: null }
