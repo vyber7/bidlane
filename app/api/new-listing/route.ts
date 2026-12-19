@@ -14,7 +14,7 @@ export const POST = route({
   // The editor offers a way back to Profile for incomplete registration alone.
   codes: ["registration-required"],
   refusals: {
-    "registration-required": [403, "Complete seller registration in Account → Profile before submitting a listing."],
+    "registration-required": [403, "Complete seller registration in Account → Profile before submitting a draft."],
     restricted: [403, "Selling is restricted. See your profile for details."],
     "not-found": [404, draftRefusalMessages["not-found"]],
     stale: [409, draftRefusalMessages.stale],

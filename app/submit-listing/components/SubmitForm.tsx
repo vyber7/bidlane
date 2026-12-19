@@ -260,7 +260,7 @@ export default function SubmitForm({ initialDraft, emailVerified = false, missin
             <div className="grid grid-cols-2 gap-3">{images.map((url, index) => <AuctionPhoto key={url} src={url} alt={`${title}, photo ${index + 1}`} sizes="(min-width: 1024px) 360px, 50vw" className="rounded-lg bg-slate-100" />)}</div>
           </div>
         </article>
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-slate-500">{blocked ? "You can save this draft and submit later." : "Submit to send your listing for review."}</p><button type="button" disabled={blocked || isLoading || media.uploading || draft.submissionUncertain || draft.status === "conflict"} {...waitForUpload} onClick={submitListing} className={primary}>{busy === "submit" ? "Submitting…" : "Submit Listing"}</button></div>
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-slate-500">{blocked ? "You can save this draft and submit later." : "Submit this draft for review to create your listing."}</p><button type="button" disabled={blocked || isLoading || media.uploading || draft.submissionUncertain || draft.status === "conflict"} {...waitForUpload} onClick={submitListing} className={primary}>{busy === "submit" ? "Submitting…" : "Submit Listing"}</button></div>
       </>}
       </fieldset>
     </div>

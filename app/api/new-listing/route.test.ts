@@ -47,7 +47,7 @@ describe("Submission endpoint", () => {
     [{ reason: "not-found" }, 404, "Draft not found."],
     [{ reason: "stale" }, 409, "This draft changed in another tab or device. Reload to see the latest saved version before editing again."],
     [{ reason: "unverified" }, 403, "Verify your email in Account → Profile to continue."],
-    [{ reason: "registration-required" }, 403, "Complete seller registration in Account → Profile before submitting a listing.", "registration-required"],
+    [{ reason: "registration-required" }, 403, "Complete seller registration in Account → Profile before submitting a draft.", "registration-required"],
     [{ reason: "restricted" }, 403, "Selling is restricted. See your profile for details."],
     [{ reason: "incomplete", message: "Add at least one photo." }, 400, "Add at least one photo."],
     [{ reason: "busy" }, 503, "The listing changed while submitting. Retry with the same draft."],

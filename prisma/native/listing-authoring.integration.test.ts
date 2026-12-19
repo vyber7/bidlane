@@ -873,7 +873,7 @@ describe.skipIf(!url)(
       expect((await attempt(seller, 2)).status).toBe(409);
       const refusal = await attempt(seller);
       expect(refusal.status).toBe(403);
-      expect(await refusal.json()).toEqual({ error: "Complete seller registration in Account → Profile before submitting a listing.", code: "registration-required" });
+      expect(await refusal.json()).toEqual({ error: "Complete seller registration in Account → Profile before submitting a draft.", code: "registration-required" });
       expect((await reviewQueue()).listings).toHaveLength(0);
       expect(await connection.database.collection("Listing").countDocuments()).toBe(0);
       expect(await connection.database.collection("Notification").countDocuments()).toBe(0);

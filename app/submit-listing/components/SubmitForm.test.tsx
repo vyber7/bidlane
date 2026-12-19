@@ -226,7 +226,7 @@ describe("draft resume and exit", () => {
   });
 
   it("offers a way back to Profile when a stale preview is refused", async () => {
-    const error = "Complete seller registration in Account → Profile before submitting a listing.";
+    const error = "Complete seller registration in Account → Profile before submitting a draft.";
     mocks.post.mockRejectedValueOnce(new ApiRequestError("Request failed", { status: 403, data: { error, code: "registration-required" } }));
     render(<SubmitForm emailVerified missingSteps={registered} initialDraft={reviewedDraft} />);
     await next("Submit Listing");
