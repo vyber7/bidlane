@@ -65,7 +65,7 @@ test("seller resumes private work after a lost save response and email verificat
     // Leaving Profile another way keeps the saved return only while the Draft stays open.
     const savedReturn = () => page.evaluate(key => localStorage.getItem(key), `seller-registration:${seller.id}`);
     await page.goto(`/account/profile?draft=${id}`);
-    await expect.poll(savedReturn).toBe(id);
+    await expect.poll(savedReturn).toBe(`draft=${id}`);
     await page.goto("/account/listings");
     await page.getByRole("button", { name: /^Delete Draft\b.*Renault/ }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Delete Draft", exact: true }).click();

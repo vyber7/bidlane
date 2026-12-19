@@ -24,6 +24,7 @@ import VehicleHistory from "@/app/components/VehicleHistory";
 import useListingMedia from "@/app/hooks/useListingMedia";
 import UndoNotice from "@/app/components/UndoNotice";
 import type { ContactStep } from "@/domain/account/marketplace-registration";
+import { draftQuery } from "@/domain/listing/draft-location";
 
 const arrow = (glyph: "←" | "→") => <span aria-hidden="true">{glyph}</span>;
 
@@ -81,9 +82,7 @@ export default function SubmitForm({ initialDraft, emailVerified = false, missin
     try {
       const { id } = await draft.save(snapshot());
       if (exit) {
-        const query = new URLSearchParams({ draft: id });
-        if (mediaSkipped) query.set("mediaSkipped", "1");
-        router.push(exit === "registration" ? `/account/profile?${query}#register-to-sell` : "/account/listings");
+        router.push(exit === "registration" ? `/account/profile?${draftQuery({ draftId: id, mediaSkipped })}#register-to-sell` : "/account/listings");
         router.refresh();
       }
     } catch { setBusy(null); /* The draft banner keeps the failure visible. */ }

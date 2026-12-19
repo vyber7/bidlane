@@ -10,6 +10,7 @@ import ProfileEditor from "@/app/account/components/ProfileEditor";
 import { getAccountUser } from "@/server/queries/current-user";
 import { isListingId } from "@/domain/schemas/common";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
+import { parseDraftQuery } from "@/domain/listing/draft-location";
 
 const Profile = async ({ searchParams }: { searchParams: Promise<{
   listing?: string | string[];
@@ -31,7 +32,7 @@ const Profile = async ({ searchParams }: { searchParams: Promise<{
       </section>
       <EmailVerification verified={Boolean(currentUser.emailVerified)} />
       <AccountRegistration userId={currentUser.id} key={currentUser.id} initial={registration} emailVerified={!!currentUser.emailVerified} listingId={listingId} />
-      <DraftReturn userId={currentUser.id} draft={draft} mediaSkipped={mediaSkipped === "1"} openDrafts={drafts.map(({ id }) => id)} />
+      <DraftReturn userId={currentUser.id} origin={parseDraftQuery({ draft, mediaSkipped })} openDrafts={drafts.map(({ id }) => id)} />
       <Link
         href={`/sellers/${currentUser.id}`}
         className="inline-block rounded-sm text-sm font-bold underline underline-offset-2 hover:text-slate-700 hover:decoration-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"

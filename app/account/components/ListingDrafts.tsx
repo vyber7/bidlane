@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { FiLoader } from "react-icons/fi";
 import { formatAmount, formatCount } from "@/domain/utils/format";
+import { draftEditorPath } from "@/domain/listing/draft-location";
 
 export type DraftSummary = { id: string; revision: number; title: string; photoCount: number; updatedAt: string };
 
@@ -97,7 +98,7 @@ export default function ListingDrafts({ drafts: initialDrafts }: { drafts: Draft
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-3">
-                <Link href={`/submit-listing?draft=${draft.id}`} className={`${focusRing} rounded-lg bg-slate-950 px-3 py-2 text-sm font-bold text-white hover:bg-slate-800`}>
+                <Link href={draftEditorPath({ draftId: draft.id, mediaSkipped: false })} className={`${focusRing} rounded-lg bg-slate-950 px-3 py-2 text-sm font-bold text-white hover:bg-slate-800`}>
                   Resume Draft
                 </Link>
                 <button
