@@ -12,6 +12,7 @@ export const POST = route({
   body: { schema: submitDraftSchema },
   run: ({ user, body }) => submitDraft(user, body.draftId, body.revision),
   refusals: {
+    "registration-required": [403, "Complete seller registration in Account → Profile before submitting a listing."],
     restricted: [403, "Selling is restricted. See your profile for details."],
     "not-found": [404, draftRefusalMessages["not-found"]],
     stale: [409, draftRefusalMessages.stale],
@@ -25,6 +26,6 @@ export const POST = route({
   failure: {
     event: "listing.create_failed",
     message: "Your listing could not be submitted. Please try again.",
-    context: ({ user }) => ({ userId: user?.id }),
+    private: true,
   },
 });

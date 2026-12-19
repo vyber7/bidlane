@@ -6,7 +6,7 @@ vi.mock("@/server/platform/native-repositories", () => ({
 }));
 vi.mock("@/server/queries/getCurrentUser", () => ({ default: mocks.user }));
 vi.mock("@/server/listing/listing-submission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/server/listing/listing-submission")>(), submitDraft: mocks.submit }));
-vi.mock("@/server/platform/logger", () => ({ logger: { error: vi.fn() } }));
+vi.mock("@/server/platform/logger", () => ({ logger: { warn: vi.fn() } }));
 import { POST } from "./route";
 const draftId = "abcdef0123456789abcdef01";
 const request = (body: unknown) => new Request("http://localhost/api/new-listing", { method: "POST", body: JSON.stringify(body) });
@@ -47,6 +47,7 @@ describe("Submission endpoint", () => {
     [{ reason: "not-found" }, 404, "Draft not found."],
     [{ reason: "stale" }, 409, "This draft changed in another tab or device. Reload to see the latest saved version before editing again."],
     [{ reason: "unverified" }, 403, "Verify your email in Account → Profile to continue."],
+    [{ reason: "registration-required" }, 403, "Complete seller registration in Account → Profile before submitting a listing."],
     [{ reason: "restricted" }, 403, "Selling is restricted. See your profile for details."],
     [{ reason: "incomplete", message: "Add at least one photo." }, 400, "Add at least one photo."],
     [{ reason: "busy" }, 503, "The listing changed while submitting. Retry with the same draft."],

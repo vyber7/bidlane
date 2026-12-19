@@ -279,7 +279,7 @@ test("an independent administrator declares a Failed handoff after a completed c
       await expect(sellerPage).toHaveURL(draftUrl);
       await expect(sellerPage.getByRole("heading", { name: "Relist Your Vehicle" })).toBeVisible();
       await expect(sellerPage.getByRole("link", { name: "original auction" })).toHaveAttribute("href", `/listing/${id}`);
-      await expect(sellerPage.getByText("Listing preview · Not submitted")).toBeVisible();
+      await expect(sellerPage.getByText("Listing preview · Not submitted").filter({ visible: true })).toBeVisible();
       await expect(sellerPage.getByText("Photos (1)")).toBeVisible();
       await sellerPage.getByRole("button", { name: "Submit Listing", exact: true }).click();
       await expect(sellerPage).toHaveURL(/\/listing\/[a-f0-9]{24}$/);

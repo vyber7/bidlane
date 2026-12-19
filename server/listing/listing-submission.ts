@@ -105,6 +105,7 @@ export async function deleteDraft(userId: string, id: string, revision: number):
 /**
  * Why Submission was refused. Besides the Draft refusals:
  * - unverified: the seller must verify their email before submitting a new Listing.
+ * - registration-required: the seller must complete registration in Profile.
  * - incomplete: the saved Draft is not a complete Listing; `message` names the first problem.
  * - busy: the Listing changed while submitting; retrying with the same Draft is safe.
  */
@@ -112,9 +113,14 @@ export type SubmissionRefusal =
   | Refusal<"not-found" | "stale">
   | { ok: false; reason: "unverified" }
   | { ok: false; reason: "restricted" }
+  | { ok: false; reason: "registration-required" }
   | { ok: false; reason: "incomplete"; message: string }
   | { ok: false; reason: "busy" };
 export type SubmissionOutcome = { ok: true; listingId: string } | SubmissionRefusal;
+
+export function sellerRegistrationRequired() {
+  return process.env.SELLER_REGISTRATION_MODE !== "preview";
+}
 
 // Submission reports transaction contention as a retryable refusal. Retrying
 // with the same Draft is safe because the submitted marker links it to one Listing.
@@ -123,15 +129,15 @@ export function submitDraft(user: { id: string; emailVerified?: Date | null }, i
   return runCommandTransaction(async (tx): Promise<SubmissionOutcome> => {
     const draft = await tx.drafts.owned(id, userId);
     if (!draft) return refuse("not-found");
+    if (draft.revision !== revision) return refuse("stale");
     if (draft.publishedListingId) {
-      if (draft.revision !== revision) return refuse("stale");
       const listing = await tx.listingAuthoring.ownedListing(draft.publishedListingId, userId);
       if (!listing) return refuse("not-found");
       return { ok: true, listingId: listing.id };
     }
-    if (draft.revision !== revision) return refuse("stale");
     if (!user.emailVerified) return { ok: false, reason: "unverified" };
     if (!await tx.sanctions.allowed(userId, "selling")) return { ok: false, reason: "restricted" };
+    if (sellerRegistrationRequired() && !await tx.bidderRegistrations.allowSubmission(userId)) return { ok: false, reason: "registration-required" };
     const payload = draftPayloadSchema.parse(draft.payload);
     const parsed = listingSchema.safeParse({ ...payload.details, images: payload.images, vehicleRecords: payload.vehicleRecords });
     if (!parsed.success) return { ok: false, reason: "incomplete", message: parsed.error.issues[0].message };

@@ -34,12 +34,13 @@ const focusRing = "focus-visible:outline focus-visible:outline-2 focus-visible:o
 const primary = `rounded-lg bg-slate-900 px-5 py-3 text-sm font-semibold text-white hover:bg-slate-700 ${focusRing} disabled:cursor-not-allowed disabled:opacity-50`;
 const secondary = `rounded-lg border border-slate-300 px-4 py-3 text-sm font-semibold hover:bg-slate-50 ${focusRing} disabled:opacity-50`;
 
-export default function SubmitForm({ initialDraft, emailVerified = false, contact, restricted = false, mediaSkipped = false }: {
+export default function SubmitForm({ initialDraft, emailVerified = false, contact, registrationRequired = true, restricted = false, mediaSkipped = false }: {
   restricted?: boolean;
   mediaSkipped?: boolean;
   initialDraft?: ListingDraftDTO;
   emailVerified?: boolean;
-  contact?: { hasLegalName: boolean; phoneVerified: boolean };
+  registrationRequired?: boolean;
+  contact?: { hasLegalName: boolean; phoneVerified: boolean; sellerAccepted: boolean };
 }) {
   const [step, setStep] = useState(initialDraft?.payload.step === 3 && !initialDraft.payload.images.length ? 2 : initialDraft?.payload.step ?? 0);
   const media = useListingMedia({ photos: initialDraft?.payload.images ?? [], records: initialDraft?.payload.vehicleRecords ?? [], coverMode: "first" });
@@ -81,8 +82,16 @@ export default function SubmitForm({ initialDraft, emailVerified = false, contac
   useEffect(() => { heading.current?.focus(); }, [step]);
   const changeStep = (next: number) => { setError(""); setStep(next); };
 
+  const remaining = [
+    ...(!emailVerified ? ["verify your email"] : []),
+    ...(!contact?.hasLegalName ? ["provide your full legal name privately"] : []),
+    ...(!contact?.phoneVerified ? ["confirm your mobile number by SMS"] : []),
+    ...(!contact?.sellerAccepted ? ["accept the seller agreement"] : []),
+  ];
+  const blocked = restricted || !emailVerified || (registrationRequired && remaining.length > 0);
+
   async function submitListing() {
-    if ((!draft.submissionUncertain && (restricted || !emailVerified)) || submitting.current || media.uploading) return;
+    if ((!draft.submissionUncertain && blocked) || submitting.current || media.uploading) return;
     const next = snapshot();
     if (!draft.submissionUncertain) {
       const validationError = validationMessage(listingSchema, { ...next.details, images: next.images, vehicleRecords: next.vehicleRecords });
@@ -103,12 +112,6 @@ export default function SubmitForm({ initialDraft, emailVerified = false, contac
   }
 
   const title = listingTitle(details);
-  const remaining = [
-    ...(!emailVerified ? ["verify your email"] : []),
-    ...(!contact?.hasLegalName ? ["provide your full legal name privately"] : []),
-    ...(!contact?.phoneVerified ? ["confirm your mobile number by SMS"] : []),
-    "accept the seller agreement",
-  ];
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-8">
       <div className="mb-6 rounded-xl border border-slate-200 bg-stone-50 p-4">
@@ -128,6 +131,9 @@ export default function SubmitForm({ initialDraft, emailVerified = false, contac
           </div>
         )}
         {draft.message && <p role="alert" className="mt-3 text-sm text-rose-700">{draft.message}</p>}
+        {draft.accountRefused && !remaining.length && (
+          <button type="button" disabled={saveDisabled} {...waitForUpload} onClick={() => void saveDraft("registration")} className={secondary}>Review Profile</button>
+        )}
         {draft.status === "conflict" && <button type="button" onClick={() => window.location.reload()} className="mt-2 text-sm font-bold underline">Reload Saved Draft</button>}
       </div>
       <fieldset disabled={isLoading} className="min-w-0">
@@ -136,12 +142,13 @@ export default function SubmitForm({ initialDraft, emailVerified = false, contac
         {steps.map(({ label }, index) => <li key={label} aria-current={step === index ? "step" : undefined} className={`border-t-4 pt-3 text-xs sm:text-sm ${step === index ? "border-amber-500 font-bold text-slate-900" : "border-slate-200 text-slate-500"}`}><span className="block text-xs">Step {index + 1}</span>{label}</li>)}
       </ol>
       <h2 ref={heading} tabIndex={-1} className="mb-2 text-xl font-bold outline-none">{steps[step].title}</h2>
-      <div className="my-4 flex flex-wrap items-center gap-3 rounded-xl bg-amber-50 p-4">
+      {remaining.length > 0 && <div className="my-4 flex flex-wrap items-center gap-3 rounded-xl bg-amber-50 p-4">
         <p className="min-w-48 flex-1 text-sm leading-6 text-slate-700">
-          Before submitting, {new Intl.ListFormat("en").format(remaining)}. You can keep working privately or save and return here after registration.
+          {registrationRequired ? "Before submitting" : "To register to sell"}, {new Intl.ListFormat("en").format(remaining)}.{" "}
+          {restricted ? "Registration cannot lift a selling restriction." : "You can keep working privately or save and return here after registration."}
         </p>
         <button type="button" disabled={saveDisabled} {...waitForUpload} onClick={() => void saveDraft("registration")} className={secondary}>Register to Sell</button>
-      </div>
+      </div>}
       <p className="mb-6 text-sm leading-6 text-slate-500">{step === 0 ? "Tell buyers about your vehicle. All details are required except the VIN and reserve price. You can edit everything before submitting." : step === 1 ? "Help buyers understand what they’re bidding on. Share what you know and be explicit about anything unknown." : step === 2 ? `Add up to ${MAX_LISTING_PHOTOS} photos. The first photo will be your cover image.` : "Review your listing below. Submit when everything looks right."}</p>
       {error && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       <form hidden={step > 1} noValidate onSubmit={async (event) => {
@@ -246,7 +253,7 @@ export default function SubmitForm({ initialDraft, emailVerified = false, contac
             <div className="grid grid-cols-2 gap-3">{images.map((url, index) => <AuctionPhoto key={url} src={url} alt={`${title}, photo ${index + 1}`} sizes="(min-width: 1024px) 360px, 50vw" className="rounded-lg bg-slate-100" />)}</div>
           </div>
         </article>
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-slate-500">Ready? Submit to create your listing.</p><button type="button" disabled={restricted || isLoading || media.uploading || !emailVerified || draft.submissionUncertain || draft.status === "conflict"} {...waitForUpload} onClick={submitListing} className={primary}>{busy === "submit" ? "Submitting…" : "Submit Listing"}</button></div>
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-slate-500">{blocked ? "You can save this draft and submit later." : "Submit to send your listing for review."}</p><button type="button" disabled={blocked || isLoading || media.uploading || draft.submissionUncertain || draft.status === "conflict"} {...waitForUpload} onClick={submitListing} className={primary}>{busy === "submit" ? "Submitting…" : "Submit Listing"}</button></div>
       </>}
       </fieldset>
     </div>

@@ -2,7 +2,7 @@ import { currentRestrictions } from "@/server/queries/sanctions";
 import { bidderProgress } from "@/server/queries/bidder-registration";
 import RestrictionNotice from "@/app/components/RestrictionNotice";
 import { getNativeRepositories } from "@/server/platform/native-repositories";
-import { serializeDraft } from "@/server/listing/listing-submission";
+import { sellerRegistrationRequired, serializeDraft } from "@/server/listing/listing-submission";
 import { listingIdSchema } from "@/domain/schemas/common";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
@@ -54,7 +54,8 @@ async function SubmitVehicle({ searchParams }: { searchParams: Promise<{ draft?:
         <SubmitForm restricted={!!restriction} key={initialDraft?.id ?? "new"} initialDraft={initialDraft}
           mediaSkipped={!!relistedFromId && mediaSkipped === "1"}
           emailVerified={Boolean(currentUser.emailVerified)}
-          contact={{ hasLegalName: !!progress.legalName.trim(), phoneVerified: progress.verified }} />
+          registrationRequired={sellerRegistrationRequired()}
+          contact={{ hasLegalName: !!progress.legalName.trim(), phoneVerified: progress.verified, sellerAccepted: progress.sellerAccepted }} />
       </div>
       <AuctionSidebar variant="sold" auctions={soldAuctions} />
     </div>

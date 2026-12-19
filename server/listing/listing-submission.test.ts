@@ -16,7 +16,7 @@ beforeEach(() => {
   mocks.create.mockImplementation(async (data) => ({ ...saved, ...data, revision: 1 }));
   mocks.updateMany.mockResolvedValue({ count: 1 }); mocks.deleteMany.mockResolvedValue({ count: 1 });
   mocks.createListing.mockResolvedValue({ id: "listing", userId: "seller" }); mocks.findListing.mockResolvedValue({ id: "listing", userId: "seller" });
-  mocks.transaction.mockImplementation(async (fn) => fn({ sanctions: { allowed: async () => true }, drafts: { find: mocks.findUnique, owned: mocks.findFirst, create: mocks.create, save: mocks.updateMany, remove: mocks.updateMany, markSubmitted: mocks.updateMany }, listingAuthoring: { create: mocks.createListing, ownedListing: mocks.findListing } }));
+  mocks.transaction.mockImplementation(async (fn) => fn({ bidderRegistrations: { allowSubmission: async () => true }, sanctions: { allowed: async () => true }, drafts: { find: mocks.findUnique, owned: mocks.findFirst, create: mocks.create, save: mocks.updateMany, remove: mocks.updateMany, markSubmitted: mocks.updateMany }, listingAuthoring: { create: mocks.createListing, ownedListing: mocks.findListing } }));
 });
 describe("Draft saving", () => {
   it("rejects unregistered photos and records in both creates and updates", async () => {

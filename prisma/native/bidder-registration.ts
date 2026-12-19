@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { isDuplicateKey } from "./transaction-errors";
 import { ObjectId, type ClientSession, type Db } from "mongodb";
-import { registeredBidder, smsCooldownSeconds, type BidderRegistration } from "@/domain/auction/bidder-registration";
+import { registeredBidder, registeredSeller, smsCooldownSeconds, type BidderRegistration } from "@/domain/auction/bidder-registration";
 
 export type Registration = BidderRegistration & {
   _id: string;
   revision: string;
-  bidLock?: ObjectId;
+  registrationLock?: ObjectId;
   sentAt?: Date | null;
   challenge?: string;
   providerId?: string;
@@ -17,6 +17,14 @@ type PhoneChallenge = { userId: string; phone: string; challenge: string; provid
 export function bidderRegistrationRepository(db: Db, session?: ClientSession) {
   const records = db.collection<Registration>("BidderRegistration");
   const find = (userId: string) => records.findOne({ _id: userId }, { session });
+  // Write to the contact record so both actions serialize with phone changes
+  // under snapshot isolation. Leave the Profile revision intact.
+  function lock(userId: string) {
+    if (!session?.inTransaction()) throw new Error("Registration check requires a transaction");
+    return records.findOneAndUpdate(
+      { _id: userId }, { $set: { registrationLock: new ObjectId() } }, { session },
+    );
+  }
   return {
     find,
     async saveDetails(userId: string, revision: string | null, legalName: string, newPhone?: string) {
@@ -74,12 +82,10 @@ export function bidderRegistrationRepository(db: Db, session?: ClientSession) {
       return updated ?? records.findOne({ ...contact, [versionKey]: version }, { session });
     },
     async allowBid(userId: string) {
-      // A write forces the bid to serialize with phone changes, even under snapshot isolation.
-      if (!session?.inTransaction()) throw new Error("Bidder check requires a transaction");
-      const record = await records.findOneAndUpdate(
-        { _id: userId }, { $set: { bidLock: new ObjectId() } }, { session },
-      );
-      return registeredBidder(record);
+      return registeredBidder(await lock(userId));
+    },
+    async allowSubmission(userId: string) {
+      return registeredSeller(await lock(userId));
     },
   };
 }

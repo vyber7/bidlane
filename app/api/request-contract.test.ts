@@ -87,7 +87,7 @@ const endpoints: Record<string, Endpoint> = {
   "GET listing/[id]/completion": { ...read("user"), private: true },
   "PATCH listing/[id]/completion": { ...write("user", { step: "payment", completed: true }), private: true },
   "POST listing/[id]/relist": { ...write("user", {}), private: true },
-  "POST new-listing": write("user", { draftId: listingId, revision: 1 }),
+  "POST new-listing": { ...write("user", { draftId: listingId, revision: 1 }), private: true },
   "GET notifications": read("user"),
   "PATCH notifications": write("user", { ids: [listingId] }),
   "POST place-bid": write("user", { listingId, bidAmount: 100 }, { "Idempotency-Key": "contract-test-key-0001" }),

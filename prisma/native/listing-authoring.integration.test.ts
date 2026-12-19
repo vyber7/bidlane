@@ -1,3 +1,5 @@
+import { sellerAgreementVersion } from "@/domain/auction/bidder-registration";
+import type { Registration } from "./bidder-registration";
 import { decideSanction } from "@/server/listing/sanctions";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
@@ -134,6 +136,7 @@ describe.skipIf(!url)(
   () => {
     let connection: DatabaseV8, repositories: NativeRepositories;
     let seller: AuthUser, other: AuthUser, admin: AuthUser;
+    const registrations = () => connection.database.collection<Registration>("BidderRegistration");
     beforeAll(async () => {
       const parsed = new ConnectionString(url!);
       if (
@@ -166,6 +169,10 @@ describe.skipIf(!url)(
         email: "seller@example.com",
         name: "Seller",
         emailVerified: new Date(),
+      });
+      await registrations().insertOne({
+        _id: seller.id, revision: randomUUID(), legalName: "Private Seller", phone: "+12025550127",
+        phoneVerifiedAt: new Date(), sellerAgreementVersion, sellerAcceptedAt: new Date(),
       });
       other = await repositories.users.create({
         email: "other@example.com",
@@ -278,7 +285,8 @@ describe.skipIf(!url)(
       }
     }
 
-    it("keeps a scheduled Auction Upcoming until it opens and rejects invalid times", async () => {
+    it("keeps a scheduled Auction Upcoming until it opens and rejects invalid times without registration", async () => {
+      await registrations().deleteOne({ _id: seller.id });
       const listing = await repositories.listingAuthoring.create(seller.id, validated(), new Date());
       const startTime = new Date(Date.now() + 3600000).toISOString();
       const endTime = new Date(Date.now() + 7200000).toISOString();
@@ -380,6 +388,9 @@ describe.skipIf(!url)(
         schedules: [],
         confirmed: true,
       } as const;
+      expect(await decideSanction(admin.id, { ...input, scope: "bidding" })).toEqual({ ok: true });
+      const beforeRestriction = await savedDraft();
+      const accepted = await submitted(beforeRestriction.id);
       const draft = await savedDraft();
       const [restriction, submission] = await Promise.all([
         decideSanction(admin.id, input),
@@ -388,6 +399,8 @@ describe.skipIf(!url)(
       expect(restriction.ok).toBe(true);
       if (submission.ok) expect(await submitDraft(seller, draft.id, 1)).toEqual(submission);
       else expect(submission.reason).toBe("restricted");
+      await registrations().deleteOne({ _id: seller.id });
+      expect(await submitted(beforeRestriction.id)).toBe(accepted);
       const { draftId } = await (await openRelisting(id)).json();
       expect(draftId).toBeTruthy();
       expect(await submitDraft(seller, draftId, 1)).toMatchObject({ reason: "restricted" });
@@ -439,6 +452,11 @@ describe.skipIf(!url)(
       payload.details.miles = "1500";
       expect(await updateDraft(seller.id, draftId, { revision: 1, saveKey: randomUUID(), payload })).toMatchObject({ ok: true });
       expect(await (await openRelisting(id)).json()).toMatchObject({ draftId });
+      await registrations().updateOne({ _id: seller.id }, { $unset: { sellerAcceptedAt: "" } });
+      expect(await submitDraft(seller, draftId, 2)).toMatchObject({ reason: "registration-required" });
+      expect(await listings.countDocuments()).toBe(1);
+      expect(await listings.findOne(original)).toEqual(before);
+      await repositories.bidderRegistrations.accept(seller.id, "seller", sellerAgreementVersion);
       const submission = await submitDraft(seller, draftId, 2);
       if (!submission.ok) throw new Error(submission.reason);
       const newId = submission.listingId;
@@ -843,6 +861,81 @@ describe.skipIf(!url)(
       // By the time Submission answers, its Listing and link are committed.
       expect(await repositories.listingAuthoring.ownedListing(outcome.listingId, seller.id)).not.toBeNull();
       expect((await repositories.drafts.owned(draft.id, seller.id))?.publishedListingId).toBe(outcome.listingId);
+    });
+
+    it("refuses direct Submission without seller registration and keeps the Draft editable", async () => {
+      const draft = await savedDraft();
+      await registrations().deleteOne({ _id: seller.id });
+      const attempt = (actor: AuthUser | null, revision = 1) =>
+        asUser(actor, () => submit(request({ draftId: draft.id, revision })));
+      expect((await attempt(null)).status).toBe(401);
+      expect((await attempt(other)).status).toBe(404);
+      expect((await attempt(seller, 2)).status).toBe(409);
+      const refusal = await attempt(seller);
+      expect(refusal.status).toBe(403);
+      expect(await refusal.json()).toEqual({ error: "Complete seller registration in Account → Profile before submitting a listing." });
+      expect((await reviewQueue()).listings).toHaveLength(0);
+      expect(await connection.database.collection("Listing").countDocuments()).toBe(0);
+      expect(await connection.database.collection("Notification").countDocuments()).toBe(0);
+      expect(state.trigger).not.toHaveBeenCalled();
+      expect(await updateDraft(seller.id, draft.id, {
+        revision: 1, saveKey: randomUUID(),
+        payload: { ...complete, details: { ...complete.details, miles: "1700" } },
+      })).toMatchObject({ ok: true, draft: { revision: 2 } });
+    });
+
+    it.each([
+      { legalName: "  " },
+      { phone: "" },
+      { phoneVerifiedAt: null },
+      { sellerAgreementVersion: "old" },
+    ])("refuses Submission despite bidding agreement acceptance with incomplete seller requirements %j", async change => {
+      await registrations().updateOne({ _id: seller.id }, { $set: { ...change, agreementVersion: "1", acceptedAt: new Date() } });
+      const draft = await savedDraft();
+      expect(await submitDraft(seller, draft.id, 1)).toMatchObject({ reason: "registration-required" });
+      expect((await reviewQueue()).listings).toHaveLength(0);
+    });
+
+    it("serializes Submission with a concurrent phone change and rejects the stale tab on retry", async () => {
+      const draft = await savedDraft();
+      const session = connection.mongoClient.startSession();
+      try {
+        session.startTransaction();
+        const records = createNativeRepositories(connection.database, session).bidderRegistrations;
+        const current = await records.find(seller.id);
+        const changed = await records.saveDetails(seller.id, current!.revision, "Private Seller", "+12025550128");
+        expect(changed?.phone).toBe("+12025550128");
+        expect(await submitDraft(seller, draft.id, 1)).toEqual({ ok: false, reason: "busy" });
+        await session.commitTransaction();
+      } finally {
+        await session.endSession();
+      }
+      const response = await asUser(seller, () => submit(request({ draftId: draft.id, revision: 1 })));
+      expect(response.status).toBe(403);
+      expect(await response.json()).toMatchObject({ error: expect.stringContaining("seller registration") });
+      expect(await connection.database.collection("Listing").countDocuments()).toBe(0);
+      expect(await repositories.drafts.owned(draft.id, seller.id)).toMatchObject({ publishedListingId: null });
+    });
+
+    it("cuts over saved Drafts independently from bidding and replays earlier Submissions", async () => {
+      await registrations().updateOne({ _id: seller.id }, { $set: { sellerAgreementVersion: "old" } });
+      vi.stubEnv("SELLER_REGISTRATION_MODE", "preview");
+      const saved = await savedDraft();
+      const early = await savedDraft();
+      const id = await submitted(early.id);
+      vi.stubEnv("SELLER_REGISTRATION_MODE", undefined);
+      vi.stubEnv("BIDDER_REGISTRATION_MODE", "preview");
+      expect(await submitted(early.id)).toBe(id);
+      expect(await submitDraft(seller, saved.id, 1)).toMatchObject({ reason: "registration-required" });
+      expect((await correct(seller, id, 0, { miles: 1200 })).status).toBe(200);
+      expect((await decide(id, 1)).status).toBe(200);
+      expect((await openAuction(id)).status).toBe(201);
+      await repositories.bidderRegistrations.accept(seller.id, "seller", sellerAgreementVersion);
+      vi.stubEnv("TWILIO_AUTH_TOKEN", "");
+      const fresh = await submitted(saved.id);
+      expect((await reviewQueue()).listings.map(item => item.id)).toEqual([fresh]);
+      const notifications = await repositories.notifications.list(seller.id, false, null);
+      expect(JSON.stringify([notifications, state.trigger.mock.calls])).not.toMatch(/Private Seller|12025550127|sellerAgreementVersion|sellerAcceptedAt/);
     });
 
     it("does not submit stale, incomplete, unverified, or other-owner Drafts", async () => {
