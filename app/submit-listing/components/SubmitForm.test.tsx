@@ -65,6 +65,7 @@ function fillDetails() {
   }
 }
 
+const registered = [] as const;
 const reviewedDraft: ListingDraftDTO = {
   id: "abcdef0123456789abcdef01",
   revision: 4,
@@ -90,9 +91,11 @@ describe("guided vehicle submission", () => {
     try {
       mocks.post.mockRejectedValueOnce(new Error("Connection lost after Submission committed"));
       mocks.post.mockResolvedValueOnce({ data: { id: "recovered-listing" } });
-      render(<SubmitForm emailVerified initialDraft={reviewedDraft} />);
+      const { rerender } = render(<SubmitForm emailVerified missingSteps={registered} initialDraft={reviewedDraft} />);
       await next("Submit Listing");
       expect(screen.getByText("Unable to submit. Please try again.")).toBeDefined();
+      rerender(<SubmitForm emailVerified restricted missingSteps={["phone"]} initialDraft={reviewedDraft} />);
+      expect(screen.getByRole("button", { name: "Register to Sell" })).toHaveProperty("disabled", true);
 
       await next("Edit Details");
       fireEvent.change(screen.getByLabelText("Model", { exact: true }), { target: { value: "911 Turbo" } });
@@ -111,7 +114,7 @@ describe("guided vehicle submission", () => {
     const guidance = "This draft changed in another tab or device. Reload to see the latest saved version before editing again.";
     mocks.post.mockRejectedValueOnce(new Error("Connection lost"));
     mocks.post.mockRejectedValueOnce(new ApiRequestError("Request failed", { status: 409, data: { error: guidance } }));
-    render(<SubmitForm emailVerified initialDraft={reviewedDraft} />);
+    render(<SubmitForm emailVerified missingSteps={registered} initialDraft={reviewedDraft} />);
     await next("Submit Listing");
     await next("Edit Details");
     fireEvent.change(screen.getByLabelText("Model", { exact: true }), { target: { value: "911 Turbo" } });
@@ -161,7 +164,7 @@ describe("guided vehicle submission", () => {
   });
 
   it("preserves edits, previews every disclosure, and submits the complete listing", async () => {
-    render(<SubmitForm emailVerified />);
+    render(<SubmitForm emailVerified missingSteps={registered} />);
     fillDetails();
     fireEvent.change(screen.getByLabelText("VIN or chassis number (optional)"), { target: { value: "WP0AB2997YS123456" } });
     fireEvent.change(screen.getByLabelText("Reserve price in USD (optional)"), { target: { value: "1250000" } });
@@ -203,6 +206,86 @@ describe("guided vehicle submission", () => {
 });
 
 describe("draft resume and exit", () => {
+  it("shows only outstanding registration steps in the editor and preview", async () => {
+    const { rerender } = render(<SubmitForm />);
+    expect(screen.getByText(/verify your email.*full legal name.*SMS.*seller agreement/i)).toBeDefined();
+    rerender(<SubmitForm key="returning" emailVerified initialDraft={reviewedDraft} missingSteps={["seller-agreement"]} />);
+    expect(screen.getByText(/accept the seller agreement/i)).toBeDefined();
+    expect(screen.queryByText(/verify your email|full legal name|SMS/i)).toBeNull();
+    expect(screen.getByRole("button", { name: "Register to Sell" })).toBeDefined();
+    const submit = screen.getByRole("button", { name: "Submit Listing" });
+    expect(submit).toHaveProperty("disabled", true);
+    rerender(<SubmitForm key="returning" emailVerified initialDraft={reviewedDraft} missingSteps={["phone"]} />);
+    expect(screen.getByText(/confirm your mobile number by SMS/)).toBeDefined();
+    expect(screen.queryByText(/accept the seller agreement/i)).toBeNull();
+    expect(submit).toHaveProperty("disabled", true);
+    rerender(<SubmitForm key="returning" emailVerified initialDraft={reviewedDraft} missingSteps={registered} />);
+    expect(screen.queryByRole("button", { name: "Register to Sell" })).toBeNull();
+    expect(submit).toHaveProperty("disabled", false);
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
+
+  it("offers a way back to Profile when a stale preview is refused", async () => {
+    const error = "Complete seller registration in Account → Profile before submitting a draft.";
+    mocks.post.mockRejectedValueOnce(new ApiRequestError("Request failed", { status: 403, data: { error, code: "registration-required" } }));
+    render(<SubmitForm emailVerified missingSteps={registered} initialDraft={reviewedDraft} />);
+    await next("Submit Listing");
+    expect(screen.getByRole("alert").textContent).toBe(error);
+    expect(screen.queryByRole("button", { name: "Retry Submission" })).toBeNull();
+    await next("Review Profile");
+    expect(mocks.push).toHaveBeenCalledWith(`/account/profile?draft=${reviewedDraft.id}#register-to-sell`);
+  });
+
+  it("keeps a selling restriction distinct from pending registration steps", async () => {
+    const error = "Selling is restricted. See your profile for details.";
+    mocks.post.mockRejectedValueOnce(new ApiRequestError("Request failed", { status: 403, data: { error } }));
+    render(<SubmitForm emailVerified missingSteps={registered} initialDraft={reviewedDraft} />);
+    await next("Submit Listing");
+    expect(screen.getByRole("alert").textContent).toBe(error);
+    expect(screen.queryByRole("button", { name: "Review Profile" })).toBeNull();
+  });
+
+  it("offers registration during rollout while still requiring verified email", async () => {
+    const { rerender } = render(<SubmitForm registrationRequired={false} initialDraft={reviewedDraft} />);
+    const submit = screen.getByRole("button", { name: "Submit Listing" });
+    expect(submit).toHaveProperty("disabled", true);
+    rerender(<SubmitForm emailVerified registrationRequired={false} initialDraft={reviewedDraft} />);
+    expect(submit).toHaveProperty("disabled", false);
+    expect(screen.getByRole("button", { name: "Register to Sell" })).toBeDefined();
+  });
+
+  it("saves the latest incomplete details before opening seller registration", async () => {
+    render(<SubmitForm />);
+    fireEvent.change(screen.getByLabelText("Make", { exact: true }), { target: { value: "Porsche" } });
+    await next("Register to Sell");
+    const draftId = new URL(window.location.href).searchParams.get("draft");
+    expect(draftId).toMatch(/^[a-f0-9]{24}$/);
+    expect(mocks.post).toHaveBeenCalledWith("/api/listing-drafts", expect.objectContaining({
+      id: draftId, payload: expect.objectContaining({ details: expect.objectContaining({ make: "Porsche" }), step: 0 }),
+    }));
+    expect(mocks.push).toHaveBeenCalledWith(`/account/profile?draft=${draftId}#register-to-sell`);
+  });
+
+  it("stays in preview after an interrupted save and retries before leaving without submitting", async () => {
+    const interrupted = Promise.withResolvers<never>();
+    mocks.patch.mockReturnValueOnce(interrupted.promise);
+    render(<SubmitForm emailVerified initialDraft={reviewedDraft} />);
+    await next("Edit Photos");
+    await upload("Add More Photos", "rear.jpg");
+    await next("Preview Listing");
+    await next("Register to Sell");
+    expect(screen.getByRole("button", { name: "Submit Listing" })).toBeDefined();
+    expect(mocks.push).not.toHaveBeenCalled();
+    await act(async () => interrupted.reject(new Error("Connection lost")));
+    expect(screen.getByRole("alert").textContent).toMatch(/confirm.*save.*retry/i);
+    expect(screen.getByText("Photos (2)")).toBeDefined();
+    expect(mocks.push).not.toHaveBeenCalled();
+    await next("Register to Sell");
+    expect(mocks.patch.mock.calls[1]).toEqual(mocks.patch.mock.calls[0]);
+    expect(mocks.push).toHaveBeenCalledWith(`/account/profile?draft=${reviewedDraft.id}#register-to-sell`);
+    expect(mocks.post).not.toHaveBeenCalledWith("/api/new-listing", expect.anything());
+  });
+
   it("keeps draft saving available before email verification", async () => {
     render(<SubmitForm emailVerified={false} />);
     fireEvent.change(screen.getByLabelText("Make", { exact: true }), { target: { value: "Porsche" } });
@@ -418,6 +501,21 @@ describe("saving the Draft while an upload is in progress", () => {
     payload: { ...reviewedDraft.payload, step: 2, vehicleRecords: [{ label: "Receipt", url: cloudinary("receipt.pdf") }] },
   };
 
+  it("waits for uploads and carries the Relisting warning through seller registration", async () => {
+    render(<SubmitForm initialDraft={onPhotoStep} mediaSkipped />);
+    holdUploads = true;
+    await upload("Add More Photos", "new.jpg");
+    expectWaitingForUpload("Register to Sell");
+    await next("Register to Sell");
+    expect(mocks.push).not.toHaveBeenCalled();
+    await finishUpload("new.jpg");
+    await next("Register to Sell");
+    expect(mocks.patch).toHaveBeenCalledWith(`/api/listing-drafts/${onPhotoStep.id}`, expect.objectContaining({
+      payload: expect.objectContaining({ step: 2, images: [cloudinary("car.jpg"), cloudinary("new.jpg")] }),
+    }));
+    expect(mocks.push).toHaveBeenCalledWith(`/account/profile?draft=${onPhotoStep.id}&mediaSkipped=1#register-to-sell`);
+  });
+
   it("holds Save Draft and Save & Exit until the upload finishes, then saves the uploaded photo", async () => {
     render(<SubmitForm emailVerified initialDraft={onPhotoStep} />);
     holdUploads = true;
@@ -447,7 +545,7 @@ describe("saving the Draft while an upload is in progress", () => {
   });
 
   it("holds Submit Listing until an upload started on the photo step finishes", async () => {
-    render(<SubmitForm emailVerified initialDraft={reviewedDraft} />);
+    render(<SubmitForm emailVerified missingSteps={registered} initialDraft={reviewedDraft} />);
     await next("Edit Photos");
     holdUploads = true;
     await upload("Add More Photos", "d.jpg");
@@ -494,7 +592,7 @@ describe("saving the Draft while an upload is in progress", () => {
 });
 
 it("keeps Save Draft available while a selling restriction blocks Submission", () => {
-  render(<SubmitForm restricted emailVerified initialDraft={reviewedDraft} />);
+  render(<SubmitForm restricted emailVerified missingSteps={registered} initialDraft={reviewedDraft} />);
   expect(screen.getByRole("button", { name: "Save Draft" })).toHaveProperty("disabled", false);
   expect(screen.getByRole("button", { name: "Submit Listing" })).toHaveProperty("disabled", true);
 });

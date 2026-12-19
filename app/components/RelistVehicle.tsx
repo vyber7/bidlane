@@ -6,6 +6,7 @@ import { useState } from "react";
 import { FiRefreshCw } from "react-icons/fi";
 import { api, getApiErrorMessage } from "@/app/hooks/api-client";
 import type { Relisting } from "@/domain/schemas/listing-draft";
+import { draftEditorPath } from "@/domain/listing/draft-location";
 
 const action = "inline-flex items-center gap-2 rounded-lg bg-amber-400 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-amber-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950 disabled:opacity-60";
 
@@ -18,7 +19,7 @@ export default function RelistVehicle({ listingId, existing }: { listingId: stri
     return <Link className={action} href={`/listing/${existing.publishedListingId}`}>View New Listing</Link>;
   }
   if (existing) {
-    return <Link className={action} href={`/submit-listing?draft=${existing.draftId}`}>Resume Relisting</Link>;
+    return <Link className={action} href={draftEditorPath({ draftId: existing.draftId, mediaSkipped: false })}>Resume Relisting</Link>;
   }
 
   async function openDraft() {
@@ -28,7 +29,7 @@ export default function RelistVehicle({ listingId, existing }: { listingId: stri
       const { data } = await api.post<Relisting & { mediaSkipped: boolean }>(`/api/listing/${listingId}/relist`, {});
       router.push(data.publishedListingId
         ? `/listing/${data.publishedListingId}`
-        : `/submit-listing?draft=${data.draftId}${data.mediaSkipped ? "&mediaSkipped=1" : ""}`);
+        : draftEditorPath({ draftId: data.draftId, mediaSkipped: data.mediaSkipped }));
     } catch (failure) {
       setError(getApiErrorMessage(failure, "Could not open your draft. Please try again."));
     } finally {

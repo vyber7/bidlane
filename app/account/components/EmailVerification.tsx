@@ -46,7 +46,7 @@ export default function EmailVerification({ verified }: { verified: boolean }) {
   }
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+    <section id="verify-email" className="scroll-mt-24 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
       <h2 ref={heading} tabIndex={-1} className="text-lg font-bold">
         {isVerified ? "Email Verified" : "Verify Your Email"}
       </h2>

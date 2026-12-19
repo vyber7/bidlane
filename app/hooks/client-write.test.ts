@@ -74,6 +74,19 @@ describe("a failed write", () => {
   });
 });
 
+describe("a refusal the client acts on", () => {
+  it("keeps the refusal code a route names", async () => {
+    mocks.request.mockRejectedValueOnce(new ApiRequestError("Request failed", { status: 403, data: { error: "Register first.", code: "registration-required" } }));
+    const expected = { status: "rejected", code: 403, conflict: false, message: "Register first.", reason: "registration-required" };
+    await expect(newWrite().send(bid())).resolves.toStrictEqual(expected);
+  });
+
+  it("names no reason when the route sends no code", async () => {
+    mocks.request.mockRejectedValueOnce(failure(403, "Selling is restricted."));
+    await expect(newWrite().send(bid())).resolves.toStrictEqual({ status: "rejected", code: 403, conflict: false, message: "Selling is restricted." });
+  });
+});
+
 describe("retrying an uncertain write", () => {
   it("keeps a rate-limited write uncertain and resends it with the same key", async () => {
     mocks.request.mockRejectedValueOnce(failure(429, "Too many requests"));

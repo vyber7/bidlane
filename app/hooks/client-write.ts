@@ -1,6 +1,6 @@
 "use client";
 
-import { api, ApiRequestError, getApiErrorMessage } from "./api-client";
+import { api, ApiRequestError, getApiErrorCode, getApiErrorMessage } from "./api-client";
 import { useState, useSyncExternalStore } from "react";
 import { classifyFailedWrite } from "./failed-write";
 
@@ -25,8 +25,9 @@ export type WriteState<T> =
   /**
    * Definitely not committed. `code` is the HTTP status; `conflict` when the
    * server refused it because what it changes has moved on since it was loaded.
+   * `reason` is the refusal's code, when the route sends one for its client to act on.
    */
-  | { status: "rejected"; code: number; conflict: boolean; message: string }
+  | { status: "rejected"; code: number; conflict: boolean; message: string; reason?: string }
   /** Might have committed. `code` is undefined when no response arrived. */
   | { status: "uncertain"; code: number | undefined; message: string };
 
@@ -127,7 +128,8 @@ export class ClientWrite<T> {
       const message = getApiErrorMessage(error, this.options.failureMessage);
       if (code !== undefined && classifyFailedWrite(code, { replaying }) === "rejected") {
         this.pending = null;
-        next = { status: "rejected", code, conflict: code === 409, message };
+        const reason = getApiErrorCode(error);
+        next = { status: "rejected", code, conflict: code === 409, message, ...(reason && { reason }) };
       } else {
         this.pending = attempt;
         next = { status: "uncertain", code, message };

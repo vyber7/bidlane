@@ -57,6 +57,18 @@ _Avoid_: Minimum bid (that is the bid ladder)
 A change to an **Auction**’s deadline when a bid arrives in the final two minutes. The new deadline is two minutes after that bid.
 _Avoid_: Anti-sniping, overtime
 
+## Registration
+
+**Marketplace registration**:
+An account’s single private registration, shared by buying and selling: its self-reported full legal name, its verified mobile number and each separately accepted agreement. One phone verification serves both **Bidder registration** and **Seller registration**, and accepting one agreement never accepts the other.
+_Avoid_: Account registration (that is signing up), Bidder registration (for the shared registration)
+
+**Bidder registration**:
+The buying side of a **Marketplace registration**: its verified contact details and acceptance of the current bidding agreement. New bids also require verified email and remain subject to any **Account sanction**. It establishes neither identity nor ability to pay.
+
+**Seller registration**:
+The selling side of a **Marketplace registration**: verified email, its verified contact details and acceptance of the current seller agreement. It checks contact access and records the seller’s commitments, but establishes neither identity nor authority to sell a particular vehicle. It never grants **Approval** or lifts an **Account sanction**.
+
 ## Post-auction handoff
 
 **Handoff**:

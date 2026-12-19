@@ -56,14 +56,14 @@ describe("shared auction views", () => {
     return (
       <AuctionProvider listing={listing} bids={[]} comments={[]} viewerId="buyer">
         <AuctionBar />
-        <Bids emailVerified />
+        <Bids emailVerified registration="complete" />
       </AuctionProvider>
     );
   }
 
   it.each([
     ["auction bar", <AuctionBar key="bar" />],
-    ["bids panel", <Bids key="bids" emailVerified />],
+    ["bids panel", <Bids key="bids" emailVerified registration="complete" />],
   ])("shows the auction display's syncing message on the %s before the browser clock arrives", (_view, child) => {
     const listing = makeListing();
     const initial = document.createElement("div");
@@ -99,7 +99,7 @@ describe("shared auction views", () => {
     }));
     render(
       <AuctionProvider listing={makeListing()} bids={[]} comments={[]} viewerId="buyer">
-        <Bids emailVerified />
+        <Bids emailVerified registration="complete" />
       </AuctionProvider>
     );
     const input = screen.getByLabelText<HTMLInputElement>("Your Bid");
@@ -121,7 +121,7 @@ describe("shared auction views", () => {
     render(
       <AuctionProvider listing={listing} bids={[]} comments={[]} viewerId="buyer">
         <AuctionBar />
-        <Bids sellerName="Seller" emailVerified />
+        <Bids sellerName="Seller" emailVerified registration="complete" />
         <Comments />
       </AuctionProvider>
     );
@@ -142,7 +142,7 @@ describe("shared auction views", () => {
     const view = (updated = listing, bids = [] as ReturnType<typeof makeBid>[], comments = [] as ReturnType<typeof makeComment>[]) => (
       <AuctionProvider listing={updated} bids={bids} comments={comments} viewerId="buyer">
         <AuctionBar />
-        <Bids sellerName="Seller" emailVerified />
+        <Bids sellerName="Seller" emailVerified registration="complete" />
         <Comments />
       </AuctionProvider>
     );
@@ -188,7 +188,7 @@ describe("shared auction views", () => {
     const listing = makeListing({ currentBid: bid.amount, highestBidderId: bid.userId });
     render(
       <AuctionProvider listing={listing} bids={[bid]} comments={[]} viewerId="buyer">
-        <Bids sellerName={name} emailVerified />
+        <Bids sellerName={name} emailVerified registration="complete" />
       </AuctionProvider>
     );
     expect(screen.getAllByText("Seller")).toHaveLength(2);
@@ -297,7 +297,7 @@ describe("shared auction views", () => {
   it.each(["startingBid", "bidIncrement", "auctionStartsAt", "auctionEndsAt"] as const)("disables bidding when %s is absent", async (field) => {
     render(
       <AuctionProvider listing={makeListing({ [field]: null })} bids={[]} comments={[]} viewerId="buyer">
-        <Bids emailVerified />
+        <Bids emailVerified registration="complete" />
       </AuctionProvider>
     );
     const input = screen.getByLabelText<HTMLInputElement>("Your Bid");
@@ -322,7 +322,7 @@ describe("shared auction views", () => {
   it("preserves a valid zero-dollar starting bid", () => {
     render(
       <AuctionProvider listing={makeListing({ startingBid: 0 })} bids={[]} comments={[]} viewerId="buyer">
-        <Bids emailVerified />
+        <Bids emailVerified registration="complete" />
       </AuctionProvider>
     );
     expect(screen.getByText("$0")).toBeDefined();

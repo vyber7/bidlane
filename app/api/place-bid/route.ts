@@ -13,6 +13,7 @@ export const POST = route({
   refusals: {
     "key-reused": [409, "Idempotency-Key was already used for a different bid"],
     unverified: emailVerificationRequired,
+    "registration-required": [403, "Complete bidder registration in Account → Profile before bidding."],
     restricted: [403, "Bidding is restricted. See your profile for details."],
     "not-found": [404, "Listing not found"],
     "own-listing": [403, "Sellers cannot bid on their listing"],
