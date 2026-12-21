@@ -1,3 +1,4 @@
+import { marketplaceRegistrationRepository } from "./marketplace-registration";
 import { sanctionRepository } from "./sanctions";
 import { savedSearchRepository } from "./saved-searches";
 import type { ClientSession, Db } from "mongodb";
@@ -27,6 +28,7 @@ export function createNativeRepositories(
     notifications: notificationRepository(database, session),
     notificationEmails: notificationEmailRepository(database, session),
     emailVerifications: emailVerificationRepository(database, session),
+    marketplaceRegistrations: marketplaceRegistrationRepository(database, session),
     sanctions: sanctionRepository(database, session),
     problemReports: problemReportRepository(database, session),
     completion: completionRepository(database, session),

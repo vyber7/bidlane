@@ -22,10 +22,10 @@ const extensionMinutes = EXTENSION_WINDOW_MS / 60_000;
 
 const primaryButton = "rounded-lg bg-amber-400 px-5 py-3 text-sm font-bold text-slate-950 hover:bg-amber-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 disabled:cursor-not-allowed disabled:opacity-50";
 
-export default function BidForm({ emailVerified = false }: { emailVerified?: boolean }) {
+export default function BidForm({ emailVerified, registrationRequired }: { emailVerified: boolean; registrationRequired: boolean }) {
   const { listing, viewerId, display, acceptBid } = useAuctionView();
   const minimumBid = display.minimumBid;
-  const canBid = minimumBid !== null;
+  const canBid = minimumBid !== null && emailVerified && !registrationRequired;
   const router = useRouter();
   const [review, setReview] = useState<{ amount: number; minimumBid: number } | null>(null);
   const [placement, bid] = useClientWrite<AcceptedBidResponse>({
@@ -63,7 +63,7 @@ export default function BidForm({ emailVerified = false }: { emailVerified?: boo
     // minimum while the bidder is reviewing. Never silently raise their bid.
     if (!review || bid.state.status === "sending") return;
     const retrying = bid.state.status === "uncertain";
-    if (!retrying && (!canBid || !emailVerified || minimumChanged || review.amount < (minimumBid ?? Infinity))) return;
+    if (!retrying && (!canBid || minimumChanged || review.amount < (minimumBid ?? Infinity))) return;
     const outcome = retrying ? await bid.retry() : await bid.send({
       method: "post", url: "/api/place-bid", key: { header: "Idempotency-Key" },
       body: { bidAmount: review.amount, listingId: listing.id },
@@ -108,7 +108,7 @@ export default function BidForm({ emailVerified = false }: { emailVerified?: boo
       {!emailVerified && <p className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm">Verify your email before placing a new bid. <Link href="/account/profile" className="font-bold underline">Verify email in your profile</Link>.</p>}
       <form noValidate onSubmit={(event) => {
         void handleSubmit(({ bidAmount }) => {
-          if (!canBid || !emailVerified || minimumBid === null || review || bid.state.status === "sending" || uncertain) return;
+          if (!canBid || minimumBid === null || review || bid.state.status === "sending" || uncertain) return;
           // A new review starts a fresh bid, clearing a rejected or settled one.
           bid.discard();
           setReview({ amount: parseBidAmount(bidAmount), minimumBid });
@@ -124,9 +124,9 @@ export default function BidForm({ emailVerified = false }: { emailVerified?: boo
             placeholder={canBid ? formatAmount(minimumBid) : undefined}
             invalid={!!errors.bidAmount}
             describedBy={[canBid && "bid-minimum", errors.bidAmount && "bid-error"].filter(Boolean).join(" ") || undefined}
-            disabled={!canBid || !emailVerified || review !== null || isLoading}
+            disabled={!canBid || review !== null || isLoading}
           />
-          <button type="submit" disabled={!canBid || !emailVerified || review !== null || isLoading} className={primaryButton}>Review Bid</button>
+          <button type="submit" disabled={!canBid || review !== null || isLoading} className={primaryButton}>Review Bid</button>
         </div>
         {errors.bidAmount && <p id="bid-error" role="alert" className="mt-2 text-sm text-rose-700">{errors.bidAmount.message}</p>}
       </form>
@@ -139,7 +139,7 @@ export default function BidForm({ emailVerified = false }: { emailVerified?: boo
           <div><p className="text-sm text-slate-600">Your bid</p><p className="text-3xl font-black tracking-tight tabular-nums text-slate-950">{formatPrice(review.amount)}</p></div>
           <p className="text-sm leading-6 text-slate-700">By confirming, you commit to purchasing this vehicle for your bid amount if you win and the reserve is met. Review the listing and arrange any inspection before bidding.</p>
           {uncertain ? null : !canBid ? (
-            <p role="alert" className="text-sm font-semibold text-rose-700">This auction is no longer accepting bids.</p>
+            <p role="alert" className="text-sm font-semibold text-rose-700">{registrationRequired ? "Complete registration before confirming a bid." : "This auction is no longer accepting bids."}</p>
           ) : minimumChanged && (
             <p role="alert" className="text-sm font-semibold text-amber-950">The minimum bid changed while you were reviewing. The minimum is now {formatPrice(minimumBid ?? 0)}. Review the updated bid before confirming.</p>
           )}

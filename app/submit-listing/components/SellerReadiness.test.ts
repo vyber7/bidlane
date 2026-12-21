@@ -1,0 +1,26 @@
+import { describe, expect, it } from "vitest";
+import { allSellerSteps, sellerReadiness } from "./SellerReadiness";
+
+const ready = { missingSteps: [], registrationRequired: true, restricted: false };
+
+describe("seller readiness", () => {
+  it("lets a registered, unrestricted seller submit", () => {
+    expect(sellerReadiness(ready)).toEqual({ remaining: [], blocked: false });
+  });
+
+  it("names every missing step in Profile's order, starting with the legal name", () => {
+    expect(sellerReadiness({ ...ready, missingSteps: allSellerSteps }).remaining).toEqual([
+      "provide your full legal name privately", "verify your email", "confirm your mobile number by SMS", "accept the seller agreement",
+    ]);
+  });
+
+  it("blocks for missing registration only once registration is required", () => {
+    expect(sellerReadiness({ ...ready, missingSteps: ["phone"] }).blocked).toBe(true);
+    expect(sellerReadiness({ ...ready, missingSteps: ["phone"], registrationRequired: false }).blocked).toBe(false);
+  });
+
+  it("always blocks for unverified email or a selling restriction", () => {
+    expect(sellerReadiness({ ...ready, registrationRequired: false, missingSteps: ["email"] }).blocked).toBe(true);
+    expect(sellerReadiness({ ...ready, restricted: true })).toEqual({ remaining: [], blocked: true });
+  });
+});

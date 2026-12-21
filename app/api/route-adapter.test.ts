@@ -190,6 +190,33 @@ describe("outcomes", () => {
     await expect(response.json()).resolves.toEqual({ error: "Slow down" });
   });
 
+  it("names only the refusals a route marks for its client to act on", async () => {
+    const coded = route({
+      signIn: "none",
+      run: tried,
+      refusals: { missing: [404, "Not found"], "too-low": [400, "Too low"], busy: [503, "Busy"], throttled: [429, "Slow down"] },
+      codes: ["missing"],
+      respond: () => Response.json({}),
+      failure,
+    });
+    tried.mockResolvedValueOnce({ ok: false, reason: "missing" });
+    await expect((await coded(post())).json()).resolves.toEqual({ error: "Not found", code: "missing" });
+    tried.mockResolvedValueOnce({ ok: false, reason: "busy" });
+    await expect((await coded(post())).json()).resolves.toEqual({ error: "Busy" });
+  });
+
+  it("only lets a route name a code for a reason its command reports", () => {
+    route({
+      signIn: "none",
+      run: tried,
+      refusals: { missing: [404, "Not found"], "too-low": [400, "Too low"], busy: [503, "Busy"], throttled: [429, "Slow down"] },
+      // @ts-expect-error -- "gone" is not a reason the command reports
+      codes: ["gone"],
+      respond: () => Response.json({}),
+      failure,
+    });
+  });
+
   it("logs an unexpected failure with its error and context and answers 500", async () => {
     const error = new Error("database unavailable");
     tried.mockRejectedValue(error);

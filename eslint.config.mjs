@@ -137,8 +137,8 @@ export default defineConfig([
     },
   },
   {
-    // The email provider adapter is an HTTP client, so it reads the provider's statuses.
-    files: ["server/email/resend-email.ts"],
+    // Provider adapters may read upstream HTTP statuses.
+    files: ["server/email/resend-email.ts", "server/auth/twilio-verify.ts"],
     rules: {
       "no-restricted-syntax": ["error", ...httpRestrictions],
     },

@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/server/platform/native-repositories", () => ({
-  getNativeRepositories: () => ({ sanctions: { current: mocks.restrictions } }),
+  getNativeRepositories: () => ({ marketplaceRegistrations: { find: async () => null }, drafts: { list: async () => [] }, sanctions: { current: mocks.restrictions } }),
   withNativeTransaction: () => { throw new Error("Unexpected native transaction in this test"); },
 }));
 vi.mock("@/server/queries/current-user", () => ({ getAccountUser: mocks.getAccountUser }));
@@ -82,7 +82,7 @@ describe("shared account layout", () => {
 describe("account page authentication", () => {
   // The persistent layout must not be the only check before a page loads data.
   it.each([
-    ["profile", Profile],
+    ["profile", () => Profile({ searchParams: Promise.resolve({}) })],
     ["listings", Listings],
     ["seller analytics", Analytics],
     ["bids and wins", BidsAndWins],
@@ -98,7 +98,7 @@ describe("account page authentication", () => {
 
 it("shows the participant their restriction and a private contact reference", async () => {
   mocks.restrictions.mockResolvedValue([{ id: "abc", scope: "selling", end: null, message: "Contact support first", cancelled: ["Porsche"] }]);
-  render(await Profile());
+  render(await Profile({ searchParams: Promise.resolve({}) }));
   expect(screen.getByText("Contact support first")).toBeTruthy();
   expect(screen.getByRole("link", {name:"Request review"}).getAttribute("href")).toBe("/contact#decision-abc");
   expect(screen.getByText(/Porsche/)).toBeTruthy();

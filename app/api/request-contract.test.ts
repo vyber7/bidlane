@@ -51,6 +51,7 @@ const endpoints: Record<string, Endpoint> = {
   "PATCH account/saved-searches": { ...write("user", { search: { query: "911", noReserve: false }, saved: true }), private: true },
   "PATCH account/notification-preferences": write("user", { outbidEmailsEnabled: true }),
   "PATCH account/profile": write("user", { name: "Driver", image: "" }),
+  "POST account/marketplace-registration": { ...write("user", { action: "name", legalName: "Driver", revision: null }), private: true },
   "POST account/verify-email": { ...read("user"), private: true },
   "PATCH admin/listings/[id]/featured": write("admin", { isFeatured: true }),
   "POST admin/listings/[id]/review": write("admin", { revision: 1, decision: "APPROVED" }),
@@ -86,7 +87,7 @@ const endpoints: Record<string, Endpoint> = {
   "GET listing/[id]/completion": { ...read("user"), private: true },
   "PATCH listing/[id]/completion": { ...write("user", { step: "payment", completed: true }), private: true },
   "POST listing/[id]/relist": { ...write("user", {}), private: true },
-  "POST new-listing": write("user", { draftId: listingId, revision: 1 }),
+  "POST new-listing": { ...write("user", { draftId: listingId, revision: 1 }), private: true },
   "GET notifications": read("user"),
   "PATCH notifications": write("user", { ids: [listingId] }),
   "POST place-bid": write("user", { listingId, bidAmount: 100 }, { "Idempotency-Key": "contract-test-key-0001" }),
@@ -149,7 +150,7 @@ it("covers every API route handler", () => {
 });
 
 describe("sign-in", () => {
-  it.each(named(({ signIn }) => signIn === "user" || signIn === "admin"))("$name refuses a signed-out request before reading the body", async ({ call, jsonBody }) => {
+  it.each(named(({ signIn }) => signIn === "user" || signIn === "verified" || signIn === "admin"))("$name refuses a signed-out request before reading the body", async ({ call, jsonBody }) => {
     mocks.currentUser.mockResolvedValue(null);
     await expectRefusal(await call(jsonBody ? json("{") : get()), 401, "Please sign in to continue.");
   });

@@ -76,6 +76,14 @@ export const api = {
  * Only a non-empty string `error` field in a response body is shown, so network
  * failures and unexpected bodies never expose internal details.
  */
+/** The refusal code a route sends when its client acts on that refusal. */
+export function getApiErrorCode(error: unknown): string | undefined {
+  if (!(error instanceof ApiRequestError)) return undefined;
+  const body = error.response?.data;
+  if (typeof body !== "object" || body === null || !("code" in body)) return undefined;
+  return typeof body.code === "string" && body.code ? body.code : undefined;
+}
+
 export function getApiErrorMessage(error: unknown, fallback: string): string {
   if (!(error instanceof ApiRequestError)) return fallback;
 

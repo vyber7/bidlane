@@ -1,3 +1,4 @@
+import { isRegisteredBidder } from "@/server/queries/marketplace-registration";
 import { currentRestrictions } from "@/server/queries/sanctions";
 import RestrictionNotice from "@/app/components/RestrictionNotice";
 import LocalTime from "@/app/components/LocalTime";
@@ -56,7 +57,10 @@ const Listing = async (props: Params) => {
     seller,
     related,
   } = view;
-  const restrictions = viewer ? await currentRestrictions(viewer.id) : [];
+  const [restrictions, registered] = await Promise.all([
+    viewer ? currentRestrictions(viewer.id) : [],
+    viewer?.emailVerified && viewer.id !== listing.userId ? isRegisteredBidder(viewer.id) : false,
+  ]);
   const selling = restrictions.find(item => item.scope === "selling");
   const bidding = restrictions.find(item => item.scope === "bidding");
   const title = listingTitle(listing);
@@ -213,6 +217,7 @@ const Listing = async (props: Params) => {
                 relisting={view.relisting}
                 sellerName={seller?.name}
                 emailVerified={Boolean(viewer?.emailVerified)}
+                registration={registered ? "complete" : process.env.BIDDER_REGISTRATION_MODE === "preview" ? "preview" : "required"}
               />
               {sections.comments && <Comments />}
             </div>

@@ -1,9 +1,10 @@
+import { agreements } from "../domain/account/marketplace-registration";
 import { expect, test, type Page } from "@playwright/test";
 import bcrypt from "bcrypt";
 import { ObjectId } from "mongodb";
 import { listingSchema } from "../domain/schemas/listing";
 import { createNativeRepositories } from "../prisma/native/repositories";
-import { password, photo, signIn, withEmptyDatabase } from "./support";
+import { completeSellerRegistration, password, photo, requestCode, signIn, verifyPhone, withEmptyDatabase } from "./support";
 
 const cron = { Authorization: "Bearer browser-test-cron-secret" };
 const vehicle = "2021 Porsche Cayman";
@@ -47,6 +48,10 @@ test("an independent administrator declares a Failed handoff after a completed c
         })),
     );
     await database.collection("User").updateOne({ _id: new ObjectId(admin.id) }, { $set: { role: "ADMIN" } });
+    await database.collection<import("../prisma/native/marketplace-registration").Registration>("MarketplaceRegistration").insertOne({
+      _id: buyer.id, revision: crypto.randomUUID(), legalName: "Private Buyer", phone: "+12025550123",
+      phoneVerifiedAt: new Date(), bidderAgreementVersion: agreements.bidder.version, bidderAcceptedAt: new Date(),
+    });
     const listings = database.collection("Listing");
     const approved = async (make: string, model: string, year: number) => {
       const { id } = await repositories.listingAuthoring.create(seller.id, listingSchema.parse({
@@ -265,6 +270,17 @@ test("an independent administrator declares a Failed handoff after a completed c
       await sellerPage.getByRole("button", { name: /continue to photos/i }).click();
       await expect(sellerPage.getByText(/1 \/ 20 photos/)).toBeVisible();
       await sellerPage.getByRole("button", { name: /preview listing/i }).click();
+      const draftUrl = sellerPage.url();
+      await sellerPage.getByRole("button", { name: "Register to Sell" }).click();
+      await requestCode(sellerPage, "+12025550129", "Private Seller");
+      await verifyPhone(sellerPage);
+      await completeSellerRegistration(sellerPage);
+      await sellerPage.getByRole("link", { name: "Return to Draft" }).click();
+      await expect(sellerPage).toHaveURL(draftUrl);
+      await expect(sellerPage.getByRole("heading", { name: "Relist Your Vehicle" })).toBeVisible();
+      await expect(sellerPage.getByRole("link", { name: "original auction" })).toHaveAttribute("href", `/listing/${id}`);
+      await expect(sellerPage.getByText("Listing preview · Not submitted").filter({ visible: true })).toBeVisible();
+      await expect(sellerPage.getByText("Photos (1)").filter({ visible: true })).toBeVisible();
       await sellerPage.getByRole("button", { name: "Submit Listing", exact: true }).click();
       await expect(sellerPage).toHaveURL(/\/listing\/[a-f0-9]{24}$/);
       const successor = new URL(sellerPage.url()).pathname.split("/").pop()!;

@@ -8,7 +8,7 @@ import contract from "../prisma/v8/contract.json" with { type: "json" };
 import { createMongoConnection } from "../prisma/v8/connection.mjs";
 import { checkNativeIndexes } from "../prisma/native/indexes.mjs";
 
-export const nativeCollections = ["ContactRateLimit", "UploadedAsset", "UploadQuota", "AbuseQuota", "PasswordReset", "PasswordResetQuota", "RecoveryEmail", "ProblemReport", "AccountGate", "AccountSanction"];
+export const nativeCollections = ["ContactRateLimit", "UploadedAsset", "UploadQuota", "AbuseQuota", "PasswordReset", "PasswordResetQuota", "RecoveryEmail", "ProblemReport", "AccountGate", "AccountSanction", "MarketplaceRegistration"];
 const managed = contract.storage.namespaces.__unbound__.entries.collection;
 const root = fileURLToPath(new URL("../", import.meta.url));
 const execute = promisify(execFile);

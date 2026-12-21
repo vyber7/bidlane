@@ -55,6 +55,7 @@ describe("POST /api/place-bid", () => {
   it.each([
     [{ reason: "key-reused" }, 409, "Idempotency-Key was already used for a different bid"],
     [{ reason: "unverified" }, 403, "Verify your email in Account → Profile to continue."],
+    [{ reason: "registration-required" }, 403, "Complete bidder registration in Account → Profile before bidding."],
     [{ reason: "restricted" }, 403, "Bidding is restricted. See your profile for details."],
     [{ reason: "not-found" }, 404, "Listing not found"],
     [{ reason: "own-listing" }, 403, "Sellers cannot bid on their listing"],

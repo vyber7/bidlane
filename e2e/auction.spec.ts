@@ -4,11 +4,57 @@ import { ObjectId } from "mongodb";
 import { listingSchema } from "../domain/schemas/listing";
 import { createNativeRepositories } from "../prisma/native/repositories";
 import type { AcceptedBidResponse } from "../domain/types/auction-events";
-import { password, photo, pixel, signIn, withEmptyDatabase } from "./support";
+import { completeSellerRegistration, password, photo, pixel, requestCode, signIn, verifyPhone, withEmptyDatabase } from "./support";
 
 const vehicle = /2021 Porsche Cayman/i;
+const privateRegistration = /Private Seller|Private Buyer|Private Bidder|1202555012[3-9]|(bidder|seller)AcceptedAt|(bidder|seller)AgreementVersion|phoneVerifiedAt/;
 
-async function submitListing(seller: Page) {
+async function startRegistration(page: Page, phone: string) {
+  await page.getByRole("link", { name: "Register to Bid" }).click();
+  await requestCode(page, phone, "Private Buyer");
+}
+
+async function completeBidderRegistration(page: Page) {
+  await page.getByRole("checkbox", { name: "I accept the bidding agreement" }).check();
+  await page.getByRole("button", { name: "Complete Registration" }).click();
+  await expect(page.getByRole("heading", { name: "Bidder Registration Complete" })).toBeVisible();
+}
+
+async function finishRegistration(page: Page, listing: string) {
+  await verifyPhone(page);
+  await completeBidderRegistration(page);
+  await page.getByRole("link", { name: "Return to Listing" }).click();
+  await expect(page).toHaveURL(listing + "#bids");
+  await expect(page.getByText("Private Buyer")).toHaveCount(0);
+}
+
+test("advance seller registration leaves bidding optional and shares the verified phone", async ({ browser, request }) => {
+  await withEmptyDatabase(browser, [], async database => {
+    const repositories = createNativeRepositories(database);
+    const user = await repositories.users.create({
+      name: "Public Display Name", email: "advance@example.test", hashedPassword: await bcrypt.hash(password, 4), emailVerified: new Date(),
+    });
+    const page = await signIn(browser, user.email!, "/account/profile");
+    await expect(page.getByRole("heading", { name: "Register to Sell" })).toBeVisible();
+    await requestCode(page, "+12025550128", "Private Seller");
+    await verifyPhone(page);
+    await completeSellerRegistration(page);
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Seller Registration Complete" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Send Code" })).toHaveCount(0);
+    await completeBidderRegistration(page);
+    await expect(page.getByRole("heading", { name: "Seller Registration Complete" })).toBeVisible();
+    const profile = await request.get(`/sellers/${user.id}`);
+    expect(profile.ok()).toBe(true);
+    const html = await profile.text();
+    expect(html).toContain("Public Display Name");
+    expect(html).not.toMatch(/Private Seller|12025550128|(bidder|seller)AcceptedAt|(bidder|seller)AgreementVersion/);
+    for (const collection of ["Listing", "ListingDraft", "Notification"])
+      expect(await database.collection(collection).countDocuments()).toBe(0);
+  });
+});
+
+async function prepareListing(seller: Page) {
   await seller.goto("/submit-listing");
   for (const [label, value] of Object.entries({
     Make: "Porsche",
@@ -39,10 +85,23 @@ async function submitListing(seller: Page) {
   await expect(seller.getByText(/1 \/ 20 photos/)).toBeVisible();
   await seller.getByRole("button", { name: /preview listing/i }).click();
   await expect(seller.getByRole("heading", { name: vehicle })).toBeVisible();
-  await seller.getByRole("button", { name: "Submit Listing", exact: true }).click();
-  await expect(seller).toHaveURL(/\/listing\/[a-f0-9]{24}$/);
-  await expect(seller.getByText("Awaiting review", { exact: true })).toBeVisible();
-  return new URL(seller.url()).pathname;
+  const submit = seller.getByRole("button", { name: "Submit Listing", exact: true });
+  await expect(submit).toBeDisabled();
+  await expect(seller.getByText(/full legal name.*SMS.*seller agreement/)).toBeVisible();
+  await seller.getByRole("button", { name: "Register to Sell" }).click();
+  await expect(seller).toHaveURL(/\/account\/profile\?draft=[a-f0-9]{24}#register-to-sell$/);
+  const draftId = new URL(seller.url()).searchParams.get("draft");
+  await requestCode(seller, "+12025550127", "Private Seller");
+  await verifyPhone(seller);
+  await completeSellerRegistration(seller);
+  await seller.getByRole("link", { name: "Return to Draft" }).click();
+  await expect(seller).toHaveURL(`/submit-listing?draft=${draftId}`);
+  await expect(seller.getByText("Listing preview · Not submitted").filter({ visible: true })).toBeVisible();
+  await expect(seller.getByRole("heading", { name: vehicle })).toBeVisible();
+  await expect(seller.getByText("Annual oil service documented.").filter({ visible: true })).toBeVisible();
+  await expect(seller.getByText("Photos (1)").filter({ visible: true })).toBeVisible();
+  await expect(seller.getByRole("button", { name: "Register to Sell" })).toHaveCount(0);
+  await expect(submit).toBeEnabled();
 }
 
 async function confirmBid(page: Page, amount: number) {
@@ -81,7 +140,28 @@ test("seller submission through auction close and buyer/seller handoff", async (
       await firstPage.reload();
       await expect(firstPage.getByRole("button", { name: "Remove Search" })).toBeVisible();
     });
-    const listingPath = await test.step("Seller submits a private listing", () => submitListing(sellerPage));
+    await test.step("Seller registers from preview and returns to the private Draft", async () => {
+      await prepareListing(sellerPage);
+      expect(await database.collection("Listing").countDocuments()).toBe(0);
+    });
+    const listingPath = await test.step("Seller recovers a committed Submission after losing the response and changing phones", async () => {
+      let committed: string | undefined;
+      await sellerPage.route("**/api/new-listing", async route => {
+        const response = await route.fetch();
+        expect(response.status()).toBe(201);
+        committed = (await response.json()).id;
+        const record = await repositories.marketplaceRegistrations.find(seller.id);
+        const changed = await repositories.marketplaceRegistrations.saveDetails(seller.id, record!.revision, "Private Seller", "+12025550128");
+        expect(changed?.phone).toBe("+12025550128");
+        await route.abort();
+      }, { times: 1 });
+      await sellerPage.getByRole("button", { name: "Submit Listing", exact: true }).click();
+      await sellerPage.getByRole("button", { name: "Retry Submission" }).click();
+      await expect(sellerPage).toHaveURL(`/listing/${committed}`);
+      await expect(sellerPage.getByText("Awaiting review", { exact: true })).toBeVisible();
+      expect(await database.collection("Listing").countDocuments()).toBe(1);
+      return new URL(sellerPage.url()).pathname;
+    });
     const id = new ObjectId(listingPath.split("/").pop());
     const listings = database.collection<{ auctionEndsAt: Date }>("Listing");
 
@@ -144,6 +224,23 @@ test("seller submission through auction close and buyer/seller handoff", async (
       await expect(firstPage.getByRole("region", { name: "Auction schedule" })).toContainText("Bidding opens");
       await expect(firstPage.getByText(/Opens in /).filter({ visible: true })).toBeVisible();
       await expect(firstPage.getByLabel("Your Bid", { exact: true })).toHaveCount(0);
+      const publicListing = await request.get(listingPath);
+      expect(publicListing.ok()).toBe(true);
+      expect(await publicListing.text()).not.toMatch(privateRegistration);
+      await startRegistration(firstPage, "+12025550123");
+      await firstPage.getByRole("button", { name: "Edit Details" }).click();
+      await expect(firstPage.getByRole("textbox", { name: "Mobile number" })).toHaveAccessibleDescription(/pauses new bids and listing submissions/i);
+      await firstPage.getByRole("textbox", { name: "Full legal name" }).fill("Private Bidder");
+      await firstPage.getByRole("button", { name: "Save Details" }).click();
+      await expect(firstPage.getByText(/Private Bidder · ••• 0123/)).toBeVisible();
+      await finishRegistration(firstPage, listingPath);
+      await expect(firstPage.getByText("Private Bidder")).toHaveCount(0);
+      await expect(firstPage.getByLabel("Your Bid", { exact: true })).toHaveCount(0);
+      await firstPage.goto("/account/profile#register-to-sell");
+      await expect(firstPage.getByRole("heading", { name: "Bidder Registration Complete" })).toBeVisible();
+      await expect(firstPage.getByRole("button", { name: "Send Code" })).toHaveCount(0);
+      await completeSellerRegistration(firstPage);
+      await expect(firstPage.getByRole("heading", { name: "Bidder Registration Complete" })).toBeVisible();
       await sellerPage.getByRole("button", { name: "Cancel Schedule" }).click();
       await sellerPage.getByRole("button", { name: "Confirm Cancellation" }).click();
       await expect(sellerPage.getByLabel("Start Immediately")).toBeChecked();
@@ -176,6 +273,13 @@ test("seller submission through auction close and buyer/seller handoff", async (
       await toggle.click();
       await expect(toggle).not.toBeChecked();
       await expect(hero).toContainText("Boxster");
+      await firstPage.goto(`/listing/${newer}`);
+      await expect(firstPage.getByLabel("Your Bid", { exact: true })).toBeEnabled();
+      await adminPage.goto(`/listing/${newer}`);
+      await startRegistration(adminPage, "+12025550125");
+      await listings.updateOne({ _id: newer }, { $set: { auctionEndsAt: new Date(Date.now() - 1000) } });
+      await finishRegistration(adminPage, `/listing/${newer}`);
+      await expect(adminPage.getByRole("button", { name: "Review Bid" })).toHaveCount(0);
       await listings.deleteOne({ _id: newer });
     });
 
@@ -196,6 +300,14 @@ test("seller submission through auction close and buyer/seller handoff", async (
 
     await test.step("First bidder retries a committed bid after losing the response", async () => {
       await firstPage.goto(listingPath);
+      await winnerPage.goto(listingPath);
+      await expect(winnerPage.getByLabel("Your Bid", { exact: true })).toBeDisabled();
+      const rejected = await winnerPage.request.post("/api/place-bid", {
+        data: { listingId: id.toHexString(), bidAmount: 10000 }, headers: { "Idempotency-Key": "before-registration-0001" },
+      });
+      expect(rejected.status()).toBe(403);
+      expect(await rejected.json()).toMatchObject({ error: expect.stringContaining("registration") });
+      await startRegistration(winnerPage, "+12025550124");
       const keys: (string | undefined)[] = [];
       let committed: AcceptedBidResponse | undefined;
       let replay: AcceptedBidResponse | undefined;
@@ -204,6 +316,9 @@ test("seller submission through auction close and buyer/seller handoff", async (
         const response = await route.fetch();
         if (keys.length === 1) {
           if (response.ok()) committed = await response.json();
+          // A phone change in another tab must leave the retry action available.
+          const record = await repositories.marketplaceRegistrations.find(first.id);
+          await repositories.marketplaceRegistrations.saveDetails(first.id, record!.revision, "Private Buyer", "+12025550126");
           await route.abort();
         } else {
           if (response.ok()) replay = await response.json();
@@ -224,7 +339,8 @@ test("seller submission through auction close and buyer/seller handoff", async (
     await test.step("Second bidder outbids and extends the auction in the final two minutes", async () => {
       const nearEnd = new Date(Date.now() + 90_000);
       await listings.updateOne({ _id: id }, { $set: { auctionEndsAt: nearEnd } });
-      await winnerPage.goto(listingPath);
+      await finishRegistration(winnerPage, listingPath);
+      await expect(winnerPage.getByLabel("Your Bid", { exact: true })).toHaveAttribute("placeholder", "10,500");
       const accepted = winnerPage.waitForResponse((response) => response.url().endsWith("/api/place-bid"));
       await confirmBid(winnerPage, 10_500);
       const response = await accepted;
@@ -251,6 +367,7 @@ test("seller submission through auction close and buyer/seller handoff", async (
       expect(watch.ok()).toBe(true);
       await sellerPage.getByRole("button", { name: "Refresh analytics" }).click();
       await expect(sellerPage.getByRole("button", { name: "Watchers 1" })).toBeVisible();
+      expect(await sellerPage.content()).not.toMatch(privateRegistration);
       await expect(bidders).toHaveAttribute("aria-pressed", "true");
       await sellerPage.setViewportSize(viewport);
       await firstPage.goto("/account/analytics");
@@ -271,8 +388,10 @@ test("seller submission through auction close and buyer/seller handoff", async (
       await winnerPage.goto("/account/shipments");
       await expect(winnerPage.getByText(/auction won/i).filter({ visible: true })).toBeVisible();
       await expect(winnerPage.getByRole("heading", { name: vehicle })).toBeVisible();
+      expect(await winnerPage.content()).not.toMatch(privateRegistration);
       await sellerPage.goto("/account/shipments");
       await sellerPage.getByRole("tab", { name: /sales/i }).click();
+      await expect(sellerPage.getByText(/Private Buyer|12025550124/)).toHaveCount(0);
       await expect(sellerPage.getByText(/sold at auction/i).filter({ visible: true })).toBeVisible();
       await expect(sellerPage.getByRole("heading", { name: vehicle })).toBeVisible();
     });

@@ -34,7 +34,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 function view(listing = makeListing()) {
-  return <AuctionProvider listing={listing} bids={[]} comments={[]} viewerId="buyer"><Bids emailVerified /></AuctionProvider>;
+  return <AuctionProvider listing={listing} bids={[]} comments={[]} viewerId="buyer"><Bids emailVerified registration="complete" /></AuctionProvider>;
 }
 
 async function reviewBid(amount = "12000") {
@@ -116,7 +116,7 @@ describe("auction description in the bids panel", () => {
   });
 
   it("keeps the seller's own Open Auction free of bidding guidance", () => {
-    render(<AuctionProvider listing={makeListing()} bids={[]} comments={[]} viewerId="seller"><Bids emailVerified /></AuctionProvider>);
+    render(<AuctionProvider listing={makeListing()} bids={[]} comments={[]} viewerId="seller"><Bids emailVerified registration="complete" /></AuctionProvider>);
     expect(screen.queryByText(/Your auction is live/)).toBeNull();
   });
 

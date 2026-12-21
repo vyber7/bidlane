@@ -36,6 +36,10 @@ export default defineConfig({
     reuseExistingServer: false,
     env: {
       DATABASE_URL: databaseUrl,
+      NODE_OPTIONS: "--import=./e2e/fake-sms.mjs",
+      TWILIO_ACCOUNT_SID: "AC" + "a".repeat(32),
+      TWILIO_AUTH_TOKEN: "test",
+      TWILIO_VERIFY_SERVICE_SID: "VA" + "b".repeat(32),
       TZ: "UTC",
       NEXTAUTH_URL: baseURL,
       NEXTAUTH_SECRET: "browser-test-session-secret",
