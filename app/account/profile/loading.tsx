@@ -1,7 +1,7 @@
 import { FiCalendar, FiCheckCircle, FiEdit2, FiLock, FiMail, FiShield, FiUser } from "react-icons/fi";
 import { Bone, Line, LoadingStatus } from "@/app/components/Skeleton";
 
-// Mirrors EmailVerification, the public profile link, and ProfileEditor.
+// Mirrors registration, the public profile link, and ProfileEditor.
 export default function Loading() {
   return (
     <div className="space-y-5" aria-busy="true">

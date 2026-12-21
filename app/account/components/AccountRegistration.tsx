@@ -7,13 +7,18 @@ import { agreements, contactSteps, type ContactStep, type RegistrationProgress }
 import type { RegistrationRequest } from "@/domain/schemas/marketplace-registration";
 import { isListingId } from "@/domain/schemas/common";
 import { useSavedReturn } from "./useSavedReturn";
+import EmailVerification from "./EmailVerification";
 
 const primary = "rounded-lg bg-slate-950 px-4 py-3 font-bold text-white hover:bg-slate-800 disabled:opacity-50 focus-visible:outline-offset-4";
 const secondary = "py-2 font-semibold underline underline-offset-4 disabled:opacity-50";
-const stepLabels: Record<ContactStep, string> = { "legal-name": "Legal name", phone: "Phone" };
-const field = "mt-1 block w-full rounded-lg border-slate-300 px-3 py-2 text-base font-normal focus:border-amber-500 focus:ring-amber-500";
+const stepLabels: Record<ContactStep, { pending: string; done: string }> = {
+  "legal-name": { pending: "Provide legal name", done: "Legal name provided" },
+  email: { pending: "Verify email", done: "Email verified" },
+  phone: { pending: "Verify phone", done: "Phone verified" },
+};
+const field = "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-base font-normal focus:border-amber-500 focus:ring-amber-500";
 
-export default function AccountRegistration({ emailVerified, initial, listingId, userId }: {
+export default function AccountRegistration({ emailVerified: accountEmailVerified, initial, listingId, userId }: {
   userId: string;
   emailVerified: boolean;
   initial: RegistrationProgress;
@@ -21,8 +26,10 @@ export default function AccountRegistration({ emailVerified, initial, listingId,
 }) {
   // Remember only the Listing a buyer came from, never a destination URL.
   const origin = useSavedReturn("bidder-registration:" + userId, listingId, isListingId);
+  const [confirmed, setConfirmed] = useState(false);
+  const emailVerified = accountEmailVerified || confirmed;
   const [progress, setProgress] = useState(initial);
-  const [editing, setEditing] = useState(!initial.revision);
+  const [editingDetails, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -35,7 +42,9 @@ export default function AccountRegistration({ emailVerified, initial, listingId,
   }, [error]);
   const { destination, revision, verified, accepted, challenge, legalName } = progress;
   const masked = !!challenge || verified;
-  const steps = [["Email", emailVerified] as const, ...contactSteps(progress).map(([step, done]) => [stepLabels[step], done] as const)];
+  const canCancel = !!revision && (!emailVerified || !!destination);
+  const editing = editingDetails || !canCancel;
+  const steps = contactSteps(progress, emailVerified);
   const contactComplete = steps.every(([, done]) => done);
   const bidderComplete = contactComplete && accepted.bidder;
   const sellerComplete = contactComplete && accepted.seller;
@@ -50,7 +59,7 @@ export default function AccountRegistration({ emailVerified, initial, listingId,
       setProgress(data);
       setEditing(false);
       setMessage({
-        details: "Details saved.", send: "Code sent. You can request another in one minute.",
+        name: "Name saved.", details: "Details saved.", send: "Code sent. You can request another in one minute.",
         check: "Phone verified for buying and selling.", "accept-bidder": "Bidder registration complete.",
         "accept-seller": "Seller registration complete.",
       }[request.action]);
@@ -72,46 +81,48 @@ export default function AccountRegistration({ emailVerified, initial, listingId,
           </h2>
           <p className="mt-1 leading-6 text-slate-600">Use the same details for buying and selling. We check access to your email and phone. Your name is self-reported. These checks do not establish identity or vehicle ownership.</p>
         </div>
-        <ol className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-          {steps.map(([label, done], index) => (
-            <li key={label} className="flex items-center gap-2 font-semibold">
+        <ol id="verify-email" className="grid scroll-mt-24 grid-cols-1 gap-2 sm:grid-cols-3">
+          {steps.map(([step, done], index) => (
+            <li key={step} className="flex items-center gap-2 font-semibold">
               <span className={`grid size-6 shrink-0 place-items-center rounded-full text-xs ${done ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-600"}`}>
-                {done ? <><FiCheck aria-hidden /><span className="sr-only">Complete</span></> : index + 1}
-              </span>{label}
+                {done ? <FiCheck aria-hidden /> : index + 1}
+              </span>{stepLabels[step][done ? "done" : "pending"]}
             </li>
           ))}
         </ol>
-        {!emailVerified ? (
-          <p><a className={secondary} href="#verify-email">Verify your email</a> above, then refresh this page to continue.</p>
-        ) : editing ? (
+        {editing ? (
           <form method="post" className="space-y-3" onSubmit={event => {
             event.preventDefault();
             const data = new FormData(event.currentTarget);
-            void update({ action: "details", legalName: String(data.get("legalName")), phone: String(data.get("phone")).trim() || undefined, revision });
+            const name = { legalName: String(data.get("legalName")), revision };
+            void update(emailVerified
+              ? { action: "details", ...name, phone: String(data.get("phone")).trim() || undefined }
+              : { action: "name", ...name });
           }}>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="font-semibold">Full legal name
                 <input className={field} name="legalName" autoComplete="name" defaultValue={legalName} maxLength={150} required />
               </label>
-              <label className="font-semibold">Mobile number
+              {emailVerified && <label className="font-semibold">Mobile number
                 <input className={field} type="tel" name="phone" defaultValue={destination.startsWith("+") ? destination : ""} autoComplete="tel" maxLength={40} required={!masked} placeholder={masked ? destination : "+1 202 555 0123"} aria-describedby="phone-help" />
-              </label>
+              </label>}
             </div>
-            <p id="phone-help" className="text-slate-600">Include + and your country code. Your public name stays the same.
-              {masked && ` Leave blank to keep ${destination}.`}
-              {revision && " Changing your number pauses new bids and listing submissions until you verify the new number. Your agreements stay in place."}</p>
+            <p id="phone-help" className="text-slate-600">Your public name stays the same.
+              {emailVerified && " Include + and your country code."}
+              {emailVerified && masked && ` Leave blank to keep ${destination}.`}
+              {emailVerified && destination && " Changing your number pauses new bids and listing submissions until you verify the new number. Your agreements stay in place."}</p>
             <div className="flex gap-4">
-              <button className={primary} disabled={busy}>Save Details</button>
-              {revision && <button className={secondary} type="button" disabled={busy} onClick={() => { setEditing(false); setError(""); }}>Cancel</button>}
+              <button className={primary} disabled={busy}>{emailVerified ? "Save Details" : "Save Name"}</button>
+              {canCancel && <button className={secondary} type="button" disabled={busy} onClick={() => { setEditing(false); setError(""); }}>Cancel</button>}
             </div>
           </form>
         ) : (
           <>
             <div className="flex flex-wrap items-center justify-between gap-x-4 border-t border-slate-100 pt-3">
-              <span className="min-w-0 break-words">{legalName} · {destination}</span>
-              <button type="button" className={secondary} disabled={busy} onClick={() => { setEditing(true); setError(""); setMessage(""); }}>Edit Details</button>
+              <span className="min-w-0 break-words">{legalName}{destination && ` · ${destination}`}</span>
+              <button type="button" className={secondary} disabled={busy} onClick={() => { setEditing(true); setError(""); setMessage(""); }}>{emailVerified ? "Edit Details" : "Edit Name"}</button>
             </div>
-            {!verified && revision ? (
+            {emailVerified && !verified && revision ? (
               <div className="space-y-3">
                 <p>Check the number above before requesting a verification text from BidLane through Twilio. Message and data rates may apply.</p>
                 {challenge && <form method="post" key={challenge} className="flex flex-wrap items-end gap-3" onSubmit={event => {
@@ -128,6 +139,13 @@ export default function AccountRegistration({ emailVerified, initial, listingId,
               </div>
             ) : null}
           </>
+        )}
+        {!emailVerified && (
+          <EmailVerification onVerified={restoreFocus => {
+            setConfirmed(true);
+            setMessage("Your email is already verified.");
+            if (restoreFocus) heading.current?.focus();
+          }} />
         )}
       </section>
       <section aria-labelledby="bidder-heading" className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 sm:p-6">

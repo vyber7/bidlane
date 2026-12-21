@@ -73,7 +73,30 @@ describe.skipIf(!url)("marketplace registration through authenticated requests",
       method: "POST", body: JSON.stringify(body),
     })));
   const details = { action: "details", legalName: "  Taylor Buyer ", phone: "+1 (202) 555-0123", revision: null };
-  it("saves private progress only for the verified account and rejects stale agreements", async () => {
+  it("allows only the private name before email verification and preserves it across retries", async () => {
+    const provider = fakeSms();
+    const user = await repositories.users.create({ email: "new@example.test", name: "Display" });
+    const name = { action: "name", legalName: "  Alex Morgan  ", revision: null };
+    expect((await post(name, null)).status).toBe(401);
+    expect((await post({ ...name, legalName: "  " }, user)).status).toBe(400);
+    expect((await post({ ...name, phone: details.phone }, user)).status).toBe(400);
+    const saved = await (await post(name, user)).json();
+    expect(saved).toMatchObject({ legalName: "Alex Morgan", destination: "", verified: false, revision: expect.any(String) });
+    expect(await (await post(name, user)).json()).toEqual(saved);
+    expect((await post({ ...name, legalName: "Stale" }, user)).status).toBe(409);
+    for (const body of [
+      { ...details, revision: saved.revision },
+      { action: "send", revision: saved.revision },
+      { action: "check", challenge: saved.revision, code: "123456" },
+      { action: "accept-bidder", version: agreements.bidder.version },
+      { action: "accept-seller", version: agreements.seller.version },
+    ]) expect((await post(body, user)).status).toBe(403);
+    expect(provider).not.toHaveBeenCalled();
+    expect((await repositories.users.byEmail(user.email!))?.name).toBe("Display");
+    expect(await repositories.marketplaceRegistrations.find(buyer.id)).toBeNull();
+  });
+
+  it("saves phone details only for the verified account and rejects stale agreements", async () => {
     expect((await post(details, null)).status).toBe(401);
     const other = await repositories.users.create({ email: "other@example.test", name: "Other" });
     expect((await post(details, other)).status).toBe(403);

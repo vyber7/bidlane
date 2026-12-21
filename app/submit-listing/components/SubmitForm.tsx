@@ -36,11 +36,10 @@ const focusRing = "focus-visible:outline focus-visible:outline-2 focus-visible:o
 const primary = `rounded-lg bg-slate-900 px-5 py-3 text-sm font-semibold text-white hover:bg-slate-700 ${focusRing} disabled:cursor-not-allowed disabled:opacity-50`;
 const secondary = `rounded-lg border border-slate-300 px-4 py-3 text-sm font-semibold hover:bg-slate-50 ${focusRing} disabled:opacity-50`;
 
-export default function SubmitForm({ initialDraft, emailVerified = false, missingSteps = allSellerSteps, registrationRequired = true, restricted = false, mediaSkipped = false }: {
+export default function SubmitForm({ initialDraft, missingSteps = allSellerSteps, registrationRequired = true, restricted = false, mediaSkipped = false }: {
   restricted?: boolean;
   mediaSkipped?: boolean;
   initialDraft?: ListingDraftDTO;
-  emailVerified?: boolean;
   registrationRequired?: boolean;
   /** The steps the seller's registration still needs. */
   missingSteps?: readonly SellerStep[];
@@ -83,7 +82,7 @@ export default function SubmitForm({ initialDraft, emailVerified = false, missin
   useEffect(() => { heading.current?.focus(); }, [step]);
   const changeStep = (next: number) => { setError(""); setStep(next); };
 
-  const { remaining, blocked } = sellerReadiness({ emailVerified, missingSteps, registrationRequired, restricted });
+  const { remaining, blocked } = sellerReadiness({ missingSteps, registrationRequired, restricted });
 
   async function submitListing() {
     if ((!draft.submissionUncertain && blocked) || submitting.current || media.uploading) return;

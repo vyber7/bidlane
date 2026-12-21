@@ -6,19 +6,19 @@ const progress = (changes: Partial<RegistrationProgress> = {}): RegistrationProg
 });
 
 describe("the steps both registrations share", () => {
-  it("lists the legal name and phone in Profile's order", () => {
-    expect(contactSteps(progress())).toEqual([["legal-name", false], ["phone", false]]);
-    expect(contactSteps(progress({ legalName: "  ", verified: true }))).toEqual([["legal-name", false], ["phone", true]]);
-    expect(contactSteps(progress({ legalName: "Taylor Seller", verified: true }))).toEqual([["legal-name", true], ["phone", true]]);
+  it("lists the legal name, email and phone in Profile's order", () => {
+    expect(contactSteps(progress(), false)).toEqual([["legal-name", false], ["email", false], ["phone", false]]);
+    expect(contactSteps(progress({ legalName: "  ", verified: true }), false)).toEqual([["legal-name", false], ["email", false], ["phone", true]]);
+    expect(contactSteps(progress({ legalName: "Taylor Seller", verified: true }), true)).toEqual([["legal-name", true], ["email", true], ["phone", true]]);
   });
 });
 
 describe("the steps a role still needs", () => {
   it("adds only that role's agreement to the shared steps", () => {
-    expect(missingSteps(progress(), "seller")).toEqual(["legal-name", "phone", "seller-agreement"]);
+    expect(missingSteps(progress(), "seller", false)).toEqual(["legal-name", "email", "phone", "seller-agreement"]);
     const contact = progress({ legalName: "Taylor", verified: true, accepted: { bidder: true, seller: false } });
-    expect(missingSteps(contact, "seller")).toEqual(["seller-agreement"]);
-    expect(missingSteps(contact, "bidder")).toEqual([]);
+    expect(missingSteps(contact, "seller", true)).toEqual(["seller-agreement"]);
+    expect(missingSteps(contact, "bidder", true)).toEqual([]);
   });
 });
 

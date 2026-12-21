@@ -5,7 +5,6 @@ import { currentRestrictions } from "@/server/queries/sanctions";
 import RestrictionNotice from "@/app/components/RestrictionNotice";
 import type { Metadata } from "next";
 import Link from "next/link";
-import EmailVerification from "@/app/account/components/EmailVerification";
 import ProfileEditor from "@/app/account/components/ProfileEditor";
 import { getAccountUser } from "@/server/queries/current-user";
 import { isListingId } from "@/domain/schemas/common";
@@ -30,7 +29,6 @@ const Profile = async ({ searchParams }: { searchParams: Promise<{
         <h2 className="font-bold">Account Restrictions</h2>
         {restrictions.length ? restrictions.map(item => <RestrictionNotice key={item.id} restriction={item} />) : <p className="text-sm">No active restrictions.</p>}
       </section>
-      <EmailVerification verified={Boolean(currentUser.emailVerified)} />
       <AccountRegistration userId={currentUser.id} key={currentUser.id} initial={registration} emailVerified={!!currentUser.emailVerified} listingId={listingId} />
       <DraftReturn userId={currentUser.id} origin={parseDraftQuery({ draft, mediaSkipped })} openDrafts={drafts.map(({ id }) => id)} />
       <Link

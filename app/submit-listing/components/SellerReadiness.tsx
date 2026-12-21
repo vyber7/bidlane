@@ -3,10 +3,11 @@ import type { ContactStep } from "@/domain/account/marketplace-registration";
 
 /** A Seller registration step the editor can name. */
 export type SellerStep = ContactStep | "seller-agreement";
-export const allSellerSteps: readonly SellerStep[] = ["legal-name", "phone", "seller-agreement"];
+export const allSellerSteps: readonly SellerStep[] = ["legal-name", "email", "phone", "seller-agreement"];
 
 const stepGuidance: Record<SellerStep, string> = {
   "legal-name": "provide your full legal name privately",
+  email: "verify your email",
   phone: "confirm your mobile number by SMS",
   "seller-agreement": "accept the seller agreement",
 };
@@ -16,14 +17,13 @@ const stepGuidance: Record<SellerStep, string> = {
  * guidance, and whether Submission is blocked. During the rollout preview,
  * registration is offered but only verified email and restrictions block.
  */
-export function sellerReadiness({ emailVerified, missingSteps, registrationRequired, restricted }: {
-  emailVerified: boolean;
+export function sellerReadiness({ missingSteps, registrationRequired, restricted }: {
   missingSteps: readonly SellerStep[];
   registrationRequired: boolean;
   restricted: boolean;
 }) {
-  const remaining = [...(!emailVerified ? ["verify your email"] : []), ...missingSteps.map((step) => stepGuidance[step])];
-  return { remaining, blocked: restricted || !emailVerified || (registrationRequired && remaining.length > 0) };
+  const remaining = missingSteps.map(step => stepGuidance[step]);
+  return { remaining, blocked: restricted || missingSteps.includes("email") || (registrationRequired && remaining.length > 0) };
 }
 
 /** Explains the steps left before Submission. `children` is the editor's way to registration. */

@@ -25,7 +25,12 @@ test("seller resumes private work after a lost save response and email verificat
     await register.click();
     await expect(page).toHaveURL(/\/account\/profile\?draft=[a-f0-9]{24}#register-to-sell$/);
     const id = new URL(page.url()).searchParams.get("draft");
-    await expect(page.getByRole("heading", { name: "Verify Your Email" })).toBeVisible();
+    const pending = page.getByRole("region", { name: "Private Contact Details" });
+    await pending.getByLabel("Full legal name").fill("Avery Seller");
+    await pending.getByRole("button", { name: "Save Name" }).click();
+    await expect(pending.getByText("Legal name provided")).toBeVisible();
+    await expect(pending.getByRole("button", { name: "Send Verification Email" })).toBeVisible();
+    await expect(pending.getByLabel("Mobile number")).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Return to Draft" })).toHaveAttribute("href", `/submit-listing?draft=${id}`);
 
     // Supply the one-time link the email service would have delivered.
@@ -39,7 +44,10 @@ test("seller resumes private work after a lost save response and email verificat
     await verification.getByRole("button", { name: "Verify Email Address" }).click();
     await expect(verification.getByRole("heading", { name: "Email Verified" })).toBeVisible();
     await verification.getByRole("link", { name: "Go to Profile" }).click();
-    await expect(verification.getByRole("heading", { name: "Email Verified" })).toBeVisible();
+    const contact = verification.getByRole("region", { name: "Private Contact Details" });
+    await expect(contact.getByText("Email verified", { exact: true })).toBeVisible();
+    await expect(contact.getByLabel("Full legal name")).toHaveValue("Avery Seller");
+    await expect(contact.getByLabel("Mobile number")).toBeVisible();
     await verification.getByRole("link", { name: "Return to Draft" }).click();
     await expect(verification).toHaveURL(`/submit-listing?draft=${id}`);
     await expect(verification.getByLabel("Make", { exact: true })).toHaveValue("Alpine");

@@ -1,12 +1,13 @@
-import { route } from "@/app/api/route-adapter";
+import { emailVerificationRequired, route } from "@/app/api/route-adapter";
 import { registrationRequest } from "@/domain/schemas/marketplace-registration";
 import { updateRegistration } from "@/server/auth/marketplace-registration";
 
 export const POST = route({
-  signIn: "verified",
+  signIn: "user",
   body: { schema: registrationRequest, maxBytes: 2048 },
-  run: ({ user, body }) => updateRegistration(user.id, body),
+  run: ({ user, body }) => updateRegistration(user, body),
   refusals: {
+    unverified: emailVerificationRequired,
     "invalid-code": [400, "That code didn’t match. Check the text and try again."],
     expired: [410, "This code has expired or was used. Refresh your progress or request another code."],
     "sms-unavailable": [503, "SMS verification is unavailable. Check your number and try again in a minute."],

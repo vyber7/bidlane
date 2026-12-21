@@ -61,21 +61,18 @@ export type RegistrationProgress = {
 };
 
 /** A step both registrations share. */
-export type ContactStep = "legal-name" | "phone";
+export type ContactStep = "legal-name" | "email" | "phone";
 
 /** A step toward a Bidder or Seller registration that the registration record tracks. */
 export type RegistrationStep = ContactStep | `${RegistrationRole}-agreement`;
 
-/**
- * The steps both registrations share, in the order Profile shows them, and
- * whether each is done. Verified email is the account's, so callers add it.
- */
-export function contactSteps(progress: Pick<RegistrationProgress, "legalName" | "verified">): [ContactStep, boolean][] {
-  return [["legal-name", !!progress.legalName.trim()], ["phone", progress.verified]];
+/** Profile and the editor share this order. Email verification belongs to the account. */
+export function contactSteps(progress: Pick<RegistrationProgress, "legalName" | "verified">, emailVerified: boolean): [ContactStep, boolean][] {
+  return [["legal-name", !!progress.legalName.trim()], ["email", emailVerified], ["phone", progress.verified]];
 }
 
 /** The steps the role's registration still needs, in Profile's order. */
-export function missingSteps<R extends RegistrationRole>(progress: RegistrationProgress, role: R): (ContactStep | `${R}-agreement`)[] {
-  const steps: [ContactStep | `${R}-agreement`, boolean][] = [...contactSteps(progress), [`${role}-agreement`, progress.accepted[role]]];
+export function missingSteps<R extends RegistrationRole>(progress: RegistrationProgress, role: R, emailVerified: boolean): (ContactStep | `${R}-agreement`)[] {
+  const steps: [ContactStep | `${R}-agreement`, boolean][] = [...contactSteps(progress, emailVerified), [`${role}-agreement`, progress.accepted[role]]];
   return steps.filter(([, done]) => !done).map(([step]) => step);
 }

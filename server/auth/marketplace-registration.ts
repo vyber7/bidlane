@@ -22,7 +22,7 @@ export function registrationProgress(record: Registration | null): RegistrationP
 
 type Outcome =
   | { ok: true; progress: RegistrationProgress }
-  | { ok: false; reason: "stale" | "agreement-changed" | "invalid-code" | "expired" | "sms-unavailable" }
+  | { ok: false; reason: "unverified" | "stale" | "agreement-changed" | "invalid-code" | "expired" | "sms-unavailable" }
   | ({ ok: false } & AbuseLimitRejection);
 
 const stale = { ok: false, reason: "stale" } as const;
@@ -30,8 +30,12 @@ function result(record: Registration | null): Outcome {
   return record ? { ok: true, progress: registrationProgress(record) } : stale;
 }
 
-export async function updateRegistration(userId: string, request: RegistrationRequest): Promise<Outcome> {
+export async function updateRegistration(user: { id: string; emailVerified?: Date | null }, request: RegistrationRequest): Promise<Outcome> {
+  if (!user.emailVerified && request.action !== "name") return { ok: false, reason: "unverified" };
+  const userId = user.id;
   const records = getNativeRepositories().marketplaceRegistrations;
+  if (request.action === "name")
+    return result(await records.saveDetails(userId, request.revision, request.legalName));
   if (request.action === "details")
     return result(await records.saveDetails(userId, request.revision, request.legalName, request.phone));
   if (request.action === "accept-bidder" || request.action === "accept-seller") {

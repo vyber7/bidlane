@@ -46,7 +46,7 @@ const steps = [
 const faqs = [
   {
     question: "How do I register to sell?",
-    answer: "In Account → Profile, confirm your email, enter your private full legal name and mobile number, then request a text and enter the code. Under Register to Sell, review and accept the seller agreement. You can save a private draft first and resume registration later. Registered bidders only need the seller agreement. If you change your number, verify it again before bidding or submitting a draft. Each agreement is separate, and registration never lifts an account restriction.",
+    answer: "In Account → Profile, enter your private full legal name, confirm your email and add your mobile number, then request a text and enter the code. Under Register to Sell, review and accept the seller agreement. You can save a private draft first and resume registration later. Registered bidders only need the seller agreement. If you change your number, verify it again before bidding or submitting a draft. Each agreement is separate, and registration never lifts an account restriction.",
   },
   {
     question: "Can I save a listing and finish it later?",
@@ -75,7 +75,7 @@ const faqs = [
   },
   {
     question: "How do I register to bid?",
-    answer: "Choose Register to Bid on a listing or in Account → Profile. Confirm your email, save your private full legal name and mobile number, request a text from Twilio and enter the code. Read and accept the bidding agreement. There’s no fee or card required. Registration works across auctions. If you change your number, verify it again before bidding. You’ll need to accept any updated agreement. Registration checks access to an inbox and phone. It cannot establish identity, available funds or that a purchase will go through.",
+    answer: "Choose Register to Bid on a listing or in Account → Profile. Enter your private full legal name, confirm your email, add your mobile number, request a text from Twilio and enter the code. Read and accept the bidding agreement. There’s no fee or card required. Registration works across auctions. If you change your number, verify it again before bidding. You’ll need to accept any updated agreement. Registration checks access to an inbox and phone. It cannot establish identity, available funds or that a purchase will go through.",
   },
   {
     question: "What should I review before placing a bid?",

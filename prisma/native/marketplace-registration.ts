@@ -30,10 +30,9 @@ export function marketplaceRegistrationRepository(db: Db, session?: ClientSessio
     async saveDetails(userId: string, revision: string | null, legalName: string, newPhone?: string) {
       const previous = await find(userId);
       const phone = newPhone ?? previous?.phone;
-      if (!phone) return null;
-      if (previous?.phone === phone && previous.legalName === legalName) return previous;
+      if (previous && previous.phone === phone && previous.legalName === legalName) return previous;
       if ((previous?.revision ?? null) !== revision) return null;
-      const details = { legalName, phone, revision: randomUUID() };
+      const details = { legalName, ...(phone && { phone }), revision: randomUUID() };
       if (!previous) {
         const record = { _id: userId, ...details };
         try {

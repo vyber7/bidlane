@@ -54,9 +54,8 @@ async function SubmitVehicle({ searchParams }: { searchParams: Promise<{ draft?:
         {restriction && <RestrictionNotice restriction={restriction} />}
         <SubmitForm restricted={!!restriction} key={initialDraft?.id ?? "new"} initialDraft={initialDraft}
           mediaSkipped={!!relistedFromId && !!location?.mediaSkipped}
-          emailVerified={Boolean(currentUser.emailVerified)}
           registrationRequired={sellerRegistrationRequired()}
-          missingSteps={missingSteps(progress, "seller")} />
+          missingSteps={missingSteps(progress, "seller", Boolean(currentUser.emailVerified))} />
       </div>
       <AuctionSidebar variant="sold" auctions={soldAuctions} />
     </div>
